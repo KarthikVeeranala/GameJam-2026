@@ -14,17 +14,18 @@
 *.xcodeproj
 
 # Unreal Engine generated / local folders
-Binaries/
-Build/
-DerivedDataCache/
-Intermediate/
-Saved/
-Releases/
-LocalBuilds/
-Platforms/*/Saved/
-Plugins/*/Binaries/
-Plugins/*/Intermediate/
-Plugins/*/Saved/
+/Binaries/
+/Build/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/Releases/
+/LocalBuilds/
+/Platforms/*/Saved/
+Plugins/**/Binaries/
+Plugins/**/Intermediate/
+Plugins/**/Saved/
+Plugins/**/DerivedDataCache/
 
 # Compiled binaries and debug symbols
 *.pdb
