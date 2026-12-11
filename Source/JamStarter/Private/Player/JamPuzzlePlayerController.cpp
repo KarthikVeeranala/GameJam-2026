@@ -122,6 +122,14 @@ void AJamPuzzlePlayerController::DrawDebugManipulationHUD() const
 				PreviewLine = FString::Printf(TEXT("Target: %s"), *JamPuzzleUtils::GetRejectionDisplayText(Preview.RejectionReason));
 			}
 
+			if (JamChar)
+			{
+				const FString StairwellHint = JamChar->GetWallStairwellHintText();
+				if (!StairwellHint.IsEmpty())
+				{
+					PreviewLine += FString::Printf(TEXT("  |  %s"), *StairwellHint);
+				}
+			}
 			if (Manip->IsHoldingBlock())
 			{
 				PreviewLine += FString::Printf(TEXT("  |  HOLDING: %s ([A/D] Slide, [E] Release)"), *Manip->GetHeldBlock()->GetBlockId().ToString());
@@ -136,7 +144,7 @@ void AJamPuzzlePlayerController::DrawDebugManipulationHUD() const
 	GEngine->AddOnScreenDebugMessage(101, 0.15f, FColor::Cyan, TopLine, false, FVector2D(1.1f, 1.1f));
 	GEngine->AddOnScreenDebugMessage(102, 0.15f, IsCameraOverviewActive() ? FColor::Orange : FColor::White, PreviewLine, false, FVector2D(1.05f, 1.05f));
 	GEngine->AddOnScreenDebugMessage(103, 0.15f, FColor::Yellow,
-		TEXT("[A/D] Move/Slide  [Space] Jump  [Mouse] Aim  [1] Red [2] Blue [3] Green  [LMB] Apply  [E] Grab/Break  [Tab] Overview+Scroll  [M] Switch Map"),
+		TEXT("[A/D] Move/Slide  [W/S] Wall Stairs  [Space] Jump  [Mouse] Aim  [1] Red [2] Blue [3] Green  [LMB] Apply  [E] Grab/Break  [Tab] Overview+Scroll  [M] Switch Map"),
 		false, FVector2D(1.0f, 1.0f));
 }
 #endif

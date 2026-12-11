@@ -105,7 +105,9 @@ Initialize widgets on Construct from current getters, then subscribe to delegate
   - Component: `Get Owning Player Pawn` -> `Cast to BP_JamPuzzleCharacter` -> `Get Manipulation Component` (`UManipulationComponent`)
 - **Read-Only Getters:**
   - `UJamRunSubsystem`: `GetManipulationPoints()`, `GetGroupProperty(EPuzzleGroup)`, `GetCurrentRoomIndex()`, `GetChangeCost()`, `CanChangeGroupProperty(...)`
-  - `UManipulationComponent`: `GetSelectedProperty()`, `GetTargetBlock()`, `HasValidDirectTarget()`, `GetTargetRejectionReason()`, `GetCurrentPreviewState()` (`FManipulationPreviewState`), `GetHeldBlock()`, `IsHoldingBlock()`, `CanInteractWithTarget()`, `GetLastFeedbackMessage()`
+  - `AJamPuzzleCharacter`: `TryEnterWallStairwell(bool bAscending)`, `IsTraversingWallStairwell()`, `GetWallStairwellHintText()`, `GetManipulationComponent()`, `GetJamMovementComponent()`
+  - `AJamPuzzlePlayerController`: `IsCameraOverviewActive()`, `GetRoomCameraActor()` (`OnCameraOverviewChanged(bool bInOverviewMode)`)
+  - `UManipulationComponent`: `GetSelectedProperty()`, `GetTargetBlock()`, `HasValidDirectTarget()`, `GetTargetRejectionReason()`, `GetCurrentPreviewState()` (`FManipulationPreviewState`), `GetHeldBlock()`, `IsHoldingBlock()`, `CanInteractWithTarget()`, `GetLastFeedbackMessage()`, `IsManipulationLocked()`, `GetTargetDistance()`, `GetDirectManipulationRange()`
 - **Event Delegates (`BlueprintAssignable`):**
   - `UJamRunSubsystem::OnManipulationPointsChanged(int32 OldBalance, int32 NewBalance)`
   - `UJamRunSubsystem::OnGroupPropertyChanged(EPuzzleGroup Group, EPuzzleProperty OldProperty, EPuzzleProperty NewProperty)`
@@ -120,3 +122,25 @@ Initialize widgets on Construct from current getters, then subscribe to delegate
 ### Known Limitations & Risks
 - Cosmetic laser (`LaserBeamMesh`) uses a simple dynamic-colored `Cube` strip (`CosmeticBeamYOffset = 15 cm`); final VFX shader/ribbon polish is deferred.
 - Floor-resting Green block grab preserves Sprint 1A's Option 2 edge-slide compromise for vertical drops; rotated non-axis-aligned puzzle blocks should continue to be tested explicitly if authored later.
+
+---
+
+## Sprint 1B.5 Architectural Level Design Foundation
+
+Status as of `2026-12-12`: Constructed, automated-verified, and **human PIE confirmed** (`dev1/sprint1b5-architectural-foundation` merged to `main`) for `Content/Maps/L_ArchitecturePrototype.umap`, the reusable editor-only Python architectural kit (`Scripts/setup_sprint1b5_architecture.py`), and `AWallStairwellActor` (`W`/`S` interior wall-stairwell traversal).
+
+### Reusable Architectural Modules (`Scripts/setup_sprint1b5_architecture.py`)
+All modules use grid-aligned `StaticMeshActor` primitives (`/Engine/BasicShapes/Cube`) and neutral placeholder `MaterialInstanceConstant`s under `Content/Core/Materials/Architecture/` (`MI_Arch_GameplayFloor`, `MI_Arch_GameplayTrim`, `MI_Arch_StairTread`, `MI_Arch_BackgroundWall`, `MI_Arch_BackgroundRecess`, derived from `M_PermanentGeo`; Developer 2's `Content/Art/**` and `Content/UI/**` remain untouched):
+- `build_floor_slab` / `build_wall` (`Y = -90..+90`, `BlockAll`): Seam-free `[min_x, max_x] × [min_z, max_z]` permanent floors, raised terraces (`Z = -200, 0, +120, +260, +345`), boundary walls, elevated recess shelves (`150 cm` deep), and overhead LOS baffles.
+- `build_staircase_with_ramp` (`20 cm` visual rise × `40 cm` visual run `NoCollision` treads + `26.57°` continuous `BlockAll`, `hidden_in_game = True` ramp collider): Slope angle is well within UE 5.7.4 `WalkableFloorZ = 0.71` (`~44.77°`), preventing `MaxStepHeight = 45 cm` vertical step-bobbing in close `FollowPlayer` camera view while keeping visual treads inert to capsule collision, laser `ECC_Visibility`, and Green `IsBlockSupportedOnPlatform` sweeps (Green blocks stop cleanly at stair ends).
+- `build_doorway`: Solid `Y = 0` overhead lintel (`opening_height = 240 cm` clear above `Z_floor` for `180 cm` capsule clearance) + recessed `NoCollision` back jambs and trim cap (`Y = -110..-135`) so the `+Y` camera view of player and doorway blocks is unobstructed.
+- `build_enclosed_wall_stairwell` (`AWallStairwellActor` + cutaway slit facade):
+  - **Configurable Properties (`AWallStairwellActor`):** `TopExitLocalOffset` (default `(-300, 0, +345)`), `InteriorDepthY` (`-65.0 cm`), `TraversalSpeed` (`250.0 cm/s`), `EntryTriggerExtent` (`(50, 80, 95)` cm), `bAllowDescendFromTop` (`true`). Exposed getters: `GetBottomThresholdWorld()`, `GetTopThresholdWorld()`, `IsActorAtBottomEntry()`, `IsActorAtTopEntry()`.
+  - **Restrictions & Gameplay Plane Safety:** `A`/`D` walking passes doorways freely. `W` (`IA_WallStairwellUp`) at `BottomTrigger` or `S` (`IA_WallStairwellDown`) at `TopTrigger` requires grounded state (`IsMovingOnGround()`), not in `Tab` Overview, and not already traversing. Entering calls `UManipulationComponent::ReleaseHeldBlock()` (no carrying Green crates up wall stairs), sets `SetManipulationLocked(true)`, locks `A/D`, `Space`, and `Tab`, disables collision briefly for the 4-point continuous walk (`Entry -> (BottomX, InteriorDepthY) -> (TopX, InteriorDepthY) -> UpperExit (Y=0)`) behind the `NoCollision` cutaway slit facade, then restores collision, calls `ApplyPlaneConstraintAndSnap()` (`FixedPlaneY = 0`), sets `MOVE_Walking`, and unlocks manipulation.
+  - **Off-Plane Exploit Safeguard:** Wall-stairwell entry and exit doorways must always sit on clear authored threshold platforms and never overlap locked puzzle barriers or allow bypassing sealed routes via trigger edges; future room generation and solver abstractions must validate entry/exit clearance before committing a room recipe.
+- `build_pillar` & `build_recess_bay` (`Y <= -100`, strictly `NoCollision`): Structural pilasters, wall recesses, skylights, and lower floor aprons (`Y = +90..+118`, `Z <= -6 cm`) providing 3D chamber depth without intercepting `ECC_Visibility` laser traces or character sweeps.
+
+### Camera & Lighting Integration (`Content/Maps/L_ArchitecturePrototype.umap`)
+- Reuses `ARoomCameraActor` (`FollowDistanceY = 1250 cm`, `FollowOffsetZ = 80 cm`, room bounds `X = -820..+920`, `Z = -60..+430`; `Tab` `RoomOverview` at `OverviewDistanceY = 3150 cm`, `OverviewMinX/MaxX = -550..+600`).
+- Lighting uses `SkyAtmosphere` + `SkyLight` (`SLS_CAPTURED_SCENE`) + angled `DirectionalLight` shining through twin ceiling skylight cutouts (`[-960..-300]` and `[+140..+1020]`) + shadow-free fill lights.
+- **Known Limitations:** Art style, stone masonry materials, lighting mood, HUD, and character visuals remain non-finalized placeholders. Green blocks remain platform-locked and cannot slide diagonally onto stair slopes. Future structured level automation remains deferred until approved after Sprint 1C.
