@@ -1,0 +1,234 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Core/JamPuzzleTypes.h"
+#include "ManipulationComponent.generated.h"
+
+class APropertyBlock;
+class UJamRunSubsystem;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UStaticMesh;
+class UStaticMeshComponent;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSelectedPropertyChanged, EPuzzleProperty, NewProperty);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnManipulationTargetChanged, APropertyBlock*, NewTarget, bool, bInRangeAndLOS);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnManipulationPreviewChanged, const FManipulationPreviewState&, PreviewState);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnManipulationFeedback, bool, bSucceeded, EManipulationRejectionReason, RejectionReason, const FString&, FeedbackMessage);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHeldBlockChanged, APropertyBlock*, NewHeldBlock);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(FOnLaserBeamUpdated, FVector, StartPoint, FVector, EndPoint, bool, bHasTarget, bool, bTargetValid, EPuzzleProperty, ActiveProperty);
+
+/**
+ * Owns cursor-directed laser targeting, direct range/LOS validation,
+ * manipulation previews/confirmations, Overview locking, and E-attached horizontal Green Push/Pull + Red break.
+ */
+UCLASS(ClassGroup = (Puzzle), meta = (BlueprintSpawnableComponent))
+class JAMSTARTER_API UManipulationComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UManipulationComponent();
+
+	/** Maximum distance (cm) from player manipulation origin to direct laser hit point. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Manipulation|Config", meta = (ClampMin = "50.0"))
+	float DirectManipulationRange = 300.0f;
+
+	/** Maximum distance (cm) allowed between player origin and an attached Green block. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Manipulation|Config", meta = (ClampMin = "50.0"))
+	float MaxGrabRadius = 300.0f;
+
+	/** Fixed gameplay plane Y coordinate matching UJamCharacterMovementComponent::FixedPlaneY. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Manipulation|Config")
+	float PlaneY = 0.0f;
+
+	/** Vertical offset (cm) above owning actor center for laser/LOS origin. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Manipulation|Config")
+	float ManipulationOriginZOffset = 0.0f;
+
+	/** Maximum camera deprojection trace distance for cursor target picking. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Manipulation|Config", meta = (ClampMin = "1000.0"))
+	float MaxCursorTraceDistance = 50000.0f;
+
+	/** Speed multiplier while pushing/pulling an attached Green block with A/D. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Manipulation|Config", meta = (ClampMin = "0.1", ClampMax = "1.5"))
+	float PushPullSpeedScale = 0.35f;
+
+	/** Visual Y offset for cosmetic beam mesh so it renders cleanly in front of Y=0 blocks without self-occlusion. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Manipulation|Visuals")
+	float CosmeticBeamYOffset = 15.0f;
+
+	/** Thickness (cm) of the lightweight Shipping-compatible laser beam mesh. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Manipulation|Visuals", meta = (ClampMin = "1.0"))
+	float LaserBeamThickness = 4.0f;
+
+	UPROPERTY(BlueprintAssignable, Category = "Manipulation|Events")
+	FOnSelectedPropertyChanged OnSelectedPropertyChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "Manipulation|Events")
+	FOnManipulationTargetChanged OnTargetChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "Manipulation|Events")
+	FOnManipulationPreviewChanged OnPreviewChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "Manipulation|Events")
+	FOnManipulationFeedback OnManipulationFeedback;
+
+	UPROPERTY(BlueprintAssignable, Category = "Manipulation|Events")
+	FOnHeldBlockChanged OnHeldBlockChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "Manipulation|Events")
+	FOnLaserBeamUpdated OnLaserBeamUpdated;
+
+	/** Locks/unlocks manipulation during Tab Map Overview mode (releases held block and clears beam/previews). */
+	UFUNCTION(BlueprintCallable, Category = "Manipulation|Actions")
+	void SetManipulationLocked(bool bLocked);
+
+	UFUNCTION(BlueprintPure, Category = "Manipulation|State")
+	bool IsManipulationLocked() const { return bManipulationLocked; }
+
+	/** Selects active manipulation property (Red, Blue, or Green only). Does not mutate world state. */
+	UFUNCTION(BlueprintCallable, Category = "Manipulation|Actions")
+	bool SelectProperty(EPuzzleProperty NewProperty);
+
+	/** Revalidates target, LOS, range, and point balance, then commits a single group change if valid. */
+	UFUNCTION(BlueprintCallable, Category = "Manipulation|Actions")
+	bool ConfirmManipulation();
+
+	/** Attaches/detaches an individual platform-supported Green block or destroys an individual Red block (E key). */
+	UFUNCTION(BlueprintCallable, Category = "Manipulation|Actions")
+	bool Interact();
+
+	/** Immediately detaches any currently held Green block at its current platform position. */
+	UFUNCTION(BlueprintCallable, Category = "Manipulation|Actions")
+	void ReleaseHeldBlock();
+
+	/** Moves both the player and attached Green block horizontally along its supporting platform using A/D input. */
+	bool MoveAttachedBlockAndPlayerHorizontally(float AxisInput, float DeltaSeconds);
+
+	/** Moves both the player and attached Green block together by DesiredDeltaX along the supporting platform. */
+	UFUNCTION(BlueprintCallable, Category = "Manipulation|Grab")
+	bool MovePlayerAndHeldBlockByDeltaX(float DesiredDeltaX);
+
+	/** Returns true when Block has valid permanent or Blue platform support beneath both bottom corners at CandidateLocation. */
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Grab")
+	bool IsBlockSupportedOnPlatform(const APropertyBlock* Block, const FVector& CandidateLocation) const;
+
+	/** Computes world intersection between a ray and the fixed Y=TargetPlaneY plane. Returns false if parallel or behind ray origin. */
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Targeting")
+	static bool IntersectRayWithPlaneY(const FVector& RayOrigin, const FVector& RayDirection, float TargetPlaneY, FVector& OutPlanePoint);
+
+	/** Evaluates cursor targeting and player-origin LOS/range from an arbitrary world camera ray (used by PlayerController mouse and tests). */
+	UFUNCTION(BlueprintCallable, Category = "Manipulation|Targeting")
+	void UpdateTargetingFromWorldRay(const FVector& RayOrigin, const FVector& RayDirection);
+
+	/** Updates targeting from the owning PlayerController's current mouse cursor position. */
+	void UpdateTargetingFromPlayerCursor();
+
+	/** Returns the player's manipulation origin snapped to PlaneY. */
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Targeting")
+	FVector GetManipulationOrigin() const;
+
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Targeting")
+	APropertyBlock* GetTargetBlock() const { return CurrentTargetBlock.Get(); }
+
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Targeting")
+	bool HasValidDirectTarget() const { return CurrentTargetBlock.IsValid() && bHasValidDirectTarget; }
+
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Targeting")
+	EManipulationRejectionReason GetTargetRejectionReason() const { return CurrentTargetRejection; }
+
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Targeting")
+	float GetTargetDistance() const { return LastTargetDistance; }
+
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Config")
+	float GetDirectManipulationRange() const { return DirectManipulationRange; }
+
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Config")
+	float GetMaxGrabRadius() const { return MaxGrabRadius; }
+
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Targeting")
+	FVector GetLastLaserEndPoint() const { return LastLaserEndPoint; }
+
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Targeting")
+	FVector GetLastCursorPlanePoint() const { return LastCursorPlanePoint; }
+
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Preview")
+	EPuzzleProperty GetSelectedProperty() const { return SelectedProperty; }
+
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Preview")
+	FManipulationPreviewState GetCurrentPreviewState() const { return CurrentPreviewState; }
+
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Grab")
+	APropertyBlock* GetHeldBlock() const { return HeldBlock.Get(); }
+
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Grab")
+	bool IsHoldingBlock() const { return HeldBlock.IsValid(); }
+
+	UFUNCTION(BlueprintPure, Category = "Manipulation|UI")
+	FString GetLastFeedbackMessage() const { return LastFeedbackMessage; }
+
+	/** Returns true when current valid direct target supports the Interact action (supported Green grab or Red break). */
+	UFUNCTION(BlueprintPure, Category = "Manipulation|UI")
+	bool CanInteractWithTarget() const;
+
+protected:
+	virtual void OnRegister() override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+private:
+	UFUNCTION()
+	void HandleSubsystemGroupPropertyChanged(EPuzzleGroup Group, EPuzzleProperty OldProperty, EPuzzleProperty NewProperty);
+
+	UFUNCTION()
+	void HandleSubsystemManipulationPointsChanged(int32 OldBalance, int32 NewBalance);
+
+	UFUNCTION()
+	void HandleHeldBlockDestroyed(APropertyBlock* DestroyedBlock);
+
+	UJamRunSubsystem* GetRunSubsystem() const;
+	void BindSubsystemDelegates();
+	void UnbindSubsystemDelegates();
+	bool TryGrabBlock(APropertyBlock* Block);
+	bool ValidateHeldBlockStillReachable() const;
+	bool DoesBlockOverlapPlayerCapsule(const APropertyBlock* Block, const FVector& CandidateLocation) const;
+	bool IsPlayerSupportedAtLocation(const FVector& CandidatePlayerLoc, const APropertyBlock* IgnoredBlock) const;
+	float ComputeMaxHorizontalStepFractionForPlayer(const FVector& PlayerPos, float StepX, const APropertyBlock* IgnoredBlock) const;
+	float ComputeMaxHorizontalStepFractionForBlock(const FVector& BlockPos, float StepX, const APropertyBlock* Block) const;
+	void RefreshPreviewState(bool bForceBroadcast = false);
+	void ClearAllPreviewHighlights();
+	void EnsureLaserBeamMesh();
+	void UpdateLaserBeamVisual(const FVector& StartPoint, const FVector& EndPoint, bool bHasTarget, bool bValidTarget);
+	void ClearTargetingState(bool bBroadcastIfChanged);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> CachedBeamMeshAsset;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> CachedBeamBaseMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> LaserBeamMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> LaserBeamMaterial;
+
+	TWeakObjectPtr<UJamRunSubsystem> BoundRunSubsystem;
+	TWeakObjectPtr<APropertyBlock> CurrentTargetBlock;
+	TWeakObjectPtr<APropertyBlock> HeldBlock;
+	TArray<TWeakObjectPtr<APropertyBlock>> PreviewedBlocks;
+	EPuzzleProperty SelectedProperty = EPuzzleProperty::Red;
+	FManipulationPreviewState CurrentPreviewState;
+	EManipulationRejectionReason CurrentTargetRejection = EManipulationRejectionReason::NoTarget;
+	bool bManipulationLocked = false;
+	bool bHasValidDirectTarget = false;
+	bool bHasActiveBeam = false;
+	float LastTargetDistance = 0.0f;
+	float HeldLockedZ = 0.0f;
+	FVector LastCursorPlanePoint = FVector::ZeroVector;
+	FVector LastLaserEndPoint = FVector::ZeroVector;
+	FString LastFeedbackMessage;
+};
