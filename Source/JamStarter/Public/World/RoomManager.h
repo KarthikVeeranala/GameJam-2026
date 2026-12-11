@@ -8,10 +8,23 @@
 class APropertyBlock;
 class UJamRunSubsystem;
 
+USTRUCT()
+struct FBlockEntrySnapshot
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TWeakObjectPtr<APropertyBlock> Block;
+
+	FName BlockId = NAME_None;
+	FTransform InitialTransform = FTransform::Identity;
+};
+
 /**
  * World-local puzzle room coordinator.
  * Maintains a weak-reference registry of living APropertyBlock instances, applies inherited
- * group state on room entry/registration, and propagates group changes without per-frame actor scans.
+ * group state on room entry/registration, captures initial room-entry transforms for R retry,
+ * and propagates group changes without per-frame actor scans.
  */
 UCLASS(Blueprintable, BlueprintType)
 class JAMSTARTER_API ARoomManager : public AActor
@@ -21,6 +34,26 @@ class JAMSTARTER_API ARoomManager : public AActor
 public:
 	ARoomManager();
 
+	/** Optional authored stable room ID override (uses CampaignRooms metadata when None). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle|Room")
+	FName RoomId = NAME_None;
+
+	/** Optional player-facing room display name override (uses CampaignRooms metadata when empty). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle|Room")
+	FText RoomDisplayName;
+
+	/** Optional player-facing room objective text override (uses CampaignRooms metadata when empty). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle|Room")
+	FText RoomObjective;
+
+	/** Optional safety-net KillZ check below the room (disabled unless enabled for rooms with open bounds). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle|Room")
+	bool bEnableKillZFailure = false;
+
+	/** World Z below which the player triggers FellOutOfBounds failure when bEnableKillZFailure is true. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle|Room", meta = (EditCondition = "bEnableKillZFailure"))
+	float KillZThreshold = -550.0f;
+
 	/** Returns the primary ARoomManager in the given world, or nullptr if none exists. */
 	static ARoomManager* FindForWorld(UWorld* World);
 
@@ -29,6 +62,12 @@ public:
 
 	/** Unregisters a block when destroyed or leaving the world. */
 	void UnregisterBlock(APropertyBlock* Block);
+
+	/** Records player entry spawn transform if not already captured before possession. */
+	void RecordInitialPlayerTransform(const FTransform& PlayerTransform);
+
+	/** Restores all block transforms/alive states, movement/stairwell/held state, and player spawn transform. */
+	void RestoreEntrySnapshot();
 
 	/** Returns all currently registered living blocks belonging to Group. */
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Room")
@@ -41,6 +80,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void Tick(float DeltaSeconds) override;
 
 private:
 	UFUNCTION()
@@ -50,7 +90,11 @@ private:
 	void BindToSubsystem();
 	void UnbindFromSubsystem();
 	void PruneStaleBlocks();
+	void CapturePlayerEntryTransformIfMissing();
 
 	TArray<TWeakObjectPtr<APropertyBlock>> RegisteredBlocks;
+	TArray<FBlockEntrySnapshot> BlockEntrySnapshots;
+	FTransform EntryPlayerTransform = FTransform::Identity;
+	bool bHasCapturedPlayerEntryTransform = false;
 	bool bIsBoundToSubsystem = false;
 };

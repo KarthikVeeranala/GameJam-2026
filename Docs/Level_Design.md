@@ -47,3 +47,12 @@ Current room recipes are all **draft**; no model or editor generator exists at a
   - Each `AWallStairwellActor` is modeled as an explicit directed graph edge `BottomThreshold -> TopThreshold` (plus `TopThreshold -> BottomThreshold` when `bAllowDescendFromTop = true`) requiring grounded entry, forcing `Green` crate drop prior to entry, and locking manipulation during traversal (`FixedPlaneY = 0` preserved before and after climb).
   - **Off-plane bypass guard:** Entry and exit `EntryTriggerExtent` boxes must remain unobstructed at authored openings and never straddle a sealed puzzle obstacle or allow reaching across a locked barrier without clearing its block/gate first.
   - Future room generators and offline solvers must also account for continuous `<= 44.77°` stair traversal edges, overhead jump-arc ceiling clearances (`Z_ceil`), `140 cm+` unjumpable elevation steps, `<= 300 cm` player-origin LOS rays through doorway lintels/baffles, and platform-bounded `Green` horizontal slide intervals.
+
+## Future Level Builder Authoring Contract (Post-Sprint 1C Baseline)
+Any future automated Level Builder / campaign generator targeting UE `5.7.4` must emit and wire:
+1. Configurable `FRoomCampaignEntry` data (`MapName`, `RoomId`, `RoomDisplayName`, `RoomObjective`, `CompletionRewardPoints`) rather than fixed room-count assumptions.
+2. One `ARoomManager` per map with matching `RoomId`, `RoomDisplayName`, `RoomObjective`, optional `bEnableKillZFailure`/`KillZThreshold`, and clean `PlayerStart` (`Y = 0`) for room-entry snapshot restoration (`FBlockEntrySnapshot` + exact entry tuple/balance on `R` retry).
+3. Unique non-empty `BlockId` values on every `APropertyBlock` / `BP_PropertyBlock` with zero per-block authored color overrides.
+4. `ARoomExitActor` completion trigger(s) and `ARoomHazardVolume` hazard/pit volumes (remembering zero manipulation points alone never causes failure).
+5. Explicit `AWallStairwellActor` traversal connections (`TopExitLocalOffset`, threshold clearances) validated against bypass exploits.
+6. Optional future tutorial trigger volumes calling `UJamRunSubsystem::RequestTutorialMessage` / `ClearTutorialMessage`.

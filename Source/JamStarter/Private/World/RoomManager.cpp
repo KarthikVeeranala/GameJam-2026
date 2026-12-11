@@ -3,11 +3,19 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/PlayerStart.h"
+#include "Kismet/GameplayStatics.h"
+#include "Player/JamCharacterMovementComponent.h"
+#include "Player/JamPuzzleCharacter.h"
+#include "Player/JamPuzzlePlayerController.h"
+#include "Player/ManipulationComponent.h"
 #include "World/PropertyBlock.h"
+#include "World/RoomCameraActor.h"
 
 ARoomManager::ARoomManager()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
 }
 
 ARoomManager* ARoomManager::FindForWorld(UWorld* World)
@@ -59,13 +67,53 @@ void ARoomManager::BeginPlay()
 	{
 		RegisterBlock(*It);
 	}
+
+	CapturePlayerEntryTransformIfMissing();
+
+	if (UJamRunSubsystem* RunSubsystem = GetRunSubsystem())
+	{
+		const FName MapName(*UGameplayStatics::GetCurrentLevelName(World, true));
+		RunSubsystem->NotifyRoomEntered(this, MapName, RoomId, RoomDisplayName, RoomObjective);
+	}
 }
 
 void ARoomManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (UJamRunSubsystem* RunSubsystem = GetRunSubsystem())
+	{
+		RunSubsystem->UnregisterActiveRoomManager(this);
+	}
 	UnbindFromSubsystem();
 	RegisteredBlocks.Reset();
+	BlockEntrySnapshots.Reset();
+	bHasCapturedPlayerEntryTransform = false;
 	Super::EndPlay(EndPlayReason);
+}
+
+void ARoomManager::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (!bEnableKillZFailure)
+	{
+		return;
+	}
+
+	UJamRunSubsystem* RunSub = GetRunSubsystem();
+	if (!RunSub || RunSub->GetRoomLifecycleState() != ERoomLifecycleState::Playing)
+	{
+		return;
+	}
+
+	if (const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0))
+	{
+		if (PlayerPawn->GetActorLocation().Z < KillZThreshold)
+		{
+			RunSub->TriggerRoomFailure(
+				ERoomFailureReason::FellOutOfBounds,
+				FText::FromString(TEXT("Fell Below Chamber Bounds — Press R to Retry")));
+		}
+	}
 }
 
 void ARoomManager::RegisterBlock(APropertyBlock* Block)
@@ -113,6 +161,19 @@ void ARoomManager::RegisterBlock(APropertyBlock* Block)
 		RegisteredBlocks.Add(Block);
 	}
 
+	const bool bHasSnapshot = BlockEntrySnapshots.ContainsByPredicate([Block](const FBlockEntrySnapshot& Entry)
+	{
+		return Entry.Block.Get() == Block;
+	});
+	if (!bHasSnapshot)
+	{
+		FBlockEntrySnapshot Snapshot;
+		Snapshot.Block = Block;
+		Snapshot.BlockId = Block->GetBlockId();
+		Snapshot.InitialTransform = Block->GetActorTransform();
+		BlockEntrySnapshots.Add(Snapshot);
+	}
+
 	// Ensure subsystem binding is active even if a block registers before RoomManager::BeginPlay runs.
 	BindToSubsystem();
 
@@ -138,6 +199,90 @@ void ARoomManager::UnregisterBlock(APropertyBlock* Block)
 	{
 		return !Entry.IsValid() || Entry.Get() == Block;
 	});
+}
+
+void ARoomManager::RecordInitialPlayerTransform(const FTransform& PlayerTransform)
+{
+	if (!bHasCapturedPlayerEntryTransform)
+	{
+		EntryPlayerTransform = PlayerTransform;
+		bHasCapturedPlayerEntryTransform = true;
+	}
+}
+
+void ARoomManager::RestoreEntrySnapshot()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	CapturePlayerEntryTransformIfMissing();
+
+	AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(UGameplayStatics::GetPlayerController(World, 0));
+	AJamPuzzleCharacter* JamChar = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0));
+
+	if (JamChar)
+	{
+		JamChar->CancelWallStairwellTraversal();
+		if (UManipulationComponent* Manip = JamChar->GetManipulationComponent())
+		{
+			Manip->ReleaseHeldBlock();
+			Manip->ClearAllManipulationLocks();
+		}
+		if (UJamCharacterMovementComponent* JamMove = JamChar->GetJamMovementComponent())
+		{
+			JamMove->ClearAllIgnoredBlockBodies();
+			JamMove->StopMovementImmediately();
+		}
+	}
+
+	UJamRunSubsystem* RunSub = GetRunSubsystem();
+
+	for (const FBlockEntrySnapshot& Snapshot : BlockEntrySnapshots)
+	{
+		if (APropertyBlock* Block = Snapshot.Block.Get())
+		{
+			const EPuzzleProperty RestoredProp = RunSub ? RunSub->GetGroupProperty(Block->GetGroup()) : EPuzzleProperty::Neutral;
+			Block->RestoreFromEntrySnapshot(Snapshot.InitialTransform, RestoredProp);
+		}
+	}
+
+	if (JamChar)
+	{
+		if (bHasCapturedPlayerEntryTransform)
+		{
+			FVector RestoredLoc = EntryPlayerTransform.GetLocation();
+			RestoredLoc.Y = 0.0f;
+			JamChar->SetActorLocationAndRotation(RestoredLoc, EntryPlayerTransform.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		if (UJamCharacterMovementComponent* JamMove = JamChar->GetJamMovementComponent())
+		{
+			JamMove->StopMovementImmediately();
+			JamMove->ApplyPlaneConstraintAndSnap();
+			JamMove->SetMovementMode(MOVE_Walking);
+			JamMove->bForceNextFloorCheck = true;
+		}
+		JamChar->RefreshWallStairwellHint();
+	}
+
+	if (PC)
+	{
+		if (ARoomCameraActor* Cam = PC->GetRoomCameraActor())
+		{
+			if (PC->IsCameraOverviewActive())
+			{
+				PC->ToggleCameraOverview();
+			}
+			else
+			{
+				Cam->SetOverviewMode(false);
+				Cam->SetFollowTargetActor(JamChar, true);
+			}
+		}
+		PC->RefreshGameplayInputMode();
+	}
 }
 
 TArray<APropertyBlock*> ARoomManager::GetLivingBlocksForGroup(EPuzzleGroup Group) const
@@ -226,4 +371,35 @@ void ARoomManager::PruneStaleBlocks()
 	{
 		return !Entry.IsValid();
 	});
+}
+
+void ARoomManager::CapturePlayerEntryTransformIfMissing()
+{
+	if (bHasCapturedPlayerEntryTransform)
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	if (const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(World, 0))
+	{
+		EntryPlayerTransform = PlayerPawn->GetActorTransform();
+		bHasCapturedPlayerEntryTransform = true;
+		return;
+	}
+
+	for (TActorIterator<APlayerStart> It(World); It; ++It)
+	{
+		if (IsValid(*It))
+		{
+			EntryPlayerTransform = (*It)->GetActorTransform();
+			bHasCapturedPlayerEntryTransform = true;
+			return;
+		}
+	}
 }

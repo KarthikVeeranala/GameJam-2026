@@ -1,17 +1,23 @@
 #include "Player/JamPuzzlePlayerController.h"
+#include "Blueprint/UserWidget.h"
 #include "Components/InputComponent.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
+#include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Framework/Application/SlateApplication.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/JamPuzzleCharacter.h"
 #include "Player/ManipulationComponent.h"
+#include "UI/JamFallbackHUDWidget.h"
 #include "World/PropertyBlock.h"
 #include "World/RoomCameraActor.h"
+#include "World/RoomManager.h"
 
 AJamPuzzlePlayerController::AJamPuzzlePlayerController()
 {
@@ -41,17 +47,60 @@ void AJamPuzzlePlayerController::BeginPlay()
 	}
 
 	BindRoomCamera();
+	EnsureGameplayHUD();
+	RefreshGameplayInputMode();
+}
+
+void AJamPuzzlePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	DestroyGameplayHUD();
+	Super::EndPlay(EndPlayReason);
 }
 
 void AJamPuzzlePlayerController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
+
 	BindRoomCamera();
+
+	if (IsValid(InPawn))
+	{
+		if (ARoomManager* RoomMgr = ARoomManager::FindForWorld(GetWorld()))
+		{
+			RoomMgr->RecordInitialPlayerTransform(InPawn->GetActorTransform());
+		}
+	}
+
+	EnsureGameplayHUD();
+	RefreshGameplayInputMode();
+
+	if (AJamPuzzleCharacter* PuzzleChar = Cast<AJamPuzzleCharacter>(InPawn))
+	{
+		PuzzleChar->RefreshWallStairwellHint();
+		OnControlledPawnReady.Broadcast(PuzzleChar);
+	}
+}
+
+void AJamPuzzlePlayerController::OnUnPossess()
+{
+	Super::OnUnPossess();
 }
 
 void AJamPuzzlePlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
+
+	if (UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(InputComponent))
+	{
+		if (PauseAction)
+		{
+			EnhancedInput->BindAction(PauseAction, ETriggerEvent::Started, this, &AJamPuzzlePlayerController::HandlePauseTriggered);
+		}
+		if (RetryRoomAction)
+		{
+			EnhancedInput->BindAction(RetryRoomAction, ETriggerEvent::Started, this, &AJamPuzzlePlayerController::HandleRetryTriggered);
+		}
+	}
 
 #if !UE_BUILD_SHIPPING
 	if (InputComponent)
@@ -61,11 +110,51 @@ void AJamPuzzlePlayerController::SetupInputComponent()
 #endif
 }
 
+void AJamPuzzlePlayerController::EnsureGameplayHUD()
+{
+	const UWorld* World = GetWorld();
+	if (!World || !IsLocalController() || World->IsNetMode(NM_DedicatedServer) || !GetLocalPlayer() || !FSlateApplication::IsInitialized())
+	{
+		return;
+	}
+
+	if (IsValid(ActiveGameplayHUD))
+	{
+		if (!ActiveGameplayHUD->IsInViewport())
+		{
+			ActiveGameplayHUD->AddToViewport(0);
+		}
+		return;
+	}
+
+	TSubclassOf<UUserWidget> ClassToSpawn = GameplayHUDWidgetClass
+		? GameplayHUDWidgetClass
+		: TSubclassOf<UUserWidget>(UJamFallbackHUDWidget::StaticClass());
+
+	ActiveGameplayHUD = CreateWidget<UUserWidget>(this, ClassToSpawn);
+	if (ActiveGameplayHUD)
+	{
+		ActiveGameplayHUD->AddToViewport(0);
+	}
+}
+
+void AJamPuzzlePlayerController::DestroyGameplayHUD()
+{
+	if (IsValid(ActiveGameplayHUD))
+	{
+		ActiveGameplayHUD->RemoveFromParent();
+		ActiveGameplayHUD = nullptr;
+	}
+}
+
 #if !UE_BUILD_SHIPPING
 void AJamPuzzlePlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
-	DrawDebugManipulationHUD();
+	if (!IsValid(ActiveGameplayHUD))
+	{
+		DrawDebugManipulationHUD();
+	}
 }
 
 void AJamPuzzlePlayerController::DrawDebugManipulationHUD() const
@@ -144,7 +233,7 @@ void AJamPuzzlePlayerController::DrawDebugManipulationHUD() const
 	GEngine->AddOnScreenDebugMessage(101, 0.15f, FColor::Cyan, TopLine, false, FVector2D(1.1f, 1.1f));
 	GEngine->AddOnScreenDebugMessage(102, 0.15f, IsCameraOverviewActive() ? FColor::Orange : FColor::White, PreviewLine, false, FVector2D(1.05f, 1.05f));
 	GEngine->AddOnScreenDebugMessage(103, 0.15f, FColor::Yellow,
-		TEXT("[A/D] Move/Slide  [W/S] Wall Stairs  [Space] Jump  [Mouse] Aim  [1] Red [2] Blue [3] Green  [LMB] Apply  [E] Grab/Break  [Tab] Overview+Scroll  [M] Switch Map"),
+		TEXT("[A/D] Move/Slide  [W/S] Wall Stairs  [Space] Jump  [Mouse] Aim  [1] Red [2] Blue [3] Green  [LMB] Apply  [E] Grab/Break  [Tab] Overview+Scroll  [R] Retry  [Esc] Pause  [M] Switch Map"),
 		false, FVector2D(1.0f, 1.0f));
 }
 #endif
@@ -179,6 +268,11 @@ void AJamPuzzlePlayerController::BindRoomCamera()
 
 void AJamPuzzlePlayerController::ToggleCameraOverview()
 {
+	if (IsGameplayInputBlocked())
+	{
+		return;
+	}
+
 	ARoomCameraActor* RoomCam = CachedRoomCamera.Get();
 	if (!RoomCam)
 	{
@@ -192,8 +286,9 @@ void AJamPuzzlePlayerController::ToggleCameraOverview()
 	{
 		if (UManipulationComponent* Manip = JamChar->GetManipulationComponent())
 		{
-			Manip->SetManipulationLocked(bInOverview);
+			Manip->SetManipulationLockReason(EManipulationLockReason::CameraOverview, bInOverview);
 		}
+		JamChar->RefreshWallStairwellHint();
 	}
 
 	OnCameraOverviewChanged.Broadcast(bInOverview);
@@ -201,6 +296,11 @@ void AJamPuzzlePlayerController::ToggleCameraOverview()
 
 void AJamPuzzlePlayerController::PanOverviewCamera(float WheelDelta)
 {
+	if (IsGameplayInputBlocked())
+	{
+		return;
+	}
+
 	if (ARoomCameraActor* RoomCam = CachedRoomCamera.Get())
 	{
 		if (RoomCam->IsInOverviewMode())
@@ -216,12 +316,146 @@ bool AJamPuzzlePlayerController::IsCameraOverviewActive() const
 	return RoomCam && RoomCam->IsInOverviewMode();
 }
 
+bool AJamPuzzlePlayerController::IsGamePausedState() const
+{
+	if (IsPaused())
+	{
+		return true;
+	}
+	const UGameInstance* GI = GetGameInstance();
+	const UJamRunSubsystem* RunSub = GI ? GI->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	return RunSub && RunSub->IsPaused();
+}
+
+bool AJamPuzzlePlayerController::IsGameplayInputBlocked() const
+{
+	if (IsGamePausedState())
+	{
+		return true;
+	}
+
+	const UGameInstance* GI = GetGameInstance();
+	const UJamRunSubsystem* RunSub = GI ? GI->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (!RunSub)
+	{
+		return false;
+	}
+
+	return RunSub->GetRoomLifecycleState() != ERoomLifecycleState::Playing;
+}
+
+bool AJamPuzzlePlayerController::RequestPauseGame()
+{
+	return SetGamePausedInternal(true);
+}
+
+bool AJamPuzzlePlayerController::RequestResumeGame()
+{
+	return SetGamePausedInternal(false);
+}
+
+bool AJamPuzzlePlayerController::TogglePauseGame()
+{
+	return SetGamePausedInternal(!IsGamePausedState());
+}
+
+bool AJamPuzzlePlayerController::RequestRetryRoom()
+{
+	UGameInstance* GI = GetGameInstance();
+	UJamRunSubsystem* RunSub = GI ? GI->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (!RunSub)
+	{
+		return false;
+	}
+	return RunSub->RequestRetryCurrentRoom();
+}
+
+bool AJamPuzzlePlayerController::SetGamePausedInternal(bool bShouldPause)
+{
+	const bool bAlreadyPaused = IsGamePausedState();
+	if (bAlreadyPaused == bShouldPause)
+	{
+		return true;
+	}
+
+	if (!SetPause(bShouldPause))
+	{
+		if (UWorld* World = GetWorld())
+		{
+			UGameplayStatics::SetGamePaused(World, bShouldPause);
+		}
+	}
+
+	const bool bNowPaused = IsPaused() || (GetWorld() && UGameplayStatics::IsGamePaused(GetWorld()));
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
+		{
+			RunSub->SyncPauseStateFromController(bNowPaused);
+		}
+	}
+
+	if (AJamPuzzleCharacter* JamChar = Cast<AJamPuzzleCharacter>(GetPawn()))
+	{
+		if (UManipulationComponent* Manip = JamChar->GetManipulationComponent())
+		{
+			Manip->SetManipulationLockReason(EManipulationLockReason::Paused, bNowPaused);
+		}
+		JamChar->RefreshWallStairwellHint();
+	}
+
+	RefreshGameplayInputMode();
+	OnPauseStateChanged.Broadcast(bNowPaused);
+	return bNowPaused == bShouldPause;
+}
+
+void AJamPuzzlePlayerController::RefreshGameplayInputMode()
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+
+	bShowMouseCursor = true;
+	bEnableClickEvents = true;
+	bEnableMouseOverEvents = true;
+
+	FInputModeGameAndUI InputMode;
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	InputMode.SetHideCursorDuringCapture(false);
+	if (IsGameplayInputBlocked() && IsValid(ActiveGameplayHUD))
+	{
+		InputMode.SetWidgetToFocus(ActiveGameplayHUD->TakeWidget());
+	}
+	SetInputMode(InputMode);
+
+	if (!IsGameplayInputBlocked() && FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().SetAllUserFocusToGameViewport();
+	}
+}
+
+void AJamPuzzlePlayerController::HandlePauseTriggered()
+{
+	TogglePauseGame();
+}
+
+void AJamPuzzlePlayerController::HandleRetryTriggered()
+{
+	// Ignore accidental R presses while the pause menu itself is open; use Pause Menu UI Retry button or unpause first.
+	if (IsGamePausedState())
+	{
+		return;
+	}
+	RequestRetryRoom();
+}
+
 #if !UE_BUILD_SHIPPING
 void AJamPuzzlePlayerController::DebugSwitchMap()
 {
 	const FString CurrentMap = UGameplayStatics::GetCurrentLevelName(this, true);
 	const FName TargetMap = CurrentMap.Contains(TEXT("L_PersistenceTest"))
-		? FName(TEXT("L_GameplayTest"))
+		? FName(TEXT("L_ArchitecturePrototype"))
 		: DebugTransitionMapName;
 
 	if (!TargetMap.IsNone())

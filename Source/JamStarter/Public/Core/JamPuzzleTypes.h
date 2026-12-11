@@ -80,6 +80,109 @@ struct JAMSTARTER_API FManipulationPreviewState
 	EManipulationRejectionReason RejectionReason = EManipulationRejectionReason::NoTarget;
 };
 
+/** High-level runtime lifecycle state of the active puzzle room / campaign run. */
+UENUM(BlueprintType)
+enum class ERoomLifecycleState : uint8
+{
+	Playing UMETA(DisplayName = "Playing"),
+	Paused UMETA(DisplayName = "Paused"),
+	Failed UMETA(DisplayName = "Failed"),
+	Completed UMETA(DisplayName = "Completed"),
+	CampaignCompleted UMETA(DisplayName = "Campaign Completed")
+};
+
+/** Explicit cause of room failure (Zero manipulation points alone is NEVER a failure reason). */
+UENUM(BlueprintType)
+enum class ERoomFailureReason : uint8
+{
+	None UMETA(DisplayName = "None"),
+	FellOutOfBounds UMETA(DisplayName = "Fell Into Hazard Pit"),
+	HazardTriggered UMETA(DisplayName = "Hazard Triggered"),
+	Custom UMETA(DisplayName = "Room Failed")
+};
+
+/** Independent lock sources that disable gameplay manipulation without clobbering each other. */
+enum class EManipulationLockReason : uint8
+{
+	None = 0,
+	CameraOverview = 1 << 0,
+	WallStairwell = 1 << 1,
+	Paused = 1 << 2,
+	RoomFailed = 1 << 3,
+	RoomTransition = 1 << 4,
+	CampaignComplete = 1 << 5,
+	External = 1 << 6
+};
+ENUM_CLASS_FLAGS(EManipulationLockReason);
+
+/** Authoritative metadata entry describing one room in a configurable campaign sequence. */
+USTRUCT(BlueprintType)
+struct JAMSTARTER_API FRoomCampaignEntry
+{
+	GENERATED_BODY()
+
+	/** Level package/map name loaded via OpenLevel (e.g. L_ArchitecturePrototype). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Campaign")
+	FName MapName = NAME_None;
+
+	/** Stable room identifier for analytics, snapshots, and validation. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Campaign")
+	FName RoomId = NAME_None;
+
+	/** Player-facing room title shown on HUD/transition cards. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Campaign")
+	FText RoomDisplayName;
+
+	/** Player-facing objective summary shown on HUD for this room. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Campaign")
+	FText RoomObjective;
+
+	/** Optional efficiency/completion points awarded once when this room is cleared. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Campaign", meta = (ClampMin = "0"))
+	int32 CompletionRewardPoints = 0;
+};
+
+/** Structured event payload emitted whenever a group property transaction succeeds. */
+USTRUCT(BlueprintType)
+struct JAMSTARTER_API FManipulationCommittedInfo
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
+	EPuzzleGroup Group = EPuzzleGroup::X;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
+	EPuzzleProperty OldProperty = EPuzzleProperty::Neutral;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
+	EPuzzleProperty NewProperty = EPuzzleProperty::Red;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
+	int32 AffectedLivingBlockCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
+	int32 PointsSpent = 0;
+};
+
+/** Contextual HUD prompt state and eligible doorway world position for wall stairwells. */
+USTRUCT(BlueprintType)
+struct JAMSTARTER_API FWallStairwellPromptState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Wall Stairwell")
+	bool bHasPrompt = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Wall Stairwell")
+	bool bIsTraversing = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Wall Stairwell")
+	FString HintText;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Wall Stairwell")
+	FVector DoorwayWorldLocation = FVector::ZeroVector;
+};
+
 namespace JamPuzzleUtils
 {
 	inline int32 GetGroupIndex(EPuzzleGroup Group)
