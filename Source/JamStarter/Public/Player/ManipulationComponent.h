@@ -18,6 +18,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnManipulationPreviewChanged, const
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnManipulationFeedback, bool, bSucceeded, EManipulationRejectionReason, RejectionReason, const FString&, FeedbackMessage);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHeldBlockChanged, APropertyBlock*, NewHeldBlock);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(FOnLaserBeamUpdated, FVector, StartPoint, FVector, EndPoint, bool, bHasTarget, bool, bTargetValid, EPuzzleProperty, ActiveProperty);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnManipulationLockChanged, bool, bIsLocked);
 
 /**
  * Owns cursor-directed laser targeting, direct range/LOS validation,
@@ -81,12 +82,25 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Manipulation|Events")
 	FOnLaserBeamUpdated OnLaserBeamUpdated;
 
-	/** Locks/unlocks manipulation during Tab Map Overview mode (releases held block and clears beam/previews). */
+	/** Broadcast ONLY when the effective manipulation lock state changes across all active lock reasons. */
+	UPROPERTY(BlueprintAssignable, Category = "Manipulation|Events")
+	FOnManipulationLockChanged OnManipulationLockChanged;
+
+	/** Sets or clears a specific independent manipulation lock reason (Overview, Stairwell, Pause, Failure, Transition, CampaignComplete). */
+	void SetManipulationLockReason(EManipulationLockReason Reason, bool bLocked);
+
+	/** Returns true if a specific lock reason is currently active. */
+	bool HasManipulationLockReason(EManipulationLockReason Reason) const;
+
+	/** Clears all active manipulation lock reasons (used on room entry/retry restoration). */
+	void ClearAllManipulationLocks();
+
+	/** Locks/unlocks manipulation via the External lock reason (releases held block and clears beam/previews). */
 	UFUNCTION(BlueprintCallable, Category = "Manipulation|Actions")
 	void SetManipulationLocked(bool bLocked);
 
 	UFUNCTION(BlueprintPure, Category = "Manipulation|State")
-	bool IsManipulationLocked() const { return bManipulationLocked; }
+	bool IsManipulationLocked() const { return ManipulationLockMask != 0; }
 
 	/** Selects active manipulation property (Red, Blue, or Green only). Does not mutate world state. */
 	UFUNCTION(BlueprintCallable, Category = "Manipulation|Actions")
@@ -122,6 +136,9 @@ public:
 	/** Evaluates cursor targeting and player-origin LOS/range from an arbitrary world camera ray (used by PlayerController mouse and tests). */
 	UFUNCTION(BlueprintCallable, Category = "Manipulation|Targeting")
 	void UpdateTargetingFromWorldRay(const FVector& RayOrigin, const FVector& RayDirection);
+
+	/** Evaluates targeting from a world ray without marking it as an explicit per-frame test override. */
+	void EvaluateTargetingFromWorldRay(const FVector& RayOrigin, const FVector& RayDirection);
 
 	/** Updates targeting from the owning PlayerController's current mouse cursor position. */
 	void UpdateTargetingFromPlayerCursor();
@@ -203,6 +220,7 @@ private:
 	void EnsureLaserBeamMesh();
 	void UpdateLaserBeamVisual(const FVector& StartPoint, const FVector& EndPoint, bool bHasTarget, bool bValidTarget);
 	void ClearTargetingState(bool bBroadcastIfChanged);
+	FString GetActiveLockFeedbackMessage() const;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMesh> CachedBeamMeshAsset;
@@ -223,11 +241,12 @@ private:
 	EPuzzleProperty SelectedProperty = EPuzzleProperty::Red;
 	FManipulationPreviewState CurrentPreviewState;
 	EManipulationRejectionReason CurrentTargetRejection = EManipulationRejectionReason::NoTarget;
-	bool bManipulationLocked = false;
+	uint8 ManipulationLockMask = 0;
 	bool bHasValidDirectTarget = false;
 	bool bHasActiveBeam = false;
 	float LastTargetDistance = 0.0f;
 	float HeldLockedZ = 0.0f;
+	uint64 LastExplicitTargetingFrame = 0;
 	FVector LastCursorPlanePoint = FVector::ZeroVector;
 	FVector LastLaserEndPoint = FVector::ZeroVector;
 	FString LastFeedbackMessage;

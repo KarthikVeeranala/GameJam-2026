@@ -69,6 +69,9 @@ public:
 	/** Applies property state from ARoomManager/UJamRunSubsystem. Internal authoritative path only. */
 	void ApplyProperty(EPuzzleProperty NewProperty);
 
+	/** Restores transform, visibility, collision, living status, and property from room entry snapshot. */
+	void RestoreFromEntrySnapshot(const FTransform& InitialTransform, EPuzzleProperty RestoredProperty);
+
 	/** Applies visual-only manipulation preview highlight without altering property state or collision. */
 	void SetPreviewHighlight(bool bHighlighted, EPuzzleProperty InPreviewProperty);
 

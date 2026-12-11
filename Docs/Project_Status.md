@@ -1,6 +1,6 @@
 # Project Status (Shared Team Baseline)
 
-**Last Updated:** `2026-12-11`  
+**Last Updated:** `2026-12-12`  
 **Repository:** `https://github.com/KarthikVeeranala/GameJam-2026` (**PUBLIC** — read access is public, push access requires collaborator invite)  
 **Documentation Policy:** This repository's `README.md`, `AGENTS.md`, and `Docs/` directory are the **shared source of truth** for team-wide decisions, workflow, and collaboration rules. Machine-specific environment logs remain local to each developer's private workspace.
 
@@ -9,7 +9,7 @@
 ## 1. Current Project Architecture
 
 - **Project Type:** Clean, generic hybrid **C++ + Blueprint** Unreal starter project (`JamStarter`) — no theme-specific gameplay implemented yet.
-- **Module Structure:** Single runtime module `JamStarter` (`Core`, `CoreUObject`, `Engine`, `InputCore`, `EnhancedInput`).
+- **Module Structure:** Single runtime module `JamStarter` (`Core`, `CoreUObject`, `Engine`, `InputCore`, `EnhancedInput`, `UMG`, `Slate`, `SlateCore`).
 - **Target Platform & Scalability Baseline:** Windows PC (`Win64`), tuned for **4 GB VRAM / 16 GB RAM** compatibility via `Config/DefaultEngine.ini` (`r.Streaming.PoolSize=800`, DX12 SM6 + DX11 SM5 fallback, `AndroidFileServer` disabled) and `Config/DefaultDeviceProfiles.ini` (`sg.ShadowQuality=1`, `sg.GlobalIlluminationQuality=1`, `sg.ReflectionQuality=1`, `sg.FoliageQuality=1`, `sg.TextureQuality=2`, `t.MaxFPS=60`).
 
 ---
@@ -30,9 +30,9 @@
   - Authoritative GameInstance-scoped `UJamRunSubsystem` (persistent `EPuzzleProperty` state across rooms, `ManipulationPoints` starting at `10`, shared `CanChangeGroupProperty` / `TryChangeGroupProperty` debit `1` per group change) and world-local weak-reference `ARoomManager`.
   - Universal reusable `APropertyBlock` (`BP_PropertyBlock`) with `M_PuzzleBlock_Base` (`Color` + emissive `HighlightColor` * `HighlightStrength`), disjoint `6 cm` Blue-only `TopSupportCollider`, `BodyCollider`, `LaserTargetCollider`, `RedTopTrigger` (idempotent single-instance destruction), suspended per-component `IgnoreComponentWhenMoving`, and Option 2 floor-resting edge slide (`350 cm/s`).
   - `UManipulationComponent` (cursor-to-`Y=0` laser aiming, `300 cm` direct range & unobstructed `ECC_Visibility` LOS, lightweight Shipping-compatible `LaserBeamMesh` + `OnLaserBeamUpdated`, `1/2/3` selection, group-wide preview highlights, `LMB` confirmation, `E` platform-supported Green attach with `A/D` horizontal Push/Pull & Red single-instance wall destruction, Overview action lock, and full UMG event/getter API).
-  - Dedicated `AJamPuzzleGameMode` (`BP_JamPuzzleGameMode`) preserving `AJamStarterGameModeBase` and `Blank_Empty.umap`; `AJamPuzzlePlayerController` (`BP_JamPuzzlePlayerController`) with `IMC_JamPuzzle` (`A/D`, `Space`, `1/2/3`, `LMB`, `E`, `Tab`, `MouseWheelAxis`) and temporary non-shipping `M` map switch + debug viewport HUD.
-  - Developer 1 test maps (`Content/Maps/L_GameplayTest.umap` with overhead LOS baffle & follow/overview camera bounds + `Content/Maps/L_PersistenceTest.umap`) maintained via editor-only `Scripts/setup_sprint1a_assets.py` & `Scripts/setup_sprint1b_assets.py`.
-- **Deferred to Sprint 1C+:** Room exit triggers, `R` retry & entry-state snapshots, checkpoints, efficiency rewards, UMG HUD widgets, offline puzzle solver, production Level Builder, and campaign rooms.
+  - Dedicated `AJamPuzzleGameMode` (`BP_JamPuzzleGameMode`) preserving `AJamStarterGameModeBase` and `Blank_Empty.umap`; `AJamPuzzlePlayerController` (`BP_JamPuzzlePlayerController`) with `IMC_JamPuzzle` (`A/D`, `Space`, `W/S`, `1/2/3`, `LMB`, `E`, `Tab`, `MouseWheelAxis`, `Esc`, `R`), configurable `GameplayHUDWidgetClass` (with `UJamFallbackHUDWidget` fallback), single pause flow, and non-shipping `M` map switch.
+  - **Sprint 1C Room Lifecycle, HUD V1 & Vertical Slice (`dev1/sprint1c-room-flow` -> merged to `main`):** Configurable dynamic `CampaignRooms` progression (`L_ArchitecturePrototype` -> `L_PersistenceTest` via `ARoomExitActor`, never hardcoded to 7 rooms), `ARoomHazardVolume` & `ARoomManager::KillZThreshold` failure triggers (never failing on 0 points), `BeginPlay`-order-independent `FBlockEntrySnapshot` + in-place `R` retry restoration, `GetCurrentRoomObjective()`, `GetPointsSpentInCurrentRoom()` + `OnRoomPointsSpentChanged`, `FManipulationCommittedInfo` / `OnManipulationCommitted`, `EManipulationLockReason` bitmask (`OnManipulationLockChanged`), `AJamPuzzleCharacter` stairwell events & doorway world-location prompt (`FWallStairwellPromptState`), tutorial hooks (`OnTutorialMessageRequested`/`Cleared`), and `MainMenu`/`StartNewRun`/`ReplayCampaign` entrypoints maintained via `Scripts/setup_sprint1c_assets.py`.
+- **Deferred to Sprint 2A+:** Production puzzle recipes & mathematical validation (`Sprint 2A`), production Level Builder, production UMG widgets (`Content/UI/**` in separate UI worktree `JamStarter_UI`), main menu map (`MainMenuMapName`), tutorial trigger volumes, checkpoints (`Rooms 4–7`), and timed gates/carriers.
 
 ---
 
@@ -85,8 +85,8 @@ Audited `main` at `2f197fe` (add GDD and architecture PDFs), preceded by `aa4cb7
 | B.5 Architectural foundation | **Completed, PIE confirmed, & merged on `main`** | **Automated verified:** `JamStarterEditor` (`10.98s`) & `JamStarter Win64 Shipping` (`28.28s`) compile; `JamStarter.Sprint1B5.ArchitecturePrototypeValidation` (`1/1`), `JamStarter.Sprint1A` (`8/8`), and `JamStarter.Sprint1B` (`6/6`) pass; generated `IA_WallStairwellUp/Down`, `Content/Core/Materials/Architecture/MI_Arch_*`, `Content/Maps/L_ArchitecturePrototype.umap`, and reusable `Scripts/setup_sprint1b5_architecture.py`. **Human PIE:** Karthik confirmed `L_ArchitecturePrototype` architectural traversal, open `26.57°` stairs, `W`/`S` cutaway wall stairwell, `Y=0` plane return, Green push/pull, and camera behavior, and approved merging Sprint 1B.5 to `main`. |
 | Room recipes + offline validation | Pending | Humans approve recipes; Dev 1 coordinates model, Dev 2 reviews room design and replay |
 | Editor construction tooling | Prototype foundation ready (`setup_sprint1b5_architecture.py`) | Modular floor/wall/doorway/pillar/recess/staircase/wall-stairwell Python kit established; full production Level Builder remains deferred until approved |
-| C Vertical slice | Planned (`Sprint 1C` proposal ready) | `ARoomExitActor`, `R` retry + entry snapshots, fail trigger, early Windows package smoke build (core gameplay conversation) + separate UI widget planning/development (forked UI conversation) |
+| C Vertical slice | **Completed, PIE confirmed, & merged (`Sprint 1C` + HUD V1)** | **`19/19` automation tests pass** (`Sprint1A`: 8/8, `Sprint1B`: 6/6, `Sprint1B5`: 1/1, `Sprint1C`: 4/4) & `Win64 Shipping` compile (`49.09s`) on `ca1e2b2`; earlier `Win64 Shipping` package smoke build (`BuildCookRun`) passed on `5070775` (not repackaged after `ca1e2b2`); human interactive PIE approved by Karthik; merged to `main`; UI workstream active on `dev1/ui-development` |
 | D Expansion | Pending | Rooms 1–3 then 4–7; model/PIE evidence, checkpoint/timing |
 | E Release | Pending | Feature lock, Windows package playthrough and clean exit |
 
-**Immediate Next Action:** Merge verified Sprint 1B.5 baseline to `main` and push; fork UI planning/development from the Sprint 1B.5 UI integration contract while this core conversation awaits approval to begin Sprint 1C (`ARoomExitActor`, retry snapshots, pit fail trigger, and packaged vertical slice).
+**Immediate Next Action:** Begin **Sprint 2A** (production puzzle design and mathematical validation from human-approved puzzle specifications) while the UI worktree (`dev1/ui-development`) synchronizes with `main` and integrates `WBP_GameHUD` via `GameplayHUDWidgetClass`.

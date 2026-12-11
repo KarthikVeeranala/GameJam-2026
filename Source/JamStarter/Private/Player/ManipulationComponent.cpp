@@ -50,6 +50,7 @@ void UManipulationComponent::BeginPlay()
 
 void UManipulationComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	ManipulationLockMask = 0;
 	ReleaseHeldBlock();
 	ClearAllPreviewHighlights();
 	UnbindSubsystemDelegates();
@@ -61,7 +62,7 @@ void UManipulationComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-	if (bManipulationLocked)
+	if (IsManipulationLocked())
 	{
 		return;
 	}
@@ -69,26 +70,97 @@ void UManipulationComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	UpdateTargetingFromPlayerCursor();
 }
 
-void UManipulationComponent::SetManipulationLocked(bool bLocked)
+void UManipulationComponent::SetManipulationLockReason(EManipulationLockReason Reason, bool bLocked)
 {
-	if (bManipulationLocked == bLocked)
+	if (Reason == EManipulationLockReason::None)
 	{
 		return;
 	}
 
-	bManipulationLocked = bLocked;
-	if (bManipulationLocked)
+	const bool bWasLocked = IsManipulationLocked();
+	const uint8 ReasonBit = static_cast<uint8>(Reason);
+
+	if (bLocked)
+	{
+		ManipulationLockMask |= ReasonBit;
+	}
+	else
+	{
+		ManipulationLockMask &= ~ReasonBit;
+	}
+
+	const bool bNowLocked = IsManipulationLocked();
+	if (bNowLocked)
 	{
 		ReleaseHeldBlock();
 		ClearTargetingState(true);
-		LastFeedbackMessage = TEXT("Overview Camera Active");
-		OnManipulationFeedback.Broadcast(false, EManipulationRejectionReason::InvalidForAction, LastFeedbackMessage);
+		LastFeedbackMessage = GetActiveLockFeedbackMessage();
+		if (!bWasLocked)
+		{
+			OnManipulationFeedback.Broadcast(false, EManipulationRejectionReason::InvalidForAction, LastFeedbackMessage);
+		}
 	}
-	else
+	else if (bWasLocked)
 	{
 		LastFeedbackMessage.Reset();
 		UpdateTargetingFromPlayerCursor();
 	}
+
+	if (bWasLocked != bNowLocked)
+	{
+		OnManipulationLockChanged.Broadcast(bNowLocked);
+	}
+}
+
+bool UManipulationComponent::HasManipulationLockReason(EManipulationLockReason Reason) const
+{
+	return (ManipulationLockMask & static_cast<uint8>(Reason)) != 0;
+}
+
+void UManipulationComponent::ClearAllManipulationLocks()
+{
+	const bool bWasLocked = IsManipulationLocked();
+	ManipulationLockMask = 0;
+	if (bWasLocked)
+	{
+		LastFeedbackMessage.Reset();
+		UpdateTargetingFromPlayerCursor();
+		OnManipulationLockChanged.Broadcast(false);
+	}
+}
+
+void UManipulationComponent::SetManipulationLocked(bool bLocked)
+{
+	SetManipulationLockReason(EManipulationLockReason::External, bLocked);
+}
+
+FString UManipulationComponent::GetActiveLockFeedbackMessage() const
+{
+	if (HasManipulationLockReason(EManipulationLockReason::Paused))
+	{
+		return TEXT("Game Paused");
+	}
+	if (HasManipulationLockReason(EManipulationLockReason::RoomFailed))
+	{
+		return TEXT("Room Failed — Press R to Retry");
+	}
+	if (HasManipulationLockReason(EManipulationLockReason::CampaignComplete))
+	{
+		return TEXT("Campaign Complete");
+	}
+	if (HasManipulationLockReason(EManipulationLockReason::RoomTransition))
+	{
+		return TEXT("Room Complete");
+	}
+	if (HasManipulationLockReason(EManipulationLockReason::WallStairwell))
+	{
+		return TEXT("Walking Wall Stairs...");
+	}
+	if (HasManipulationLockReason(EManipulationLockReason::CameraOverview))
+	{
+		return TEXT("Exit Overview (Tab) First");
+	}
+	return TEXT("Manipulation Locked");
 }
 
 bool UManipulationComponent::IntersectRayWithPlaneY(const FVector& RayOrigin, const FVector& RayDirection, float TargetPlaneY, FVector& OutPlanePoint)
@@ -132,7 +204,7 @@ FVector UManipulationComponent::GetManipulationOrigin() const
 
 void UManipulationComponent::UpdateTargetingFromPlayerCursor()
 {
-	if (bManipulationLocked)
+	if (IsManipulationLocked())
 	{
 		return;
 	}
@@ -153,14 +225,20 @@ void UManipulationComponent::UpdateTargetingFromPlayerCursor()
 	FVector RayDir = FVector::ZeroVector;
 	if (PC->DeprojectMousePositionToWorld(RayOrigin, RayDir))
 	{
-		UpdateTargetingFromWorldRay(RayOrigin, RayDir);
+		EvaluateTargetingFromWorldRay(RayOrigin, RayDir);
 	}
 }
 
 void UManipulationComponent::UpdateTargetingFromWorldRay(const FVector& RayOrigin, const FVector& RayDirection)
 {
+	LastExplicitTargetingFrame = GFrameCounter;
+	EvaluateTargetingFromWorldRay(RayOrigin, RayDirection);
+}
+
+void UManipulationComponent::EvaluateTargetingFromWorldRay(const FVector& RayOrigin, const FVector& RayDirection)
+{
 	UWorld* World = GetWorld();
-	if (bManipulationLocked || !World || !GetOwner())
+	if (IsManipulationLocked() || !World || !GetOwner())
 	{
 		ClearTargetingState(true);
 		return;
@@ -305,9 +383,9 @@ void UManipulationComponent::UpdateTargetingFromWorldRay(const FVector& RayOrigi
 
 bool UManipulationComponent::SelectProperty(EPuzzleProperty NewProperty)
 {
-	if (bManipulationLocked)
+	if (IsManipulationLocked())
 	{
-		LastFeedbackMessage = TEXT("Exit Overview (Tab) First");
+		LastFeedbackMessage = GetActiveLockFeedbackMessage();
 		OnManipulationFeedback.Broadcast(false, EManipulationRejectionReason::InvalidForAction, LastFeedbackMessage);
 		return false;
 	}
@@ -331,14 +409,17 @@ bool UManipulationComponent::SelectProperty(EPuzzleProperty NewProperty)
 
 bool UManipulationComponent::ConfirmManipulation()
 {
-	if (bManipulationLocked)
+	if (IsManipulationLocked())
 	{
-		LastFeedbackMessage = TEXT("Exit Overview (Tab) First");
+		LastFeedbackMessage = GetActiveLockFeedbackMessage();
 		OnManipulationFeedback.Broadcast(false, EManipulationRejectionReason::InvalidForAction, LastFeedbackMessage);
 		return false;
 	}
 
-	UpdateTargetingFromPlayerCursor();
+	if (LastExplicitTargetingFrame != GFrameCounter)
+	{
+		UpdateTargetingFromPlayerCursor();
+	}
 
 	APropertyBlock* Target = CurrentTargetBlock.Get();
 	if (!IsValid(Target) || !Target->IsAlive())
@@ -386,7 +467,7 @@ bool UManipulationComponent::ConfirmManipulation()
 
 bool UManipulationComponent::CanInteractWithTarget() const
 {
-	if (bManipulationLocked)
+	if (IsManipulationLocked())
 	{
 		return false;
 	}
@@ -408,9 +489,9 @@ bool UManipulationComponent::CanInteractWithTarget() const
 
 bool UManipulationComponent::Interact()
 {
-	if (bManipulationLocked)
+	if (IsManipulationLocked())
 	{
-		LastFeedbackMessage = TEXT("Exit Overview (Tab) First");
+		LastFeedbackMessage = GetActiveLockFeedbackMessage();
 		OnManipulationFeedback.Broadcast(false, EManipulationRejectionReason::InvalidForAction, LastFeedbackMessage);
 		return false;
 	}
@@ -422,7 +503,10 @@ bool UManipulationComponent::Interact()
 		return true;
 	}
 
-	UpdateTargetingFromPlayerCursor();
+	if (LastExplicitTargetingFrame != GFrameCounter)
+	{
+		UpdateTargetingFromPlayerCursor();
+	}
 
 	APropertyBlock* Target = CurrentTargetBlock.Get();
 	if (!IsValid(Target) || !Target->IsAlive())
@@ -462,7 +546,7 @@ bool UManipulationComponent::Interact()
 
 bool UManipulationComponent::TryGrabBlock(APropertyBlock* Block)
 {
-	if (bManipulationLocked || !IsValid(Block) || !Block->IsAlive() || !Block->CanGrab() || HeldBlock.IsValid())
+	if (IsManipulationLocked() || !IsValid(Block) || !Block->IsAlive() || !Block->CanGrab() || HeldBlock.IsValid())
 	{
 		return false;
 	}
@@ -766,7 +850,7 @@ float UManipulationComponent::ComputeMaxHorizontalStepFractionForBlock(const FVe
 
 bool UManipulationComponent::MoveAttachedBlockAndPlayerHorizontally(float AxisInput, float DeltaSeconds)
 {
-	if (bManipulationLocked || FMath::IsNearlyZero(AxisInput) || DeltaSeconds <= 0.0f)
+	if (IsManipulationLocked() || FMath::IsNearlyZero(AxisInput) || DeltaSeconds <= 0.0f)
 	{
 		return false;
 	}
@@ -785,7 +869,7 @@ bool UManipulationComponent::MoveAttachedBlockAndPlayerHorizontally(float AxisIn
 
 bool UManipulationComponent::MovePlayerAndHeldBlockByDeltaX(float DesiredDeltaX)
 {
-	if (bManipulationLocked)
+	if (IsManipulationLocked())
 	{
 		return false;
 	}
@@ -972,7 +1056,7 @@ void UManipulationComponent::RefreshPreviewState(bool bForceBroadcast)
 	FManipulationPreviewState NewState;
 	NewState.PreviewProperty = SelectedProperty;
 
-	APropertyBlock* Target = bManipulationLocked ? nullptr : CurrentTargetBlock.Get();
+	APropertyBlock* Target = IsManipulationLocked() ? nullptr : CurrentTargetBlock.Get();
 	UJamRunSubsystem* RunSub = GetRunSubsystem();
 	TArray<APropertyBlock*> DesiredHighlightBlocks;
 
@@ -1012,7 +1096,7 @@ void UManipulationComponent::RefreshPreviewState(bool bForceBroadcast)
 	}
 	else
 	{
-		NewState.RejectionReason = bManipulationLocked ? EManipulationRejectionReason::InvalidForAction : EManipulationRejectionReason::NoTarget;
+		NewState.RejectionReason = IsManipulationLocked() ? EManipulationRejectionReason::InvalidForAction : EManipulationRejectionReason::NoTarget;
 	}
 
 	for (const TWeakObjectPtr<APropertyBlock>& PrevWeak : PreviewedBlocks)
@@ -1117,7 +1201,7 @@ void UManipulationComponent::UpdateLaserBeamVisual(const FVector& StartPoint, co
 {
 	const FVector Delta = EndPoint - StartPoint;
 	const float Length = Delta.Size();
-	bHasActiveBeam = !bManipulationLocked && (Length > 5.0f);
+	bHasActiveBeam = !IsManipulationLocked() && (Length > 5.0f);
 
 	if (LaserBeamMesh)
 	{
@@ -1156,7 +1240,7 @@ void UManipulationComponent::ClearTargetingState(bool bBroadcastIfChanged)
 	const bool bWasTarget = CurrentTargetBlock.IsValid() || bHasValidDirectTarget;
 	CurrentTargetBlock = nullptr;
 	bHasValidDirectTarget = false;
-	CurrentTargetRejection = bManipulationLocked ? EManipulationRejectionReason::InvalidForAction : EManipulationRejectionReason::NoTarget;
+	CurrentTargetRejection = IsManipulationLocked() ? EManipulationRejectionReason::InvalidForAction : EManipulationRejectionReason::NoTarget;
 	LastTargetDistance = 0.0f;
 	LastLaserEndPoint = GetManipulationOrigin();
 	CurrentPreviewState = FManipulationPreviewState();

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Core/JamPuzzleTypes.h"
 #include "JamPuzzleCharacter.generated.h"
 
 class AJamPuzzlePlayerController;
@@ -11,6 +12,10 @@ class UJamCharacterMovementComponent;
 class UManipulationComponent;
 class UStaticMeshComponent;
 struct FInputActionValue;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWallStairwellHintChanged, const FString&, NewHintText);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWallStairwellTraversalChanged, bool, bIsTraversing);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWallStairwellPromptStateChanged, const FWallStairwellPromptState&, PromptState);
 
 /**
  * Playable 2.5D puzzle character constrained to the X/Z gameplay plane.
@@ -43,9 +48,39 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Wall Stairwell")
 	FString GetWallStairwellHintText() const;
 
+	/** Returns prompt availability, traversal state, hint text, and eligible doorway world location. */
+	UFUNCTION(BlueprintPure, Category = "Wall Stairwell")
+	FWallStairwellPromptState GetWallStairwellPromptState() const;
+
+	/** Returns the eligible stairwell doorway world location (ZeroVector when no prompt is active). */
+	UFUNCTION(BlueprintPure, Category = "Wall Stairwell")
+	FVector GetWallStairwellPromptWorldLocation() const;
+
+	/** Broadcast ONLY when the effective wall-stairwell prompt text changes. */
+	UPROPERTY(BlueprintAssignable, Category = "Wall Stairwell|Events")
+	FOnWallStairwellHintChanged OnWallStairwellHintChanged;
+
+	/** Broadcast ONLY when entering or exiting an interior wall-stairwell traversal. */
+	UPROPERTY(BlueprintAssignable, Category = "Wall Stairwell|Events")
+	FOnWallStairwellTraversalChanged OnWallStairwellTraversalChanged;
+
+	/** Broadcast ONLY when prompt availability, traversal flag, hint text, or doorway world position changes. */
+	UPROPERTY(BlueprintAssignable, Category = "Wall Stairwell|Events")
+	FOnWallStairwellPromptStateChanged OnWallStairwellPromptStateChanged;
+
+	/** Re-evaluates stairwell overlap state and broadcasts OnWallStairwellHintChanged if changed. */
+	UFUNCTION(BlueprintCallable, Category = "Wall Stairwell")
+	void RefreshWallStairwellHint();
+
+	/** Safely aborts any in-progress wall-stairwell traversal (called on retry, failure, or teardown). */
+	UFUNCTION(BlueprintCallable, Category = "Wall Stairwell")
+	void CancelWallStairwellTraversal();
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void NotifyActorBeginOverlap(AActor* OtherActor) override;
+	virtual void NotifyActorEndOverlap(AActor* OtherActor) override;
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 	virtual void OnJumped_Implementation() override;
 	virtual void Landed(const FHitResult& Hit) override;
@@ -128,6 +163,8 @@ private:
 	TArray<FVector> WallStairwellWaypoints;
 	int32 CurrentStairwellWaypointIndex = 0;
 	bool bIsTraversingWallStairwell = false;
+	FString CachedWallStairwellHint;
+	FWallStairwellPromptState CachedWallStairwellPromptState;
 
 #if !UE_BUILD_SHIPPING
 	bool bTrackingJump = false;
