@@ -1,0 +1,37 @@
+# Small Beginnings — Living Level Design
+
+2026-12-11 | Seven candidate room briefs; no room is implemented or validated. Illustrated starting sketches: [GDD v0.8, pp. 8–15](Small_Beginnings_GDD_v0.8.pdf). Current rules: [Game Design](Game_Design.md). Mathematical and editor construction contracts: [Technical Architecture](Technical_Architecture.md).
+
+## Human-owned production workflow
+1. Both developers sketch and agree puzzle objective, topology, learning beat, intended action sequence and failure/recovery. Humans approve final design; automation cannot invent layouts or substitute puzzle logic.
+2. Specify a deterministic room recipe: stable room ID/revision, map owner, X/Z layout with fixed Y, permanent surfaces, spawn/exit, each block ID/group/size/transform, accessible handles, checkpoint(s), gates/carriers if required, intended route, hazards and exit state alternatives. Sketch colors illustrative only; inherited groups never overwritten.
+3. Offline validation: identify legal actions, reachable entry states/balances, minimum costs and alternate exit tuples; model LOS, range, movement regions, actual measured jump limits and discrete placement/timing. Save witness and failure cases. Revise human recipe if unsolvable or unintended bypass.
+4. After recipe approval and approved tooling, editor automation assembles exactly that recipe in an owned Unreal map. Review dry-run, actor count/IDs, locations, bounds, groups, no extra bridges, no unrelated changes. Repeat generation to check idempotence; preserve manual dressing.
+5. Human inspects camera, navigation, collisions, timings, HUD and plays model witness plus alternatives in PIE. Compare observed cost/exit tuple with model. If mismatch, revise model or recipe with human approval; do not call a room verified from numerical search alone.
+6. Record evidence, review and commit LFS map separately from other developer's assets. No runtime procedural puzzle generation. Manual placement is fallback using the same approved recipe.
+
+## Candidate sequence
+| Room | Learning / intended route | Candidate changes (not minima) | Required validation |
+|---|---|---|---|
+| 1 First contact | Small accessible X → blue; cross linked distant X bridge. New run N/N/N, only X present. | 1 | Gap beyond measured jump; reachable handle; no checkpoint |
+| 2 The consequence | X red if needed, remove X wall; first T neutral → red, remove T wall. | 1–2 on first run | Walls taller than jump; independent same-color groups; no checkpoint |
+| 3 Reposition | First O neutral → green; move single bridge into gap, O blue, cross. X/T persist. | 2 | Destination ghost is not a second block; grab/release range and LOS; no checkpoint |
+| 4 Remote connection | Near T handle → blue distant bridge; cross; O red, remove exit wall. | 0–2 | Bridge outside direct range, O target from safe landing; checkpoint after crossing |
+| 5 Contradiction | X blue bridge, land on permanent floor, X red, remove same-group wall. | 1–2 | Switching early removes support; cannot bypass gap; checkpoint on landing |
+| 6 Timing window | T/O blue as needed; cross/ride authored carrier, X red on landing within gate window. | 0–3 | Generous window; timer reset; carrier not green drag; checkpoint before timing; gate logic open |
+| 7 Mastery | X blue cross, X red wall on middle ledge; O green move then O blue cross; T red final wall. | 3–5 | Safe start/middle ledges, checkpoints at middle and before last wall; alternatives only after main route |
+
+GDD estimates up to 17 changes before bonuses; not verified optimum or starting budget. T first appears room 2, O room 3. Test reachable inherited states with sufficient resources; do not silently normalize a tuple. Optional detours/timing extensions only if validated. If schedule slips, simplify room 6 and 7 before sacrificing core gameplay and retry.
+
+## Greybox and evidence
+Start isolated gym: permanent floor/ledges/pit, LOS wall, three group placeholders; 100 cm provisional grid and 500 cm provisional direct range; measure reliable jump and camera framing first. Safe starting ledge, readable symbols, permanent landing before state switches. Dev 1 owns test gym, core block contract and movement metrics; Dev 2 owns assigned playable maps, not shared core assets. Build rooms 1–3 only after core contract is shared, 4–7 after checkpoints/timing.
+Each room has one living recipe (extend this file or link approved data once format exists), not separate conflicting designs.
+| Evidence field | Required record |
+|---|---|
+| Design | Room/revision, owner, human approval, geometry/recipe reference |
+| Model | Entry tuple/balance, ordered witness, exit tuple/balance, cost/reward, alternatives, failure cases, abstraction limitations |
+| Editor | Map/revision, generation input/tool version, dry-run and actor checks, idempotence, no unrelated edits |
+| PIE | Build/commit, witness replay result, actual cost and exit state, collisions/LOS/timing/retry, tester and date |
+| Status | Draft → human approved → model validated → constructed → PIE verified; blockers and next action |
+
+Current room recipes are all **draft**; no model or editor generator exists at audited baseline. Record actual minimum costs and route evidence only when obtained.

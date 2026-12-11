@@ -25,7 +25,7 @@
 
 ## 3. Current Gameplay Systems
 
-- None yet (pre-jam clean state). Includes `AJamStarterGameModeBase` (`AGameModeBase` subclass), `Content/Levels/Blank_Empty.umap` (Git LFS), and `EnhancedInput` defaults.
+- None yet in the audited repository (clean starter). Includes `AJamStarterGameModeBase` (`AGameModeBase` subclass), `Content/Levels/Blank_Empty.umap` (Git LFS), and `EnhancedInput` defaults.
 
 ---
 
@@ -56,3 +56,28 @@
    - Invite Developer 2 as a GitHub collaborator (public visibility provides read access only, not push access).
    - Confirm exact UE `5.7.4`, VS 2022 (`v143` C++ workload), Windows SDK (`10.0.22621.0`+), Git, and Git LFS (`git lfs install`) on Developer 2's machine.
    - Verify clean clone, LFS asset download (`Blank_Empty.umap`), C++ build, Editor launch, and PIE.
+
+---
+
+## 7. Design Baseline and Current Work (2026-12-11)
+
+Audited `main` at `2f197fe` (add GDD and architecture PDFs), preceded by `aa4cb77` (team workflow), `1cf1122` (AndroidFileServer disabled), `141aabb` (onboarding), `6f4b872` (Git ignores) and `919c4eb` (starter). Repository tree shows no puzzle gameplay classes, room maps beyond Blank_Empty, validator or editor generator. Historical baseline checks above are reported, not rerun in this documentation audit. Developer 2 reportedly cloned, but LFS/build/PIE/push and interactive packaged shutdown remain unverified.
+
+- [Game Design](Game_Design.md) — approved concept; detailed tuning pending.
+- [Technical Architecture](Technical_Architecture.md) — proposed runtime contracts and approved human design/offline validation/editor construction approach.
+- [Level Design](Level_Design.md) — seven draft room briefs and evidence workflow.
+- [Decision History](Decision_History.md) — decisions, sources and open items.
+- [GDD PDF](Small_Beginnings_GDD_v0.8.pdf) and [Architecture PDF](Game_Architecture.pdf) — retained snapshots.
+
+| Milestone | Status | Next evidence / owner |
+|---|---|---|
+| Documentation consolidation | Updated; review on task branch | Lead reviews/merges according to Git workflow |
+| A Foundation | Pending | Dev 1 proposes exact files, interfaces and tests; approval before implementation |
+| B Core interactions | Pending | Dev 1 verifies propagation, collision, grab and targeting in test gym |
+| Room recipes + offline validation | Pending | Humans approve recipes; Dev 1 coordinates model, Dev 2 reviews room design and replay |
+| Editor construction tooling | Pending | Dev 1 proposes editor-only tooling and dry-run/idempotence tests; Dev 2 owns assigned target maps |
+| C Vertical slice | Pending | One complete room, transition, retry, early package |
+| D Expansion | Pending | Rooms 1–3 then 4–7; model/PIE evidence, checkpoint/timing |
+| E Release | Pending | Feature lock, Windows package playthrough and clean exit |
+
+Immediate next action: finish pending onboarding/shutdown verification; agree Sprint A plan with human lead and request substantial-risk OpenCode review if desired. Keep existing pre-theme/event-rule gate. No new code, assets, configuration or build tests were performed by the docs audit. Update status after each sprint with task, branch/commit, observed test results, blockers and next action; publish actual interface changes before dependent work.

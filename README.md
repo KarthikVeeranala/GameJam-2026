@@ -1,6 +1,6 @@
 # Game Jam 2026 — Unreal Starter (`JamStarter`)
 
-A clean, generic **Unreal Engine 5.7.4** C++/Blueprint starter project for our 2-person game jam team. This is **not a finished game**—actual game design and theme-specific gameplay begin only after the official event theme and rules are announced.
+A clean, generic **Unreal Engine 5.7.4** C++/Blueprint starter project for our 2-person game jam team. This is **not a finished game**. The Small Beginnings design baseline is documented; theme-specific implementation must follow the official event theme and rules.
 
 ---
 
@@ -25,7 +25,12 @@ A clean, generic **Unreal Engine 5.7.4** C++/Blueprint starter project for our 2
 - [Docs/Git_Workflow.md](Docs/Git_Workflow.md) — Git, Git LFS, branch strategy, and binary asset isolation
 - [Docs/AI_Collaboration_Protocol.md](Docs/AI_Collaboration_Protocol.md) — Pre-implementation explanation gate and AI collaboration rules
 - [Docs/Game_Jam_48h_Workflow.md](Docs/Game_Jam_48h_Workflow.md) — 48-hour jam production timeline and testing checklist
-- [Docs/Game_Design_Template.md](Docs/Game_Design_Template.md) — 1–2 page GDD template for Hour 0 theme lock
+- [Docs/Game_Design.md](Docs/Game_Design.md) — Living gameplay rules and scope
+- [Docs/Technical_Architecture.md](Docs/Technical_Architecture.md) — Proposed runtime architecture, offline validation and editor-time construction
+- [Docs/Level_Design.md](Docs/Level_Design.md) — Human-authored room briefs and validation evidence
+- [Docs/Decision_History.md](Docs/Decision_History.md) — Decision provenance and open questions
+- [GDD v0.8 PDF](Docs/Small_Beginnings_GDD_v0.8.pdf) and [Architecture v0.1 PDF](Docs/Game_Architecture.pdf) — historical design snapshots; living Markdown owns current project specifics
+- [Docs/Game_Design_Template.md](Docs/Game_Design_Template.md) — Generic blank template (reference only; do not create another project-specific GDD)
 - [Docs/Asset_Sources.md](Docs/Asset_Sources.md) — Curated CC0/Fab/Royalty-free 3D, audio, UI, and VFX sources
 - [Docs/Licenses.md](Docs/Licenses.md) — License reference and jam attribution log
 
@@ -40,7 +45,7 @@ A clean, generic **Unreal Engine 5.7.4** C++/Blueprint starter project for our 2
 - `.gitignore` — Excludes generated IDE/Unreal folders (`Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/`, `Build/`, etc.)
 - `.gitattributes` — Tracks `.uasset`, `.umap`, and art/audio binaries via Git LFS
 
-No packaged builds, generated folders, local machine paths, credentials, or theme-specific gameplay are committed.
+No packaged builds, generated folders, credentials, or theme-specific gameplay are committed; historical PDF references may contain machine-specific paths, while local logs remain outside Git.
 
 ---
 
@@ -116,4 +121,4 @@ Install the **exact** project version and required toolchain:
 
 ## Jam-Day Start
 
-Read the organizer's rules, theme, submission requirements, and asset-license limits first. Agree on one small playable loop in [Docs/Game_Design_Template.md](Docs/Game_Design_Template.md), log every external asset in [Docs/Licenses.md](Docs/Licenses.md), break work into owned tasks with manual acceptance tests, and verify a packaged Windows build early.
+Read the organizer's rules, theme, submission requirements, and asset-license limits first. Confirm theme fit and the playable loop in [Docs/Game_Design.md](Docs/Game_Design.md), log every external asset in [Docs/Licenses.md](Docs/Licenses.md), break work into owned tasks with manual acceptance tests, and verify a packaged Windows build early.
