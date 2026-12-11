@@ -1,0 +1,172 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/Border.h"
+#include "Components/Image.h"
+#include "Components/TextBlock.h"
+#include "Core/JamPuzzleTypes.h"
+#include "Engine/Texture2D.h"
+#include "Slate/SlateBrushAsset.h"
+#include "Styling/SlateBrush.h"
+
+namespace JamUIPresentationHelpers
+{
+	inline void ApplyBorderPresentation(
+		UBorder* OuterBorder,
+		UBorder* InnerBorder,
+		USlateBrushAsset* OuterBrushAsset,
+		USlateBrushAsset* InnerBrushAsset,
+		UTexture2D* CustomTexture,
+		const FMargin& NineSliceMargin,
+		bool bUseOverrideBrush,
+		const FSlateBrush& OverrideBrush,
+		float PanelOpacity,
+		const FMargin& ContentPadding)
+	{
+		if (OuterBorder)
+		{
+			if (bUseOverrideBrush && OverrideBrush.DrawAs != ESlateBrushDrawType::NoDrawType)
+			{
+				OuterBorder->SetBrush(OverrideBrush);
+			}
+			else if (CustomTexture)
+			{
+				FSlateBrush TexBrush;
+				if (OuterBrushAsset)
+				{
+					TexBrush = OuterBrushAsset->Brush;
+				}
+				TexBrush.SetResourceObject(CustomTexture);
+				const bool bHasNineSlice =
+					NineSliceMargin.Left > 0.0f || NineSliceMargin.Top > 0.0f ||
+					NineSliceMargin.Right > 0.0f || NineSliceMargin.Bottom > 0.0f;
+				TexBrush.DrawAs = bHasNineSlice ? ESlateBrushDrawType::Box : ESlateBrushDrawType::Image;
+				TexBrush.Margin = NineSliceMargin;
+				TexBrush.TintColor = FSlateColor(FLinearColor::White);
+				OuterBorder->SetBrush(TexBrush);
+			}
+			else if (OuterBrushAsset)
+			{
+				OuterBorder->SetBrush(OuterBrushAsset->Brush);
+			}
+
+			OuterBorder->SetRenderOpacity(FMath::Clamp(PanelOpacity, 0.0f, 1.0f));
+		}
+
+		if (InnerBorder)
+		{
+			if (InnerBrushAsset)
+			{
+				InnerBorder->SetBrush(InnerBrushAsset->Brush);
+			}
+			InnerBorder->SetPadding(ContentPadding);
+		}
+	}
+
+	inline void ApplyFontIfValid(UTextBlock* TextWidget, const FSlateFontInfo& FontInfo, const FLinearColor& Color)
+	{
+		if (!TextWidget)
+		{
+			return;
+		}
+		if (FontInfo.HasValidFont() && FontInfo.Size > 0)
+		{
+			TextWidget->SetFont(FontInfo);
+		}
+		TextWidget->SetColorAndOpacity(FSlateColor(Color));
+	}
+
+	inline FLinearColor ResolvePropertyColor(
+		EPuzzleProperty Property,
+		const FLinearColor& NeutralColor,
+		const FLinearColor& RedColor,
+		const FLinearColor& BlueColor,
+		const FLinearColor& GreenColor)
+	{
+		switch (Property)
+		{
+		case EPuzzleProperty::Red:
+			return RedColor;
+		case EPuzzleProperty::Blue:
+			return BlueColor;
+		case EPuzzleProperty::Green:
+			return GreenColor;
+		case EPuzzleProperty::Neutral:
+		default:
+			return NeutralColor;
+		}
+	}
+
+	inline FString GetPropertyUpperName(EPuzzleProperty Property)
+	{
+		switch (Property)
+		{
+		case EPuzzleProperty::Red:
+			return TEXT("RED");
+		case EPuzzleProperty::Blue:
+			return TEXT("BLUE");
+		case EPuzzleProperty::Green:
+			return TEXT("GREEN");
+		case EPuzzleProperty::Neutral:
+		default:
+			return TEXT("GREY");
+		}
+	}
+
+	inline FString GetGroupGlyphUpper(EPuzzleGroup Group)
+	{
+		switch (Group)
+		{
+		case EPuzzleGroup::X:
+			return TEXT("X");
+		case EPuzzleGroup::Triangle:
+			return TEXT("\u25B3");
+		case EPuzzleGroup::Circle:
+			return TEXT("\u25CB");
+		default:
+			return TEXT("?");
+		}
+	}
+
+	inline FString GetGroupLabel(EPuzzleGroup Group)
+	{
+		switch (Group)
+		{
+		case EPuzzleGroup::X:
+			return TEXT("GROUP X");
+		case EPuzzleGroup::Triangle:
+			return TEXT("GROUP \u25B3");
+		case EPuzzleGroup::Circle:
+			return TEXT("GROUP \u25CB");
+		default:
+			return TEXT("GROUP ?");
+		}
+	}
+
+	inline FString GetFriendlyRejectionMessage(EManipulationRejectionReason Reason)
+	{
+		switch (Reason)
+		{
+		case EManipulationRejectionReason::None:
+			return TEXT("Ready.");
+		case EManipulationRejectionReason::NoTarget:
+			return TEXT("No target.");
+		case EManipulationRejectionReason::OutOfRange:
+			return TEXT("Target out of range.");
+		case EManipulationRejectionReason::BlockedLOS:
+			return TEXT("Line of sight blocked.");
+		case EManipulationRejectionReason::SameProperty:
+			return TEXT("Group already uses this property.");
+		case EManipulationRejectionReason::NonSelectableProperty:
+			return TEXT("Neutral cannot be selected.");
+		case EManipulationRejectionReason::InsufficientPoints:
+			return TEXT("Not enough manipulation points.");
+		case EManipulationRejectionReason::InvalidForAction:
+			return TEXT("Cannot perform this action right now.");
+		case EManipulationRejectionReason::AlreadyHolding:
+			return TEXT("Release held block first.");
+		default:
+			return TEXT("Action unavailable.");
+		}
+	}
+}
