@@ -6,6 +6,7 @@
 
 class UInputAction;
 class UJamCharacterMovementComponent;
+class UManipulationComponent;
 class UStaticMeshComponent;
 struct FInputActionValue;
 
@@ -24,6 +25,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Movement")
 	UJamCharacterMovementComponent* GetJamMovementComponent() const;
 
+	/** Returns the cursor-directed manipulation component. */
+	UFUNCTION(BlueprintPure, Category = "Manipulation")
+	UManipulationComponent* GetManipulationComponent() const { return ManipulationComponent; }
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
@@ -35,6 +40,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual")
 	TObjectPtr<UStaticMeshComponent> VisualMesh;
 
+	/** Cursor-directed laser targeting, preview, confirmation, and block manipulation component. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Manipulation")
+	TObjectPtr<UManipulationComponent> ManipulationComponent;
+
 	/** Enhanced Input action for horizontal movement along world X (+X right, -X left). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> MoveAction;
@@ -43,12 +52,48 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> JumpAction;
 
+	/** Selects Red manipulation property (1). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SelectRedAction;
+
+	/** Selects Blue manipulation property (2). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SelectBlueAction;
+
+	/** Selects Green manipulation property (3). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SelectGreenAction;
+
+	/** Confirms group property change on targeted block (LMB). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> ConfirmManipulationAction;
+
+	/** Grabs/releases individual Green block or destroys individual Red block (E). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> InteractAction;
+
+	/** Toggles pulled-back Map Overview camera mode (Tab). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> ToggleOverviewAction;
+
+	/** Pans Overview camera horizontally via mouse wheel. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> PanOverviewAction;
+
 	/** Logs jump apex height and horizontal displacement in non-shipping builds for layout calibration. */
 	UPROPERTY(EditDefaultsOnly, Category = "Debug|Metrics")
 	bool bLogJumpMetrics = true;
 
 private:
 	void HandleMove(const FInputActionValue& Value);
+	void HandleJumpStart();
+	void HandleSelectRed();
+	void HandleSelectBlue();
+	void HandleSelectGreen();
+	void HandleConfirmManipulation();
+	void HandleInteract();
+	void HandleToggleOverview();
+	void HandlePanOverview(const FInputActionValue& Value);
 
 #if !UE_BUILD_SHIPPING
 	bool bTrackingJump = false;

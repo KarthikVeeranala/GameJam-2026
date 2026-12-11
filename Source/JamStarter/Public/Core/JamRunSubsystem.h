@@ -46,6 +46,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Economy")
 	int32 GetChangeCost() const { return PrototypeChangeCost; }
 
+	/** Authoritative validation shared by manipulation preview and confirmation. Does not mutate state or debit points. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Economy")
+	bool CanChangeGroupProperty(EPuzzleGroup Group, EPuzzleProperty NewProperty, EManipulationRejectionReason& OutReason, int32& OutCost) const;
+
 	/**
 	 * Authoritative production group-change transaction.
 	 * Rejects Neutral, no-op (same property), and insufficient balance without partial debit.

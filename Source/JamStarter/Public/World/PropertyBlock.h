@@ -63,10 +63,22 @@ public:
 	/** Returns the lateral body collider. */
 	UBoxComponent* GetBodyCollider() const { return BodyCollider; }
 
+	/** Returns the query-only laser targeting collider. */
+	UBoxComponent* GetLaserTargetCollider() const { return LaserTargetCollider; }
+
 	/** Applies property state from ARoomManager/UJamRunSubsystem. Internal authoritative path only. */
 	void ApplyProperty(EPuzzleProperty NewProperty);
 
-	/** Idempotent single-instance destruction (used by Red top-contact and future Red wall interact). */
+	/** Applies visual-only manipulation preview highlight without altering property state or collision. */
+	void SetPreviewHighlight(bool bHighlighted, EPuzzleProperty InPreviewProperty);
+
+	UFUNCTION(BlueprintPure, Category = "Puzzle Block|State")
+	bool IsPreviewHighlighted() const { return bIsPreviewHighlighted; }
+
+	UFUNCTION(BlueprintPure, Category = "Puzzle Block|State")
+	EPuzzleProperty GetPreviewHighlightProperty() const { return PreviewHighlightProperty; }
+
+	/** Idempotent single-instance destruction (used by Red top-contact and Red wall interact). */
 	UFUNCTION(BlueprintCallable, Category = "Puzzle Block|Actions")
 	void DestroyInstance();
 
@@ -102,6 +114,15 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Puzzle Block|Visuals")
 	FName ColorParameterName = TEXT("Color");
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Puzzle Block|Visuals")
+	FName HighlightColorParameterName = TEXT("HighlightColor");
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Puzzle Block|Visuals")
+	FName HighlightStrengthParameterName = TEXT("HighlightStrength");
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Puzzle Block|Visuals", meta = (ClampMin = "0.0"))
+	float PreviewHighlightStrength = 0.65f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Puzzle Block|Visuals")
 	FLinearColor NeutralColor = FLinearColor(0.35f, 0.37f, 0.40f, 1.0f);
@@ -157,6 +178,9 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Puzzle Block|State", meta = (AllowPrivateAccess = "true"))
 	bool bIsAlive = true;
+
+	bool bIsPreviewHighlighted = false;
+	EPuzzleProperty PreviewHighlightProperty = EPuzzleProperty::Neutral;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> DynamicMaterial;

@@ -176,6 +176,8 @@ void APropertyBlock::DestroyInstance()
 	}
 
 	bIsAlive = false;
+	bIsPreviewHighlighted = false;
+	PreviewHighlightProperty = EPuzzleProperty::Neutral;
 	NotifyStandingCharactersOfSupportLoss();
 	if (UWorld* World = GetWorld())
 	{
@@ -308,7 +310,25 @@ void APropertyBlock::UpdateVisualAppearance()
 	if (DynamicMaterial)
 	{
 		DynamicMaterial->SetVectorParameterValue(ColorParameterName, GetColorForProperty(CurrentProperty));
+		const bool bShowHighlight = bIsAlive && bIsPreviewHighlighted && JamPuzzleUtils::IsSelectableProperty(PreviewHighlightProperty);
+		DynamicMaterial->SetVectorParameterValue(HighlightColorParameterName, bShowHighlight ? GetColorForProperty(PreviewHighlightProperty) : FLinearColor::Black);
+		DynamicMaterial->SetScalarParameterValue(HighlightStrengthParameterName, bShowHighlight ? PreviewHighlightStrength : 0.0f);
 	}
+}
+
+void APropertyBlock::SetPreviewHighlight(bool bHighlighted, EPuzzleProperty InPreviewProperty)
+{
+	const bool bNewHighlight = bIsAlive && bHighlighted && JamPuzzleUtils::IsSelectableProperty(InPreviewProperty);
+	const EPuzzleProperty NewProp = bNewHighlight ? InPreviewProperty : EPuzzleProperty::Neutral;
+
+	if (bIsPreviewHighlighted == bNewHighlight && PreviewHighlightProperty == NewProp)
+	{
+		return;
+	}
+
+	bIsPreviewHighlighted = bNewHighlight;
+	PreviewHighlightProperty = NewProp;
+	UpdateVisualAppearance();
 }
 
 void APropertyBlock::UpdateCollisionState()

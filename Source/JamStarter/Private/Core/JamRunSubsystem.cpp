@@ -23,32 +23,54 @@ EPuzzleProperty UJamRunSubsystem::GetGroupProperty(EPuzzleGroup Group) const
 	return EPuzzleProperty::Neutral;
 }
 
-bool UJamRunSubsystem::TryChangeGroupProperty(EPuzzleGroup Group, EPuzzleProperty NewProperty)
+bool UJamRunSubsystem::CanChangeGroupProperty(EPuzzleGroup Group, EPuzzleProperty NewProperty, EManipulationRejectionReason& OutReason, int32& OutCost) const
 {
 	if (!JamPuzzleUtils::IsSelectableProperty(NewProperty))
 	{
+		OutReason = EManipulationRejectionReason::NonSelectableProperty;
+		OutCost = 0;
 		return false;
 	}
 
 	const int32 Index = JamPuzzleUtils::GetGroupIndex(Group);
 	if (Index < 0 || Index >= NumGroups)
 	{
+		OutReason = EManipulationRejectionReason::InvalidForAction;
+		OutCost = 0;
 		return false;
 	}
 
-	const EPuzzleProperty OldProperty = GroupProperties[Index];
-	if (OldProperty == NewProperty)
+	if (GroupProperties[Index] == NewProperty)
 	{
+		OutReason = EManipulationRejectionReason::SameProperty;
+		OutCost = 0;
 		return false;
 	}
 
+	OutCost = PrototypeChangeCost;
 	if (ManipulationPoints < PrototypeChangeCost)
 	{
+		OutReason = EManipulationRejectionReason::InsufficientPoints;
 		return false;
 	}
 
+	OutReason = EManipulationRejectionReason::None;
+	return true;
+}
+
+bool UJamRunSubsystem::TryChangeGroupProperty(EPuzzleGroup Group, EPuzzleProperty NewProperty)
+{
+	EManipulationRejectionReason Reason = EManipulationRejectionReason::None;
+	int32 Cost = 0;
+	if (!CanChangeGroupProperty(Group, NewProperty, Reason, Cost))
+	{
+		return false;
+	}
+
+	const int32 Index = JamPuzzleUtils::GetGroupIndex(Group);
+	const EPuzzleProperty OldProperty = GroupProperties[Index];
 	const int32 OldBalance = ManipulationPoints;
-	ManipulationPoints -= PrototypeChangeCost;
+	ManipulationPoints -= Cost;
 	GroupProperties[Index] = NewProperty;
 
 	OnManipulationPointsChanged.Broadcast(OldBalance, ManipulationPoints);

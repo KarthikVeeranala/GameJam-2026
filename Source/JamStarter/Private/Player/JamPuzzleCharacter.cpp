@@ -6,6 +6,8 @@
 #include "InputActionValue.h"
 #include "Materials/MaterialInterface.h"
 #include "Player/JamCharacterMovementComponent.h"
+#include "Player/JamPuzzlePlayerController.h"
+#include "Player/ManipulationComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
 AJamPuzzleCharacter::AJamPuzzleCharacter(const FObjectInitializer& ObjectInitializer)
@@ -36,6 +38,8 @@ AJamPuzzleCharacter::AJamPuzzleCharacter(const FObjectInitializer& ObjectInitial
 	{
 		VisualMesh->SetMaterial(0, MatFinder.Object);
 	}
+
+	ManipulationComponent = CreateDefaultSubobject<UManipulationComponent>(TEXT("ManipulationComponent"));
 }
 
 UJamCharacterMovementComponent* AJamPuzzleCharacter::GetJamMovementComponent() const
@@ -65,18 +69,141 @@ void AJamPuzzleCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 		}
 		if (JumpAction)
 		{
-			EnhancedInput->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
+			EnhancedInput->BindAction(JumpAction, ETriggerEvent::Started, this, &AJamPuzzleCharacter::HandleJumpStart);
 			EnhancedInput->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+		}
+		if (SelectRedAction)
+		{
+			EnhancedInput->BindAction(SelectRedAction, ETriggerEvent::Started, this, &AJamPuzzleCharacter::HandleSelectRed);
+		}
+		if (SelectBlueAction)
+		{
+			EnhancedInput->BindAction(SelectBlueAction, ETriggerEvent::Started, this, &AJamPuzzleCharacter::HandleSelectBlue);
+		}
+		if (SelectGreenAction)
+		{
+			EnhancedInput->BindAction(SelectGreenAction, ETriggerEvent::Started, this, &AJamPuzzleCharacter::HandleSelectGreen);
+		}
+		if (ConfirmManipulationAction)
+		{
+			EnhancedInput->BindAction(ConfirmManipulationAction, ETriggerEvent::Started, this, &AJamPuzzleCharacter::HandleConfirmManipulation);
+		}
+		if (InteractAction)
+		{
+			EnhancedInput->BindAction(InteractAction, ETriggerEvent::Started, this, &AJamPuzzleCharacter::HandleInteract);
+		}
+		if (ToggleOverviewAction)
+		{
+			EnhancedInput->BindAction(ToggleOverviewAction, ETriggerEvent::Started, this, &AJamPuzzleCharacter::HandleToggleOverview);
+		}
+		if (PanOverviewAction)
+		{
+			EnhancedInput->BindAction(PanOverviewAction, ETriggerEvent::Triggered, this, &AJamPuzzleCharacter::HandlePanOverview);
 		}
 	}
 }
 
 void AJamPuzzleCharacter::HandleMove(const FInputActionValue& Value)
 {
-	const float AxisValue = Value.Get<float>();
-	if (!FMath::IsNearlyZero(AxisValue))
+	if (const AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(GetController()))
 	{
-		AddMovementInput(FVector(1.0f, 0.0f, 0.0f), AxisValue);
+		if (PC->IsCameraOverviewActive())
+		{
+			return;
+		}
+	}
+
+	const float AxisValue = Value.Get<float>();
+	if (FMath::IsNearlyZero(AxisValue))
+	{
+		return;
+	}
+
+	if (ManipulationComponent && ManipulationComponent->IsHoldingBlock())
+	{
+		const float DeltaTime = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.0f;
+		ManipulationComponent->MoveAttachedBlockAndPlayerHorizontally(AxisValue, DeltaTime);
+		return;
+	}
+
+	AddMovementInput(FVector(1.0f, 0.0f, 0.0f), AxisValue);
+}
+
+void AJamPuzzleCharacter::HandleJumpStart()
+{
+	if (const AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(GetController()))
+	{
+		if (PC->IsCameraOverviewActive())
+		{
+			return;
+		}
+	}
+
+	if (ManipulationComponent && ManipulationComponent->IsHoldingBlock())
+	{
+		return;
+	}
+
+	Jump();
+}
+
+void AJamPuzzleCharacter::HandleSelectRed()
+{
+	if (ManipulationComponent)
+	{
+		ManipulationComponent->SelectProperty(EPuzzleProperty::Red);
+	}
+}
+
+void AJamPuzzleCharacter::HandleSelectBlue()
+{
+	if (ManipulationComponent)
+	{
+		ManipulationComponent->SelectProperty(EPuzzleProperty::Blue);
+	}
+}
+
+void AJamPuzzleCharacter::HandleSelectGreen()
+{
+	if (ManipulationComponent)
+	{
+		ManipulationComponent->SelectProperty(EPuzzleProperty::Green);
+	}
+}
+
+void AJamPuzzleCharacter::HandleConfirmManipulation()
+{
+	if (ManipulationComponent)
+	{
+		ManipulationComponent->ConfirmManipulation();
+	}
+}
+
+void AJamPuzzleCharacter::HandleInteract()
+{
+	if (ManipulationComponent)
+	{
+		ManipulationComponent->Interact();
+	}
+}
+
+void AJamPuzzleCharacter::HandleToggleOverview()
+{
+	if (AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(GetController()))
+	{
+		PC->ToggleCameraOverview();
+	}
+}
+
+void AJamPuzzleCharacter::HandlePanOverview(const FInputActionValue& Value)
+{
+	const float WheelDelta = Value.Get<float>();
+	if (!FMath::IsNearlyZero(WheelDelta))
+	{
+		if (AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(GetController()))
+		{
+			PC->PanOverviewCamera(WheelDelta);
+		}
 	}
 }
 

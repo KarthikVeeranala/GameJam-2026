@@ -8,6 +8,9 @@
 #include "EnhancedInputSubsystems.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "Player/JamPuzzleCharacter.h"
+#include "Player/ManipulationComponent.h"
+#include "World/PropertyBlock.h"
 #include "World/RoomCameraActor.h"
 
 AJamPuzzlePlayerController::AJamPuzzlePlayerController()
@@ -53,42 +56,19 @@ void AJamPuzzlePlayerController::SetupInputComponent()
 #if !UE_BUILD_SHIPPING
 	if (InputComponent)
 	{
-		InputComponent->BindKey(EKeys::One, IE_Pressed, this, &AJamPuzzlePlayerController::DebugSelectRed);
-		InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AJamPuzzlePlayerController::DebugSelectBlue);
-		InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &AJamPuzzlePlayerController::DebugSelectGreen);
-		InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AJamPuzzlePlayerController::DebugCycleGroup);
 		InputComponent->BindKey(EKeys::M, IE_Pressed, this, &AJamPuzzlePlayerController::DebugSwitchMap);
 	}
 #endif
 }
 
 #if !UE_BUILD_SHIPPING
-namespace
-{
-	const TCHAR* GetPropertyLabel(EPuzzleProperty Property)
-	{
-		switch (Property)
-		{
-		case EPuzzleProperty::Red:
-			return TEXT("Red");
-		case EPuzzleProperty::Blue:
-			return TEXT("Blue");
-		case EPuzzleProperty::Green:
-			return TEXT("Green");
-		case EPuzzleProperty::Neutral:
-		default:
-			return TEXT("Neutral");
-		}
-	}
-}
-
 void AJamPuzzlePlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
-	DrawSprint1ADebugHUD();
+	DrawDebugManipulationHUD();
 }
 
-void AJamPuzzlePlayerController::DrawSprint1ADebugHUD() const
+void AJamPuzzlePlayerController::DrawDebugManipulationHUD() const
 {
 	if (!GEngine || !IsLocalController())
 	{
@@ -103,18 +83,61 @@ void AJamPuzzlePlayerController::DrawSprint1ADebugHUD() const
 	}
 
 	const FString CurrentMap = UGameplayStatics::GetCurrentLevelName(this, true);
-	const FString StateLine = FString::Printf(
-		TEXT("[Sprint 1A Debug] Map: %s  |  Active Group: %s  |  X: %s  |  T: %s  |  O: %s"),
-		*CurrentMap,
-		*JamPuzzleUtils::GetGroupSymbolText(DebugActiveGroup),
-		GetPropertyLabel(RunSub->GetGroupProperty(EPuzzleGroup::X)),
-		GetPropertyLabel(RunSub->GetGroupProperty(EPuzzleGroup::Triangle)),
-		GetPropertyLabel(RunSub->GetGroupProperty(EPuzzleGroup::Circle)));
+	const AJamPuzzleCharacter* JamChar = Cast<AJamPuzzleCharacter>(GetPawn());
+	const UManipulationComponent* Manip = JamChar ? JamChar->GetManipulationComponent() : nullptr;
 
-	GEngine->AddOnScreenDebugMessage(101, 0.15f, FColor::Cyan, StateLine, false, FVector2D(1.15f, 1.15f));
-	GEngine->AddOnScreenDebugMessage(102, 0.15f, FColor::Yellow,
-		TEXT("[A/D] Move  [Space] Jump  |  [Tab] Group  [1] Red  [2] Blue  [3] Green  [M] Switch Map"),
-		false, FVector2D(1.05f, 1.05f));
+	const FString SelectedText = Manip ? JamPuzzleUtils::GetPropertyDisplayText(Manip->GetSelectedProperty()) : TEXT("N/A");
+	const FString TopLine = FString::Printf(
+		TEXT("Map: %s  |  Points: %d  |  Selected: %s  |  Groups -> X:%s  T:%s  O:%s"),
+		*CurrentMap,
+		RunSub->GetManipulationPoints(),
+		*SelectedText,
+		*JamPuzzleUtils::GetPropertyDisplayText(RunSub->GetGroupProperty(EPuzzleGroup::X)),
+		*JamPuzzleUtils::GetPropertyDisplayText(RunSub->GetGroupProperty(EPuzzleGroup::Triangle)),
+		*JamPuzzleUtils::GetPropertyDisplayText(RunSub->GetGroupProperty(EPuzzleGroup::Circle)));
+
+	FString PreviewLine = TEXT("Target: None");
+	if (Manip)
+	{
+		if (IsCameraOverviewActive())
+		{
+			PreviewLine = TEXT("[MAP OVERVIEW] Mouse Scroll: Pan Camera  |  [Tab]: Return to Play Camera (Actions Frozen)");
+		}
+		else
+		{
+			const FManipulationPreviewState Preview = Manip->GetCurrentPreviewState();
+			if (Preview.bHasDirectTarget)
+			{
+				PreviewLine = FString::Printf(
+					TEXT("Target: %s (%s) -> %s  |  Cost: %d  |  Living Group: %d  |  %s"),
+					*JamPuzzleUtils::GetGroupSymbolText(Preview.TargetGroup),
+					*JamPuzzleUtils::GetPropertyDisplayText(Preview.CurrentProperty),
+					*JamPuzzleUtils::GetPropertyDisplayText(Preview.PreviewProperty),
+					Preview.PointCost,
+					Preview.AffectedLivingBlockCount,
+					*JamPuzzleUtils::GetRejectionDisplayText(Preview.RejectionReason));
+			}
+			else
+			{
+				PreviewLine = FString::Printf(TEXT("Target: %s"), *JamPuzzleUtils::GetRejectionDisplayText(Preview.RejectionReason));
+			}
+
+			if (Manip->IsHoldingBlock())
+			{
+				PreviewLine += FString::Printf(TEXT("  |  HOLDING: %s ([A/D] Slide, [E] Release)"), *Manip->GetHeldBlock()->GetBlockId().ToString());
+			}
+			else if (!Manip->GetLastFeedbackMessage().IsEmpty())
+			{
+				PreviewLine += FString::Printf(TEXT("  |  [%s]"), *Manip->GetLastFeedbackMessage());
+			}
+		}
+	}
+
+	GEngine->AddOnScreenDebugMessage(101, 0.15f, FColor::Cyan, TopLine, false, FVector2D(1.1f, 1.1f));
+	GEngine->AddOnScreenDebugMessage(102, 0.15f, IsCameraOverviewActive() ? FColor::Orange : FColor::White, PreviewLine, false, FVector2D(1.05f, 1.05f));
+	GEngine->AddOnScreenDebugMessage(103, 0.15f, FColor::Yellow,
+		TEXT("[A/D] Move/Slide  [Space] Jump  [Mouse] Aim  [1] Red [2] Blue [3] Green  [LMB] Apply  [E] Grab/Break  [Tab] Overview+Scroll  [M] Switch Map"),
+		false, FVector2D(1.0f, 1.0f));
 }
 #endif
 
@@ -135,6 +158,9 @@ void AJamPuzzlePlayerController::BindRoomCamera()
 
 	if (FoundCamera)
 	{
+		CachedRoomCamera = FoundCamera;
+		FoundCamera->SetOverviewMode(false);
+		FoundCamera->SetFollowTargetActor(GetPawn(), true);
 		SetViewTarget(FoundCamera);
 	}
 	else
@@ -143,46 +169,46 @@ void AJamPuzzlePlayerController::BindRoomCamera()
 	}
 }
 
-#if !UE_BUILD_SHIPPING
-void AJamPuzzlePlayerController::DebugApplyProperty(EPuzzleProperty NewProperty)
+void AJamPuzzlePlayerController::ToggleCameraOverview()
 {
-	UGameInstance* GI = GetGameInstance();
-	UJamRunSubsystem* RunSub = GI ? GI->GetSubsystem<UJamRunSubsystem>() : nullptr;
-	if (!RunSub)
+	ARoomCameraActor* RoomCam = CachedRoomCamera.Get();
+	if (!RoomCam)
 	{
 		return;
 	}
 
-	if (RunSub->DebugSetGroupProperty(DebugActiveGroup, NewProperty, false))
+	RoomCam->ToggleOverviewMode();
+	const bool bInOverview = RoomCam->IsInOverviewMode();
+
+	if (AJamPuzzleCharacter* JamChar = Cast<AJamPuzzleCharacter>(GetPawn()))
 	{
-		UE_LOG(LogTemp, Log, TEXT("[DebugInput] Group %s -> %d"),
-			*JamPuzzleUtils::GetGroupSymbolText(DebugActiveGroup), static_cast<int32>(NewProperty));
+		if (UManipulationComponent* Manip = JamChar->GetManipulationComponent())
+		{
+			Manip->SetManipulationLocked(bInOverview);
+		}
+	}
+
+	OnCameraOverviewChanged.Broadcast(bInOverview);
+}
+
+void AJamPuzzlePlayerController::PanOverviewCamera(float WheelDelta)
+{
+	if (ARoomCameraActor* RoomCam = CachedRoomCamera.Get())
+	{
+		if (RoomCam->IsInOverviewMode())
+		{
+			RoomCam->PanOverviewByWheel(WheelDelta);
+		}
 	}
 }
 
-void AJamPuzzlePlayerController::DebugSelectRed()
+bool AJamPuzzlePlayerController::IsCameraOverviewActive() const
 {
-	DebugApplyProperty(EPuzzleProperty::Red);
+	const ARoomCameraActor* RoomCam = CachedRoomCamera.Get();
+	return RoomCam && RoomCam->IsInOverviewMode();
 }
 
-void AJamPuzzlePlayerController::DebugSelectBlue()
-{
-	DebugApplyProperty(EPuzzleProperty::Blue);
-}
-
-void AJamPuzzlePlayerController::DebugSelectGreen()
-{
-	DebugApplyProperty(EPuzzleProperty::Green);
-}
-
-void AJamPuzzlePlayerController::DebugCycleGroup()
-{
-	const int32 NextIndex = (JamPuzzleUtils::GetGroupIndex(DebugActiveGroup) + 1) % 3;
-	DebugActiveGroup = static_cast<EPuzzleGroup>(NextIndex);
-	UE_LOG(LogTemp, Log, TEXT("[DebugInput] Active Debug Group: %s"),
-		*JamPuzzleUtils::GetGroupSymbolText(DebugActiveGroup));
-}
-
+#if !UE_BUILD_SHIPPING
 void AJamPuzzlePlayerController::DebugSwitchMap()
 {
 	const FString CurrentMap = UGameplayStatics::GetCurrentLevelName(this, true);
