@@ -28,6 +28,67 @@ def get_subsystems():
     return asset_sub, level_sub, actor_sub, asset_tools
 
 
+def make_key(key_name):
+    k = unreal.Key()
+    k.set_editor_property("key_name", key_name)
+    return k
+
+
+def ensure_input_action(asset_sub, asset_tools, package_path, asset_name, value_type):
+    full_path = f"{package_path}/{asset_name}"
+    if asset_sub.does_asset_exist(full_path):
+        ia = asset_sub.load_asset(full_path)
+        unreal.log(f"[SKIP_EXISTS] Reusing InputAction {full_path}")
+        return ia
+
+    factory = unreal.InputAction_Factory()
+    ia = asset_tools.create_asset(asset_name, package_path, unreal.InputAction, factory)
+    if not ia:
+        raise RuntimeError(f"Failed to create InputAction {full_path}")
+    ia.set_editor_property("value_type", value_type)
+    asset_sub.save_asset(full_path, only_if_is_dirty=False)
+    CREATED_ASSETS.append(full_path)
+    unreal.log(f"[CREATED] InputAction {full_path}")
+    return ia
+
+
+def ensure_mapping(imc, ia, key_name):
+    dkm = imc.get_editor_property("default_key_mappings")
+    mappings = list(dkm.get_editor_property("mappings"))
+    for m in mappings:
+        if m.get_editor_property("action") == ia and m.get_editor_property("key").export_text() == key_name:
+            return False
+    imc.map_key(ia, make_key(key_name))
+    return True
+
+
+def ensure_stairwell_inputs(asset_sub, asset_tools):
+    ia_up = ensure_input_action(asset_sub, asset_tools, "/Game/Core/Input", "IA_WallStairwellUp", unreal.InputActionValueType.BOOLEAN)
+    ia_down = ensure_input_action(asset_sub, asset_tools, "/Game/Core/Input", "IA_WallStairwellDown", unreal.InputActionValueType.BOOLEAN)
+
+    imc_path = "/Game/Core/Input/IMC_JamPuzzle"
+    imc = asset_sub.load_asset(imc_path)
+    if imc:
+        changed = False
+        if ensure_mapping(imc, ia_up, "W"):
+            changed = True
+        if ensure_mapping(imc, ia_down, "S"):
+            changed = True
+        if changed:
+            asset_sub.save_asset(imc_path, only_if_is_dirty=False)
+            unreal.log(f"[UPDATED] Added W/S wall-stairwell mappings to {imc_path}")
+
+    bp_char_path = "/Game/Core/Blueprints/BP_JamPuzzleCharacter"
+    bp_char = asset_sub.load_asset(bp_char_path)
+    if bp_char:
+        char_cdo = unreal.get_default_object(bp_char.generated_class())
+        char_cdo.set_editor_property("wall_stairwell_up_action", ia_up)
+        char_cdo.set_editor_property("wall_stairwell_down_action", ia_down)
+        unreal.BlueprintEditorLibrary.compile_blueprint(bp_char)
+        asset_sub.save_asset(bp_char_path, only_if_is_dirty=False)
+        unreal.log(f"[UPDATED] Wired W/S wall-stairwell actions on {bp_char_path}")
+
+
 def ensure_directory(asset_sub, dir_path):
     if not asset_sub.does_directory_exist(dir_path):
         asset_sub.make_directory(dir_path)
@@ -342,6 +403,112 @@ def build_staircase_with_ramp(
     unreal.log(f"[STAIRCASE] {prefix}: {num_steps} treads ({rise_len:.1f} rise / {run_len:.1f} run = {slope_deg:.2f} deg)")
 
 
+def build_enclosed_wall_stairwell(
+    actor_sub,
+    cube_mesh,
+    prefix,
+    bottom_pos,
+    top_pos,
+    interior_depth_y=-65.0,
+    traversal_speed=250.0,
+    mat_facade=None,
+    mat_trim=None,
+    mat_recess=None,
+    mat_tread=None,
+):
+    """
+    Constructs a reusable enclosed walk-in wall stairwell connecting bottom_pos -> top_pos:
+    - Spawns an AWallStairwellActor (W at bottom doorway ascends, S at top doorway descends).
+    - Builds framed open bottom and upper doorway mouths recessed at Y=-15..-120 (NoCollision).
+    - Places interior visual stair steps along the wall path (Y=-95..-45, NoCollision) plus a cutaway
+      masonry wall facade (Y=-35..-15, NoCollision) with vertical slit windows so the player is seen
+      climbing behind the wall facade before emerging onto the upper terrace.
+    """
+    cpp_sw = unreal.load_object(None, "/Script/JamStarter.WallStairwellActor")
+    if not cpp_sw:
+        raise RuntimeError("Missing /Script/JamStarter.WallStairwellActor class")
+
+    sw = actor_sub.spawn_actor_from_class(
+        cpp_sw,
+        unreal.Vector(bottom_pos[0], bottom_pos[1], bottom_pos[2]),
+        unreal.Rotator(0.0, 0.0, 0.0),
+    )
+    sw.set_actor_label(f"{prefix}_Actor")
+    sw.set_folder_path("02_Staircases")
+    top_offset = (
+        top_pos[0] - bottom_pos[0],
+        top_pos[1] - bottom_pos[1],
+        top_pos[2] - bottom_pos[2],
+    )
+    sw.set_editor_property("top_exit_local_offset", unreal.Vector(top_offset[0], top_offset[1], top_offset[2]))
+    sw.set_editor_property("interior_depth_y", interior_depth_y)
+    sw.set_editor_property("traversal_speed", traversal_speed)
+    sw.set_editor_property("allow_descend_from_top", True)
+    SPAWNED_ACTORS.append(f"{prefix}_Actor")
+
+    # Doorway frames (NoCollision recessed alcoves right behind Y=0 lane)
+    for tag, dpos in [("BottomDoor", bottom_pos), ("TopDoor", top_pos)]:
+        dx, dz = dpos[0], dpos[2]
+        # Dark recessed interior mouth
+        spawn_box_bounds(
+            actor_sub, cube_mesh, f"{prefix}_{tag}_Mouth",
+            dx - 38.0, dx + 38.0, -135.0, -45.0, dz, dz + 195.0,
+            mat_recess, "04_VisualDepthArchitecture", collidable=False,
+        )
+        # Left/right jamb pillars + arch lintel
+        build_pillar(
+            actor_sub, cube_mesh, f"{prefix}_{tag}_Jamb_L",
+            dx - 46.0, -40.0, 16.0, 50.0, dz, dz + 205.0,
+            material=mat_trim, folder="04_VisualDepthArchitecture", collidable=False,
+        )
+        build_pillar(
+            actor_sub, cube_mesh, f"{prefix}_{tag}_Jamb_R",
+            dx + 46.0, -40.0, 16.0, 50.0, dz, dz + 205.0,
+            material=mat_trim, folder="04_VisualDepthArchitecture", collidable=False,
+        )
+        spawn_box_bounds(
+            actor_sub, cube_mesh, f"{prefix}_{tag}_Lintel",
+            dx - 54.0, dx + 54.0, -65.0, -12.0, dz + 195.0, dz + 216.0,
+            mat_trim, "04_VisualDepthArchitecture", collidable=False,
+        )
+
+    # Interior diagonal stair steps (NoCollision, visible behind cutaway facade at Y=-95..-45)
+    num_steps = max(4, int(round(abs(top_offset[2]) / 24.0)))
+    step_dx = top_offset[0] / float(num_steps)
+    step_dz = top_offset[2] / float(num_steps)
+    for i in range(num_steps):
+        x0 = bottom_pos[0] + i * step_dx
+        x1 = x0 + step_dx
+        sz = bottom_pos[2] + (i + 1) * step_dz
+        spawn_box_bounds(
+            actor_sub, cube_mesh, f"{prefix}_InnerStep_{i+1}",
+            min(x0, x1), max(x0, x1), -98.0, -44.0, sz - 18.0, sz,
+            mat_tread, "02_Staircases", collidable=False,
+        )
+
+    # Cutaway masonry front facade between bottom and upper doorway with 3 narrow vertical slit windows
+    min_fx = min(bottom_pos[0], top_pos[0]) - 20.0
+    max_fx = max(bottom_pos[0], top_pos[0]) + 20.0
+    span_x = max_fx - min_fx
+    num_panels = 4
+    slit_w = 22.0
+    panel_w = (span_x - (num_panels - 1) * slit_w) / float(num_panels)
+    min_fz = min(bottom_pos[2], top_pos[2]) + 10.0
+    max_fz = max(bottom_pos[2], top_pos[2]) - 15.0
+    for p in range(num_panels):
+        px0 = min_fx + p * (panel_w + slit_w)
+        px1 = px0 + panel_w
+        # Leave lower doorway entry zone clean below z+195 if overlapping bottom doorway X
+        spawn_box_bounds(
+            actor_sub, cube_mesh, f"{prefix}_CutawayFacade_{p+1}",
+            px0, px1, -38.0, -16.0, min_fz + 195.0 if p == num_panels - 1 else min_fz + 35.0, max_fz,
+            mat_facade, "04_VisualDepthArchitecture", collidable=False,
+        )
+
+    unreal.log(f"[WALL_STAIRWELL] {prefix}: ({bottom_pos[0]:.0f},{bottom_pos[2]:.0f}) -> ({top_pos[0]:.0f},{top_pos[2]:.0f})")
+    return sw
+
+
 def spawn_puzzle_block(actor_sub, bp_block_cls, label, group_enum, block_id, center, dims, seen_ids):
     if block_id in seen_ids:
         raise RuntimeError(f"Duplicate BlockId detected: {block_id}")
@@ -449,7 +616,7 @@ def spawn_chamber_lighting_and_infra(actor_sub):
     cam.set_editor_property("room_min_x", -820.0)
     cam.set_editor_property("room_max_x", 920.0)
     cam.set_editor_property("room_min_z", -60.0)
-    cam.set_editor_property("room_max_z", 300.0)
+    cam.set_editor_property("room_max_z", 430.0)
     cam.set_editor_property("overview_distance_y", 3150.0)
     cam.set_editor_property("overview_offset_z", 140.0)
     cam.set_editor_property("overview_min_x", -550.0)
@@ -514,6 +681,16 @@ def build_architecture_prototype_map(asset_sub, level_sub, actor_sub, mats, rebu
     )
     build_floor_slab(actor_sub, cube_mesh, "Perm_Floor_LowerGallery", -740.0, -480.0, -280.0, 0.0, depth_y=180.0, material=m_floor)
 
+    # Upper Left Architectural Balcony (Z = +315..+345, clears Stair_LeftGallery by >= 195 cm headroom)
+    # Accessed by pressing W at the lower wall doorway (-660, 0) to walk up inside the cutaway wall stairwell -> (-890, +345)
+    build_floor_slab(actor_sub, cube_mesh, "Perm_Balcony_LeftUpper", -960.0, -580.0, 315.0, 345.0, depth_y=180.0, material=m_trim)
+    build_enclosed_wall_stairwell(
+        actor_sub, cube_mesh, "WallStairwell_LeftUpper",
+        bottom_pos=(-660.0, 0.0, 0.0), top_pos=(-890.0, 0.0, 345.0),
+        interior_depth_y=-65.0, traversal_speed=250.0,
+        mat_facade=m_bg, mat_trim=m_trim, mat_recess=m_rec, mat_tread=m_tread,
+    )
+
     # Zone 2: Central Sunken Court (floor Z = -200, Left Recovery Plinth Z = -100) + Overhead LOS Baffle
     build_floor_slab(actor_sub, cube_mesh, "Perm_Floor_SunkenCourt", -480.0, 20.0, -280.0, -200.0, depth_y=180.0, material=m_floor)
     build_floor_slab(actor_sub, cube_mesh, "Perm_Step_SunkenRecoveryLeft", -480.0, -380.0, -200.0, -100.0, depth_y=170.0, material=m_trim)
@@ -558,9 +735,8 @@ def build_architecture_prototype_map(asset_sub, level_sub, actor_sub, mats, rebu
         m_rec, "04_VisualDepthArchitecture", collidable=False,
     )
 
-    # Framing architectural recesses (Left Entry Portal, Center-Left Gallery Niche, Mid-Right Triangle Recess, Destination Portal)
+    # Framing architectural recesses (Left Entry Portal, Center Court Bay, Mid-Right Triangle Recess, Destination Portal)
     build_recess_bay(actor_sub, cube_mesh, "Recess_LeftEntryPortal", -1170.0, -1050.0, 120.0, 340.0, mat_recess=m_rec, mat_frame=m_bg)
-    build_recess_bay(actor_sub, cube_mesh, "Recess_UpperGalleryBay", -940.0, -580.0, 180.0, 440.0, mat_recess=m_rec, mat_frame=m_bg)
     build_recess_bay(actor_sub, cube_mesh, "Recess_CenterCourtBay", -340.0, -40.0, -200.0, 440.0, mat_recess=m_rec, mat_frame=m_bg)
     build_recess_bay(actor_sub, cube_mesh, "Recess_TriangleAlcove", 180.0, 340.0, 200.0, 480.0, mat_recess=m_rec, mat_frame=m_bg)
     build_recess_bay(actor_sub, cube_mesh, "Recess_RightPushGallery", 700.0, 1020.0, 120.0, 460.0, mat_recess=m_rec, mat_frame=m_bg)
@@ -615,6 +791,7 @@ def build_architecture_prototype_map(asset_sub, level_sub, actor_sub, mats, rebu
 def main():
     rebuild = ("--rebuild" in sys.argv) or (os.environ.get("JAM_REBUILD_ARCH") == "1")
     asset_sub, level_sub, actor_sub, asset_tools = get_subsystems()
+    ensure_stairwell_inputs(asset_sub, asset_tools)
     mats = ensure_arch_materials(asset_sub, asset_tools, update_existing=rebuild)
     build_architecture_prototype_map(asset_sub, level_sub, actor_sub, mats, rebuild=rebuild)
     unreal.log("[SUCCESS_1B5] Sprint 1B.5 architectural prototype setup complete.")

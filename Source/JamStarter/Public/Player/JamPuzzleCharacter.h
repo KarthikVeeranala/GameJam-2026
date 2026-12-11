@@ -4,6 +4,8 @@
 #include "GameFramework/Character.h"
 #include "JamPuzzleCharacter.generated.h"
 
+class AJamPuzzlePlayerController;
+class AWallStairwellActor;
 class UInputAction;
 class UJamCharacterMovementComponent;
 class UManipulationComponent;
@@ -29,8 +31,21 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Manipulation")
 	UManipulationComponent* GetManipulationComponent() const { return ManipulationComponent; }
 
+	/** Attempts to enter an overlapping AWallStairwellActor (bAscending=true for W, false for S). */
+	UFUNCTION(BlueprintCallable, Category = "Wall Stairwell")
+	bool TryEnterWallStairwell(bool bAscending);
+
+	/** Returns true while walking through an interior AWallStairwellActor passage. */
+	UFUNCTION(BlueprintPure, Category = "Wall Stairwell")
+	bool IsTraversingWallStairwell() const { return bIsTraversingWallStairwell; }
+
+	/** Returns an interaction prompt when standing at a wall stairwell doorway, or empty string otherwise. */
+	UFUNCTION(BlueprintPure, Category = "Wall Stairwell")
+	FString GetWallStairwellHintText() const;
+
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 	virtual void OnJumped_Implementation() override;
 	virtual void Landed(const FHitResult& Hit) override;
@@ -80,6 +95,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> PanOverviewAction;
 
+	/** Enters a lower wall-stairwell doorway and climbs to the upper terrace (W). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Stairwell")
+	TObjectPtr<UInputAction> WallStairwellUpAction;
+
+	/** Descends an upper wall-stairwell doorway back down to the lower terrace (S). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Stairwell")
+	TObjectPtr<UInputAction> WallStairwellDownAction;
+
 	/** Logs jump apex height and horizontal displacement in non-shipping builds for layout calibration. */
 	UPROPERTY(EditDefaultsOnly, Category = "Debug|Metrics")
 	bool bLogJumpMetrics = true;
@@ -94,6 +117,17 @@ private:
 	void HandleInteract();
 	void HandleToggleOverview();
 	void HandlePanOverview(const FInputActionValue& Value);
+	void HandleWallStairwellUp();
+	void HandleWallStairwellDown();
+	void UpdateWallStairwellTraversal(float DeltaSeconds);
+	void FinishWallStairwellTraversal();
+
+	UPROPERTY(Transient)
+	TWeakObjectPtr<AWallStairwellActor> ActiveWallStairwell;
+
+	TArray<FVector> WallStairwellWaypoints;
+	int32 CurrentStairwellWaypointIndex = 0;
+	bool bIsTraversingWallStairwell = false;
 
 #if !UE_BUILD_SHIPPING
 	bool bTrackingJump = false;

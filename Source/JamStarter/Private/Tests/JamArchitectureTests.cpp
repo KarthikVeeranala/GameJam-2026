@@ -17,6 +17,7 @@
 #include "World/PropertyBlock.h"
 #include "World/RoomCameraActor.h"
 #include "World/RoomManager.h"
+#include "World/WallStairwellActor.h"
 
 namespace JamArchTestHelpers
 {
@@ -209,7 +210,9 @@ bool FVerifyArchitecturePrototypeCommand::Update()
 				|| Label.StartsWith(TEXT("Arch_Back")) || Label.StartsWith(TEXT("Recess_"))
 				|| Label.StartsWith(TEXT("Arch_Ceiling")) || Label.StartsWith(TEXT("Arch_Skylight"))
 				|| Label.StartsWith(TEXT("Arch_ForeApron")) || Label.Contains(TEXT("_JambBack_"))
-				|| Label.Contains(TEXT("_TrimCap"));
+				|| Label.Contains(TEXT("_TrimCap")) || Label.Contains(TEXT("_InnerStep_"))
+				|| Label.Contains(TEXT("_CutawayFacade_")) || Label.Contains(TEXT("_BottomDoor_"))
+				|| Label.Contains(TEXT("_TopDoor_"));
 			if (bIsVisualOnly)
 			{
 				++VisualOnlyCount;
@@ -261,7 +264,7 @@ bool FVerifyArchitecturePrototypeCommand::Update()
 				Char->GetVelocity().X, (int32)Char->GetCharacterMovement()->MovementMode.GetValue(),
 				Char->GetController() ? *Char->GetController()->GetName() : TEXT("NULL"));
 		}
-		if (Char->GetActorLocation().X < -690.0f && TicksInStep < 90)
+		if (Char->GetActorLocation().X < -660.0f && TicksInStep < 100)
 		{
 			Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
 			Test->TestTrue(TEXT("Descent stays on FixedPlaneY=0"), FMath::Abs(Char->GetActorLocation().Y) < 0.05f);
@@ -272,6 +275,43 @@ bool FVerifyArchitecturePrototypeCommand::Update()
 			Char->GetCharacterMovement()->IsMovingOnGround() ? 1 : 0);
 		Test->TestTrue(TEXT("Player descended left stair staying grounded"), Char->GetCharacterMovement()->IsMovingOnGround());
 		Test->TestTrue(TEXT("Player reached lower gallery elevation (~90 cm)"), Char->GetActorLocation().Z < 105.0f);
+		Test->TestFalse(TEXT("Walking past wall doorway with A/D does NOT auto-enter stairwell"), Char->IsTraversingWallStairwell());
+
+		// Trigger wall stairwell ascent (W) from bottom doorway (-660, 0)
+		Test->TestTrue(TEXT("[W] TryEnterWallStairwell(true) enters stairwell"), Char->TryEnterWallStairwell(true));
+		Test->TestTrue(TEXT("Character entered wall stairwell state"), Char->IsTraversingWallStairwell());
+		Test->TestTrue(TEXT("Manipulation locked inside wall stairwell"), Manip->IsManipulationLocked());
+		return true;
+	}
+
+	// StepAction 12: Traverse up inside wall behind cutaway facade -> emerge on Perm_Balcony_LeftUpper (Z=+345) -> press S to descend
+	if (StepAction == 12)
+	{
+		if (Char->IsTraversingWallStairwell() && TicksInStep < 180)
+		{
+			return false;
+		}
+		Test->TestFalse(TEXT("Completed upward wall stairwell walk"), Char->IsTraversingWallStairwell());
+		Test->TestTrue(TEXT("Emerged onto Z=+345 LeftUpper Balcony"), Char->GetActorLocation().Z > 410.0f && Char->GetActorLocation().X < -850.0f);
+		Test->TestTrue(TEXT("Snapped cleanly back to Y=0 on upper platform"), FMath::Abs(Char->GetActorLocation().Y) < 0.05f);
+		Test->TestTrue(TEXT("Grounded on Perm_Balcony_LeftUpper"), Char->GetCharacterMovement()->IsMovingOnGround());
+		Test->TestFalse(TEXT("Manipulation unlocked upon emerging"), Manip->IsManipulationLocked());
+
+		// Descend back down via top doorway (S)
+		Test->TestTrue(TEXT("[S] TryEnterWallStairwell(false) descends from upper balcony"), Char->TryEnterWallStairwell(false));
+		return true;
+	}
+
+	// StepAction 13: Complete downward wall stairwell walk back to Z=0 -> turn X->Blue & bridge test
+	if (StepAction == 13)
+	{
+		if (Char->IsTraversingWallStairwell() && TicksInStep < 180)
+		{
+			return false;
+		}
+		Test->TestFalse(TEXT("Completed downward wall stairwell walk"), Char->IsTraversingWallStairwell());
+		Test->TestTrue(TEXT("Returned to Z=0 LowerGallery"), Char->GetActorLocation().Z < 105.0f && FMath::Abs(Char->GetActorLocation().Y) < 0.05f);
+		Test->TestTrue(TEXT("Grounded on LowerGallery after descent"), Char->GetCharacterMovement()->IsMovingOnGround());
 
 		// Turn X -> Blue via Arch_X_Control, verify Arch_X_Bridge inherits Blue
 		APropertyBlock* XControl = JamArchTestHelpers::FindBlockById(RoomMgr, TEXT("Arch_X_Control"));
@@ -398,6 +438,8 @@ bool FJamSprint1B5ArchitecturePrototypeValidationTest::RunTest(const FString& Pa
 	AutomationOpenMap(TEXT("/Game/Maps/L_ArchitecturePrototype"));
 	ADD_LATENT_AUTOMATION_COMMAND(FVerifyArchitecturePrototypeCommand(this, 1));
 	ADD_LATENT_AUTOMATION_COMMAND(FVerifyArchitecturePrototypeCommand(this, 10));
+	ADD_LATENT_AUTOMATION_COMMAND(FVerifyArchitecturePrototypeCommand(this, 12));
+	ADD_LATENT_AUTOMATION_COMMAND(FVerifyArchitecturePrototypeCommand(this, 13));
 	ADD_LATENT_AUTOMATION_COMMAND(FVerifyArchitecturePrototypeCommand(this, 15));
 	ADD_LATENT_AUTOMATION_COMMAND(FVerifyArchitecturePrototypeCommand(this, 20));
 	ADD_LATENT_AUTOMATION_COMMAND(FVerifyArchitecturePrototypeCommand(this, 30));

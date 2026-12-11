@@ -1,0 +1,79 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "WallStairwellActor.generated.h"
+
+class UBoxComponent;
+class USceneComponent;
+
+/**
+ * Reusable architectural wall-stairwell traversal volume.
+ * Players walking horizontally (A/D) pass the doorway normally; pressing W at the bottom
+ * doorway enters the enclosed wall staircase and emerges on the upper terrace, while S
+ * at the top doorway walks back down cleanly. Parameterized by TopExitLocalOffset for
+ * automated per-level architectural construction.
+ */
+UCLASS(Blueprintable, BlueprintType)
+class JAMSTARTER_API AWallStairwellActor : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AWallStairwellActor();
+
+	/** Local offset from bottom threshold center to upper doorway threshold center. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wall Stairwell")
+	FVector TopExitLocalOffset = FVector(-300.0f, 0.0f, 345.0f);
+
+	/** Subtle recessed Y depth (cm) while the character climbs inside the wall behind the cutaway facade. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wall Stairwell")
+	float InteriorDepthY = -65.0f;
+
+	/** Controlled walking speed (cm/s) inside the enclosed wall stairway. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wall Stairwell", meta = (ClampMin = "80.0"))
+	float TraversalSpeed = 250.0f;
+
+	/** Half-extents of the bottom/top doorway entry overlap triggers. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wall Stairwell")
+	FVector EntryTriggerExtent = FVector(50.0f, 80.0f, 95.0f);
+
+	/** Allow walking back down the enclosed wall staircase from the upper doorway using S. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wall Stairwell")
+	bool bAllowDescendFromTop = true;
+
+	/** World position of the bottom doorway floor threshold. */
+	UFUNCTION(BlueprintPure, Category = "Wall Stairwell")
+	FVector GetBottomThresholdWorld() const { return GetActorLocation(); }
+
+	/** World position of the upper doorway floor threshold. */
+	UFUNCTION(BlueprintPure, Category = "Wall Stairwell")
+	FVector GetTopThresholdWorld() const { return GetActorTransform().TransformPosition(TopExitLocalOffset); }
+
+	/** Returns true when TestActor is overlapping the bottom doorway entry trigger. */
+	UFUNCTION(BlueprintPure, Category = "Wall Stairwell")
+	bool IsActorAtBottomEntry(const AActor* TestActor) const;
+
+	/** Returns true when TestActor is overlapping the top doorway entry trigger. */
+	UFUNCTION(BlueprintPure, Category = "Wall Stairwell")
+	bool IsActorAtTopEntry(const AActor* TestActor) const;
+
+	/** Builds the 4-point continuous traversal path (Entry -> InsideWall -> UpperWall -> UpperExit) for PlayerChar. */
+	void BuildTraversalPath(bool bAscending, float CapsuleHalfHeight, TArray<FVector>& OutWaypoints) const;
+
+protected:
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void BeginPlay() override;
+
+private:
+	void SynchronizeTriggers();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Wall Stairwell", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<USceneComponent> RootScene;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Wall Stairwell", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UBoxComponent> BottomTrigger;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Wall Stairwell", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UBoxComponent> TopTrigger;
+};
