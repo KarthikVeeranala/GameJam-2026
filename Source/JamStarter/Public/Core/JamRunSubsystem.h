@@ -6,12 +6,22 @@
 #include "Core/JamPuzzleTypes.h"
 #include "JamRunSubsystem.generated.h"
 
+class ARoomExitActor;
+class ARoomManager;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnPuzzleGroupPropertyChanged, EPuzzleGroup, Group, EPuzzleProperty, OldProperty, EPuzzleProperty, NewProperty);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnManipulationPointsChanged, int32, OldBalance, int32, NewBalance);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(FOnRoomEnteredSignature, int32, RoomIndex, int32, RoomNumber, int32, TotalRooms, const FText&, RoomDisplayName, int32, RemainingPoints);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FOnRoomCompletedSignature, int32, RoomIndex, int32, RoomNumber, FName, NextMapName, int32, RemainingPoints);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnRoomRetriedSignature, int32, RoomIndex, int32, RoomNumber, int32, RemainingPoints);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnRoomFailureOccurredSignature, ERoomFailureReason, FailureReason, const FText&, FailureMessage, int32, RoomIndex);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCampaignCompletedSignature, int32, CompletedRoomCount, int32, FinalRemainingPoints);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRoomLifecycleStateChangedSignature, ERoomLifecycleState, NewState);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPauseStateChangedSignature, bool, bIsPaused);
 
 /**
- * Authoritative GameInstance-scoped owner of persistent linked-group states and manipulation points.
- * Stores no world actor pointers so state persists cleanly across map transitions.
+ * Authoritative GameInstance-scoped owner of persistent linked-group states, manipulation points,
+ * configurable campaign progression metadata, room entry run-state snapshots, and lifecycle events.
  */
 UCLASS()
 class JAMSTARTER_API UJamRunSubsystem : public UGameInstanceSubsystem
@@ -30,6 +40,34 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Events")
 	FOnManipulationPointsChanged OnManipulationPointsChanged;
 
+	/** Fired when a room begins play and finishes initial entry snapshot capture. */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Events")
+	FOnRoomEnteredSignature OnRoomEntered;
+
+	/** Fired once when a room exit is reached (before OpenLevel or confirmation hold). */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Events")
+	FOnRoomCompletedSignature OnRoomCompleted;
+
+	/** Fired after a room entry snapshot has been restored cleanly. */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Events")
+	FOnRoomRetriedSignature OnRoomRetried;
+
+	/** Fired when an actual hazard/out-of-bounds failure occurs (never solely due to 0 points). */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Events")
+	FOnRoomFailureOccurredSignature OnRoomFailureOccurred;
+
+	/** Fired when the final room in the configured campaign completes. */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Events")
+	FOnCampaignCompletedSignature OnCampaignCompleted;
+
+	/** Fired whenever room lifecycle state transitions (Playing, Paused, Failed, Completed, CampaignCompleted). */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Events")
+	FOnRoomLifecycleStateChangedSignature OnRoomLifecycleStateChanged;
+
+	/** Fired whenever pause state toggles through the single pause flow. */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Events")
+	FOnPauseStateChangedSignature OnPauseStateChanged;
+
 	/** Returns the current authoritative property of a linked group. */
 	UFUNCTION(BlueprintPure, Category = "Puzzle|State")
 	EPuzzleProperty GetGroupProperty(EPuzzleGroup Group) const;
@@ -38,9 +76,69 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Economy")
 	int32 GetManipulationPoints() const { return ManipulationPoints; }
 
-	/** Returns the current room index in the active run. */
+	/** Returns the zero-based current room index in the active run. */
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Progression")
 	int32 GetCurrentRoomIndex() const { return CurrentRoomIndex; }
+
+	/** Returns the player-facing 1-based current room number (CurrentRoomIndex + 1). */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Progression")
+	int32 GetCurrentRoomNumber() const { return CurrentRoomIndex + 1; }
+
+	/** Returns the total number of rooms in the active configured campaign (never hardcoded to 7). */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Progression")
+	int32 GetTotalRoomCount() const { return FMath::Max(1, CampaignRooms.Num()); }
+
+	/** Returns the stable identifier of the current room. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Progression")
+	FName GetCurrentRoomId() const { return CurrentRoomId; }
+
+	/** Returns the player-facing display name of the current room. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Progression")
+	FText GetCurrentRoomDisplayName() const { return CurrentRoomDisplayName; }
+
+	/** Returns all currently configured campaign rooms. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Progression")
+	TArray<FRoomCampaignEntry> GetCampaignRooms() const { return CampaignRooms; }
+
+	/** Returns the current lifecycle state of the active room. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Lifecycle")
+	ERoomLifecycleState GetRoomLifecycleState() const { return LifecycleState; }
+
+	/** Returns the failure reason from the active failed attempt (None otherwise). */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Lifecycle")
+	ERoomFailureReason GetLastFailureReason() const { return LastFailureReason; }
+
+	/** Returns the human-readable failure message for HUD/overlay presentation. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Lifecycle")
+	FText GetLastFailureMessage() const { return LastFailureMessage; }
+
+	/** Returns true when gameplay is currently paused. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Lifecycle")
+	bool IsPaused() const { return bIsPaused; }
+
+	/** Returns true when the current room attempt has failed and awaits retry. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Lifecycle")
+	bool IsRoomFailed() const { return LifecycleState == ERoomLifecycleState::Failed; }
+
+	/** Returns true when the current room or entire campaign is in a completed state. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Lifecycle")
+	bool IsRoomCompleted() const { return LifecycleState == ERoomLifecycleState::Completed || LifecycleState == ERoomLifecycleState::CampaignCompleted; }
+
+	/** Returns true when the final configured campaign room has been completed. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Lifecycle")
+	bool IsCampaignCompleted() const { return LifecycleState == ERoomLifecycleState::CampaignCompleted; }
+
+	/** Returns true if room completion holds for explicit UI confirmation before calling AdvanceFromCompletedRoom(). */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Lifecycle")
+	bool ShouldRequireConfirmationToAdvance() const { return bRequireConfirmationToAdvance; }
+
+	/** Returns true if a non-empty MainMenuMapName is configured. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Campaign")
+	bool HasMainMenuMap() const { return !MainMenuMapName.IsNone(); }
+
+	/** Returns the configured Main Menu map name (None if no main menu map is configured yet). */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Campaign")
+	FName GetMainMenuMapName() const { return MainMenuMapName; }
 
 	/** Returns the provisional cost per successful group change. */
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Economy")
@@ -57,11 +155,77 @@ public:
 	 */
 	bool TryChangeGroupProperty(EPuzzleGroup Group, EPuzzleProperty NewProperty);
 
+	/** Replaces the campaign room list at runtime (for tests, campaign variants, or custom GameInstance setup). */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Campaign")
+	void ConfigureCampaignRooms(const TArray<FRoomCampaignEntry>& NewRooms);
+
+	/** Restores the default Sprint 1C 2-room vertical slice campaign configuration. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Campaign")
+	void ResetCampaignRoomsToDefault();
+
+	/** Configures the map opened by ReturnToMainMenu() without hardcoding nonexistent assets. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Campaign")
+	void SetMainMenuMapName(FName InMainMenuMapName);
+
+	/** When true, OnRoomCompleted waits in Completed state until AdvanceFromCompletedRoom() triggers OpenLevel. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Lifecycle")
+	void SetRequireConfirmationToAdvance(bool bRequireConfirmation);
+
 	/** Updates the tracked room index on room transitions. */
 	void SetCurrentRoomIndex(int32 NewRoomIndex);
 
-	/** Resets all groups to Neutral and restores default prototype starting points. */
+	/** Resets all groups to Neutral and restores default prototype starting points without changing map. */
 	void ResetRunState();
+
+	/** Resets run state for a fresh playthrough and optionally loads the first configured campaign room. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Run")
+	void StartNewRun(bool bOpenFirstCampaignMap = true);
+
+	/** Restarts the campaign from room 0 with reset run state. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Run")
+	void ReplayCampaign();
+
+	/** Unpauses and travels to MainMenuMapName if configured. Returns false safely when no main menu map is set. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Run")
+	bool ReturnToMainMenu();
+
+	/** Single-pathway pause request (routes through the local AJamPuzzlePlayerController). */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Lifecycle")
+	bool RequestPause();
+
+	/** Single-pathway resume request (routes through the local AJamPuzzlePlayerController). */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Lifecycle")
+	bool RequestResume();
+
+	/** Single-pathway pause toggle (routes through the local AJamPuzzlePlayerController). */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Lifecycle")
+	bool TogglePause();
+
+	/** Restores the active room's captured entry snapshot (groups, points, blocks, player spawn, state). */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Lifecycle")
+	bool RequestRetryCurrentRoom();
+
+	/** Continues from a completed room to PendingNextMapName when ShouldRequireConfirmationToAdvance() is true. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Lifecycle")
+	bool AdvanceFromCompletedRoom();
+
+	/** Registers/unregisters the active world's ARoomManager during level play (never persists across maps). */
+	void RegisterActiveRoomManager(ARoomManager* RoomManager);
+	void UnregisterActiveRoomManager(ARoomManager* RoomManager);
+	ARoomManager* GetActiveRoomManager() const;
+
+	/** Called by ARoomManager on room start to capture the room's entry group tuple and points. */
+	void NotifyRoomEntered(ARoomManager* RoomManager, FName MapName, FName AuthoredRoomId, const FText& AuthoredDisplayName);
+
+	/** Authoritative room completion handler called by ARoomExitActor / ARoomManager (guarded once per room). */
+	bool TriggerRoomCompletion(ARoomExitActor* ExitActor = nullptr, FName ExplicitNextMapName = NAME_None, int32 ExplicitBonusPoints = 0);
+
+	/** Authoritative failure handler called by hazards/out-of-bounds triggers (never triggered solely by 0 points). */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Lifecycle")
+	bool TriggerRoomFailure(ERoomFailureReason Reason, const FText& FailureMessage);
+
+	/** Synchronized by AJamPuzzlePlayerController (single pause owner) when pause state changes. */
+	void SyncPauseStateFromController(bool bNowPaused);
 
 #if !UE_BUILD_SHIPPING
 	/**
@@ -75,11 +239,34 @@ public:
 #endif
 
 private:
+	void SetLifecycleState(ERoomLifecycleState NewState);
+	int32 FindCampaignRoomIndexByMapName(FName MapName) const;
+
 	static constexpr int32 NumGroups = 3;
 	static constexpr int32 DefaultStartingPoints = 10;
 
 	TStaticArray<EPuzzleProperty, NumGroups> GroupProperties;
+	TStaticArray<EPuzzleProperty, NumGroups> RoomEntryGroupProperties;
 	int32 ManipulationPoints = DefaultStartingPoints;
+	int32 RoomEntryManipulationPoints = DefaultStartingPoints;
 	int32 PrototypeChangeCost = 1;
 	int32 CurrentRoomIndex = 0;
+
+	TArray<FRoomCampaignEntry> CampaignRooms;
+	FName MainMenuMapName = NAME_None;
+	FName CurrentRoomId = NAME_None;
+	FText CurrentRoomDisplayName;
+	FName PendingNextMapName = NAME_None;
+	bool bRequireConfirmationToAdvance = false;
+
+	ERoomLifecycleState LifecycleState = ERoomLifecycleState::Playing;
+	ERoomLifecycleState PrePauseLifecycleState = ERoomLifecycleState::Playing;
+	ERoomFailureReason LastFailureReason = ERoomFailureReason::None;
+	FText LastFailureMessage;
+	bool bIsPaused = false;
+	bool bRoomCompletedThisEntry = false;
+	bool bRoomFailedThisEntry = false;
+
+	/** Ephemeral active-world handle cleared on ARoomManager::EndPlay (never persisted across maps). */
+	TWeakObjectPtr<ARoomManager> ActiveRoomManager;
 };

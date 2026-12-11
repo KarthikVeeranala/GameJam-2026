@@ -56,6 +56,7 @@ void AJamPuzzleCharacter::BeginPlay()
 	{
 		JamMovement->ApplyPlaneConstraintAndSnap();
 	}
+	RefreshWallStairwellHint();
 }
 
 void AJamPuzzleCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -66,8 +67,32 @@ void AJamPuzzleCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		ActiveWallStairwell.Reset();
 		WallStairwellWaypoints.Reset();
 		SetActorEnableCollision(true);
+		OnWallStairwellTraversalChanged.Broadcast(false);
+	}
+	if (!CachedWallStairwellHint.IsEmpty())
+	{
+		CachedWallStairwellHint.Reset();
+		OnWallStairwellHintChanged.Broadcast(FString());
 	}
 	Super::EndPlay(EndPlayReason);
+}
+
+void AJamPuzzleCharacter::NotifyActorBeginOverlap(AActor* OtherActor)
+{
+	Super::NotifyActorBeginOverlap(OtherActor);
+	if (IsValid(OtherActor) && OtherActor->IsA<AWallStairwellActor>())
+	{
+		RefreshWallStairwellHint();
+	}
+}
+
+void AJamPuzzleCharacter::NotifyActorEndOverlap(AActor* OtherActor)
+{
+	Super::NotifyActorEndOverlap(OtherActor);
+	if (IsValid(OtherActor) && OtherActor->IsA<AWallStairwellActor>())
+	{
+		RefreshWallStairwellHint();
+	}
 }
 
 void AJamPuzzleCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -132,7 +157,7 @@ void AJamPuzzleCharacter::HandleMove(const FInputActionValue& Value)
 	}
 	if (const AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(GetController()))
 	{
-		if (PC->IsCameraOverviewActive())
+		if (PC->IsCameraOverviewActive() || PC->IsGameplayInputBlocked())
 		{
 			return;
 		}
@@ -162,7 +187,7 @@ void AJamPuzzleCharacter::HandleJumpStart()
 	}
 	if (const AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(GetController()))
 	{
-		if (PC->IsCameraOverviewActive())
+		if (PC->IsCameraOverviewActive() || PC->IsGameplayInputBlocked())
 		{
 			return;
 		}
@@ -224,7 +249,10 @@ void AJamPuzzleCharacter::HandleToggleOverview()
 	}
 	if (AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(GetController()))
 	{
-		PC->ToggleCameraOverview();
+		if (!PC->IsGameplayInputBlocked())
+		{
+			PC->ToggleCameraOverview();
+		}
 	}
 }
 
@@ -235,7 +263,10 @@ void AJamPuzzleCharacter::HandlePanOverview(const FInputActionValue& Value)
 	{
 		if (AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(GetController()))
 		{
-			PC->PanOverviewCamera(WheelDelta);
+			if (!PC->IsGameplayInputBlocked())
+			{
+				PC->PanOverviewCamera(WheelDelta);
+			}
 		}
 	}
 }
@@ -272,7 +303,7 @@ bool AJamPuzzleCharacter::TryEnterWallStairwell(bool bAscending)
 
 	if (const AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(GetController()))
 	{
-		if (PC->IsCameraOverviewActive())
+		if (PC->IsCameraOverviewActive() || PC->IsGameplayInputBlocked())
 		{
 			return false;
 		}
@@ -313,7 +344,7 @@ bool AJamPuzzleCharacter::TryEnterWallStairwell(bool bAscending)
 		{
 			ManipulationComponent->ReleaseHeldBlock();
 		}
-		ManipulationComponent->SetManipulationLocked(true);
+		ManipulationComponent->SetManipulationLockReason(EManipulationLockReason::WallStairwell, true);
 	}
 
 	const float HalfHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.0f;
@@ -322,7 +353,7 @@ bool AJamPuzzleCharacter::TryEnterWallStairwell(bool bAscending)
 	{
 		if (ManipulationComponent)
 		{
-			ManipulationComponent->SetManipulationLocked(false);
+			ManipulationComponent->SetManipulationLockReason(EManipulationLockReason::WallStairwell, false);
 		}
 		return false;
 	}
@@ -336,6 +367,9 @@ bool AJamPuzzleCharacter::TryEnterWallStairwell(bool bAscending)
 	JamMove->StopMovementImmediately();
 	JamMove->SetMovementMode(MOVE_None);
 	SetActorEnableCollision(false);
+
+	OnWallStairwellTraversalChanged.Broadcast(true);
+	RefreshWallStairwellHint();
 	return true;
 }
 
@@ -344,6 +378,14 @@ FString AJamPuzzleCharacter::GetWallStairwellHintText() const
 	if (bIsTraversingWallStairwell)
 	{
 		return TEXT("Walking Wall Stairs...");
+	}
+
+	if (const AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(GetController()))
+	{
+		if (PC->IsGameplayInputBlocked() || PC->IsCameraOverviewActive())
+		{
+			return FString();
+		}
 	}
 
 	TArray<AActor*> OverlappingStairwells;
@@ -363,6 +405,26 @@ FString AJamPuzzleCharacter::GetWallStairwellHintText() const
 		}
 	}
 	return FString();
+}
+
+void AJamPuzzleCharacter::RefreshWallStairwellHint()
+{
+	const FString NewHint = GetWallStairwellHintText();
+	if (!NewHint.Equals(CachedWallStairwellHint, ESearchCase::CaseSensitive))
+	{
+		CachedWallStairwellHint = NewHint;
+		OnWallStairwellHintChanged.Broadcast(CachedWallStairwellHint);
+	}
+}
+
+void AJamPuzzleCharacter::CancelWallStairwellTraversal()
+{
+	if (!bIsTraversingWallStairwell)
+	{
+		RefreshWallStairwellHint();
+		return;
+	}
+	FinishWallStairwellTraversal();
 }
 
 void AJamPuzzleCharacter::UpdateWallStairwellTraversal(float DeltaSeconds)
@@ -405,6 +467,7 @@ void AJamPuzzleCharacter::UpdateWallStairwellTraversal(float DeltaSeconds)
 
 void AJamPuzzleCharacter::FinishWallStairwellTraversal()
 {
+	const bool bWasTraversing = bIsTraversingWallStairwell;
 	bIsTraversingWallStairwell = false;
 	ActiveWallStairwell.Reset();
 	WallStairwellWaypoints.Reset();
@@ -421,10 +484,14 @@ void AJamPuzzleCharacter::FinishWallStairwellTraversal()
 
 	if (ManipulationComponent)
 	{
-		const AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(GetController());
-		const bool bInOverview = PC && PC->IsCameraOverviewActive();
-		ManipulationComponent->SetManipulationLocked(bInOverview);
+		ManipulationComponent->SetManipulationLockReason(EManipulationLockReason::WallStairwell, false);
 	}
+
+	if (bWasTraversing)
+	{
+		OnWallStairwellTraversalChanged.Broadcast(false);
+	}
+	RefreshWallStairwellHint();
 }
 
 void AJamPuzzleCharacter::Tick(float DeltaSeconds)
@@ -434,6 +501,7 @@ void AJamPuzzleCharacter::Tick(float DeltaSeconds)
 	{
 		UpdateWallStairwellTraversal(DeltaSeconds);
 	}
+	RefreshWallStairwellHint();
 #if !UE_BUILD_SHIPPING
 	if (bTrackingJump)
 	{

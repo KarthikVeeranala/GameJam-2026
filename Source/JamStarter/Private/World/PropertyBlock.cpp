@@ -207,6 +207,32 @@ void APropertyBlock::DestroyInstance()
 	OnBlockDestroyed.Broadcast(this);
 }
 
+void APropertyBlock::RestoreFromEntrySnapshot(const FTransform& InitialTransform, EPuzzleProperty RestoredProperty)
+{
+	bIsAlive = true;
+	bIsPreviewHighlighted = false;
+	PreviewHighlightProperty = EPuzzleProperty::Neutral;
+	CurrentProperty = RestoredProperty;
+
+	SetActorTransform(InitialTransform, false, nullptr, ETeleportType::TeleportPhysics);
+
+	if (BlockMesh)
+	{
+		BlockMesh->SetVisibility(true, true);
+	}
+	if (SymbolText)
+	{
+		SymbolText->SetVisibility(true, true);
+	}
+	SetActorEnableCollision(true);
+
+	SyncDimensionsAndSymbol();
+	UpdateVisualAppearance();
+	UpdateCollisionState();
+
+	OnBlockPropertyApplied.Broadcast(CurrentProperty);
+}
+
 #if WITH_AUTOMATION_TESTS
 void APropertyBlock::ConfigureForTest(EPuzzleGroup InGroup, FName InBlockId, const FVector& InDimensions)
 {
