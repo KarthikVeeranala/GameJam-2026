@@ -120,3 +120,21 @@ Initialize widgets on Construct from current getters, then subscribe to delegate
 ### Known Limitations & Risks
 - Cosmetic laser (`LaserBeamMesh`) uses a simple dynamic-colored `Cube` strip (`CosmeticBeamYOffset = 15 cm`); final VFX shader/ribbon polish is deferred.
 - Floor-resting Green block grab preserves Sprint 1A's Option 2 edge-slide compromise for vertical drops; rotated non-axis-aligned puzzle blocks should continue to be tested explicitly if authored later.
+
+---
+
+## Sprint 1B.5 Architectural Level Design Foundation
+
+Status as of `2026-12-12` (`dev1/sprint1b5-architectural-foundation`): Constructed and automated-verified `Content/Maps/L_ArchitecturePrototype.umap` and the reusable editor-only Python architectural kit (`Scripts/setup_sprint1b5_architecture.py`), preserving all Sprint 1A/1B systems without runtime C++ gameplay changes.
+
+### Reusable Architectural Modules (`Scripts/setup_sprint1b5_architecture.py`)
+All modules use grid-aligned `StaticMeshActor` primitives (`/Engine/BasicShapes/Cube`) and neutral placeholder `MaterialInstanceConstant`s under `Content/Core/Materials/Architecture/` (`MI_Arch_GameplayFloor`, `MI_Arch_GameplayTrim`, `MI_Arch_StairTread`, `MI_Arch_BackgroundWall`, `MI_Arch_BackgroundRecess`, derived from `M_PermanentGeo`; Developer 2's `Content/Art/**` and `Content/UI/**` remain untouched):
+- `build_floor_slab` / `build_wall` (`Y = -90..+90`, `BlockAll`): Seam-free `[min_x, max_x] × [min_z, max_z]` permanent floors, raised terraces (`Z = -200, 0, +120, +260`), boundary walls, elevated recess shelves (`150 cm` deep), and overhead LOS baffles.
+- `build_staircase_with_ramp` (`20 cm` visual rise × `40 cm` visual run `NoCollision` treads + `26.57°` continuous `BlockAll`, `hidden_in_game = True` ramp collider): Slope angle is well within UE 5.7.4 `WalkableFloorZ = 0.71` (`~44.77°`), preventing `MaxStepHeight = 45 cm` vertical step-bobbing in close `FollowPlayer` camera view while keeping visual treads inert to capsule collision, laser `ECC_Visibility`, and Green `IsBlockSupportedOnPlatform` sweeps (Green blocks stop cleanly at stair ends).
+- `build_doorway`: Solid `Y = 0` overhead lintel (`opening_height = 240 cm` clear above `Z_floor` for `180 cm` capsule clearance) + recessed `NoCollision` back jambs and trim cap (`Y = -110..-135`) so the `+Y` camera view of player and doorway blocks is unobstructed.
+- `build_pillar` & `build_recess_bay` (`Y <= -100`, strictly `NoCollision`): Structural pilasters, wall recesses, skylights, and lower floor aprons (`Y = +90..+118`, `Z <= -6 cm`) providing 3D chamber depth without intercepting `ECC_Visibility` laser traces or character sweeps.
+
+### Camera & Lighting Integration (`Content/Maps/L_ArchitecturePrototype.umap`)
+- Reuses `ARoomCameraActor` (`FollowDistanceY = 1250 cm`, `FollowOffsetZ = 80 cm`, room bounds `X = -820..+920`, `Z = -60..+300`; `Tab` `RoomOverview` at `OverviewDistanceY = 3150 cm`, `OverviewMinX/MaxX = -550..+600`).
+- Lighting uses `SkyAtmosphere` + `SkyLight` (`SLS_CAPTURED_SCENE`) + angled `DirectionalLight` shining through twin ceiling skylight cutouts (`[-960..-300]` and `[+140..+1020]`) + shadow-free fill lights.
+- **Known Limitations:** Art style, stone masonry materials, lighting mood, HUD, and character visuals remain non-finalized placeholders. Visual stair risers show subtle `~0..20 cm` height differential beneath the smooth `26.57°` ramp plane; Green blocks remain platform-locked and cannot slide diagonally onto stair slopes. Automated validation confirms traversal/collision/LOS/reopen (`ArchitecturePrototypeValidation`), while interactive human PIE feel testing remains pending.
