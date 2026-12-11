@@ -42,6 +42,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle|Room")
 	FText RoomDisplayName;
 
+	/** Optional player-facing room objective text override (uses CampaignRooms metadata when empty). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle|Room")
+	FText RoomObjective;
+
 	/** Optional safety-net KillZ check below the room (disabled unless enabled for rooms with open bounds). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle|Room")
 	bool bEnableKillZFailure = false;

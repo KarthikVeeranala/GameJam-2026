@@ -18,6 +18,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnRoomFailureOccurredSignature, 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCampaignCompletedSignature, int32, CompletedRoomCount, int32, FinalRemainingPoints);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRoomLifecycleStateChangedSignature, ERoomLifecycleState, NewState);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPauseStateChangedSignature, bool, bIsPaused);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnRoomPointsSpentChangedSignature, int32, OldSpentInRoom, int32, NewSpentInRoom);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnManipulationCommittedSignature, const FManipulationCommittedInfo&, CommittedInfo);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnTutorialMessageRequestedSignature, FName, MessageId, const FText&, MessageText, float, DisplayDurationSeconds);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnTutorialMessageClearedSignature, FName, MessageId);
 
 /**
  * Authoritative GameInstance-scoped owner of persistent linked-group states, manipulation points,
@@ -68,6 +72,22 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Events")
 	FOnPauseStateChangedSignature OnPauseStateChanged;
 
+	/** Fired whenever points spent inside the active room change (including reset to 0 on entry/retry). */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Events")
+	FOnRoomPointsSpentChangedSignature OnRoomPointsSpentChanged;
+
+	/** Fired on every successful group property transaction with group, transition, affected living count, and points spent. */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Events")
+	FOnManipulationCommittedSignature OnManipulationCommitted;
+
+	/** Future tutorial hook: broadcast when a tutorial message should be displayed on HUD. */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Tutorial")
+	FOnTutorialMessageRequestedSignature OnTutorialMessageRequested;
+
+	/** Future tutorial hook: broadcast when an active tutorial message should be cleared from HUD. */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Tutorial")
+	FOnTutorialMessageClearedSignature OnTutorialMessageCleared;
+
 	/** Returns the current authoritative property of a linked group. */
 	UFUNCTION(BlueprintPure, Category = "Puzzle|State")
 	EPuzzleProperty GetGroupProperty(EPuzzleGroup Group) const;
@@ -95,6 +115,14 @@ public:
 	/** Returns the player-facing display name of the current room. */
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Progression")
 	FText GetCurrentRoomDisplayName() const { return CurrentRoomDisplayName; }
+
+	/** Returns the configurable player-facing objective text for the current room. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Progression")
+	FText GetCurrentRoomObjective() const { return CurrentRoomObjective; }
+
+	/** Returns cumulative points spent inside the current room (reset to 0 on entry and retry; unaffected by rewards). */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Economy")
+	int32 GetPointsSpentInCurrentRoom() const { return PointsSpentInCurrentRoom; }
 
 	/** Returns all currently configured campaign rooms. */
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Progression")
@@ -215,7 +243,24 @@ public:
 	ARoomManager* GetActiveRoomManager() const;
 
 	/** Called by ARoomManager on room start to capture the room's entry group tuple and points. */
-	void NotifyRoomEntered(ARoomManager* RoomManager, FName MapName, FName AuthoredRoomId, const FText& AuthoredDisplayName);
+	void NotifyRoomEntered(ARoomManager* RoomManager, FName MapName, FName AuthoredRoomId, const FText& AuthoredDisplayName, const FText& AuthoredObjective = FText());
+
+	/** Future tutorial hook: emits OnTutorialMessageRequested and records active tutorial message metadata. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Tutorial")
+	void RequestTutorialMessage(FName MessageId, const FText& MessageText, float DisplayDurationSeconds = 0.0f);
+
+	/** Future tutorial hook: emits OnTutorialMessageCleared (MessageId=None clears whichever message is active). */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Tutorial")
+	void ClearTutorialMessage(FName MessageId = NAME_None);
+
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Tutorial")
+	bool HasActiveTutorialMessage() const { return bHasActiveTutorialMessage; }
+
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Tutorial")
+	FName GetActiveTutorialMessageId() const { return ActiveTutorialMessageId; }
+
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Tutorial")
+	FText GetActiveTutorialMessageText() const { return ActiveTutorialMessageText; }
 
 	/** Authoritative room completion handler called by ARoomExitActor / ARoomManager (guarded once per room). */
 	bool TriggerRoomCompletion(ARoomExitActor* ExitActor = nullptr, FName ExplicitNextMapName = NAME_None, int32 ExplicitBonusPoints = 0);
@@ -256,8 +301,14 @@ private:
 	FName MainMenuMapName = NAME_None;
 	FName CurrentRoomId = NAME_None;
 	FText CurrentRoomDisplayName;
+	FText CurrentRoomObjective;
 	FName PendingNextMapName = NAME_None;
+	int32 PointsSpentInCurrentRoom = 0;
 	bool bRequireConfirmationToAdvance = false;
+
+	bool bHasActiveTutorialMessage = false;
+	FName ActiveTutorialMessageId = NAME_None;
+	FText ActiveTutorialMessageText;
 
 	ERoomLifecycleState LifecycleState = ERoomLifecycleState::Playing;
 	ERoomLifecycleState PrePauseLifecycleState = ERoomLifecycleState::Playing;

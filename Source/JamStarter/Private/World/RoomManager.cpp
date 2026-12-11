@@ -73,7 +73,7 @@ void ARoomManager::BeginPlay()
 	if (UJamRunSubsystem* RunSubsystem = GetRunSubsystem())
 	{
 		const FName MapName(*UGameplayStatics::GetCurrentLevelName(World, true));
-		RunSubsystem->NotifyRoomEntered(this, MapName, RoomId, RoomDisplayName);
+		RunSubsystem->NotifyRoomEntered(this, MapName, RoomId, RoomDisplayName, RoomObjective);
 	}
 }
 

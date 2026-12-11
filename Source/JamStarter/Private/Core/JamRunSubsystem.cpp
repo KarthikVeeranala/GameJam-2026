@@ -26,6 +26,10 @@ void UJamRunSubsystem::Deinitialize()
 	OnCampaignCompleted.Clear();
 	OnRoomLifecycleStateChanged.Clear();
 	OnPauseStateChanged.Clear();
+	OnRoomPointsSpentChanged.Clear();
+	OnManipulationCommitted.Clear();
+	OnTutorialMessageRequested.Clear();
+	OnTutorialMessageCleared.Clear();
 	ActiveRoomManager.Reset();
 	Super::Deinitialize();
 }
@@ -87,11 +91,26 @@ bool UJamRunSubsystem::TryChangeGroupProperty(EPuzzleGroup Group, EPuzzlePropert
 	const int32 Index = JamPuzzleUtils::GetGroupIndex(Group);
 	const EPuzzleProperty OldProperty = GroupProperties[Index];
 	const int32 OldBalance = ManipulationPoints;
+	const int32 OldSpentInRoom = PointsSpentInCurrentRoom;
+
 	ManipulationPoints -= Cost;
+	PointsSpentInCurrentRoom += Cost;
 	GroupProperties[Index] = NewProperty;
 
+	const ARoomManager* RoomMgr = GetActiveRoomManager();
+	const int32 AffectedLivingCount = RoomMgr ? RoomMgr->GetLivingBlocksForGroup(Group).Num() : 0;
+
 	OnManipulationPointsChanged.Broadcast(OldBalance, ManipulationPoints);
+	OnRoomPointsSpentChanged.Broadcast(OldSpentInRoom, PointsSpentInCurrentRoom);
 	OnGroupPropertyChanged.Broadcast(Group, OldProperty, NewProperty);
+
+	FManipulationCommittedInfo CommittedInfo;
+	CommittedInfo.Group = Group;
+	CommittedInfo.OldProperty = OldProperty;
+	CommittedInfo.NewProperty = NewProperty;
+	CommittedInfo.AffectedLivingBlockCount = AffectedLivingCount;
+	CommittedInfo.PointsSpent = Cost;
+	OnManipulationCommitted.Broadcast(CommittedInfo);
 	return true;
 }
 
@@ -102,6 +121,10 @@ void UJamRunSubsystem::ConfigureCampaignRooms(const TArray<FRoomCampaignEntry>& 
 	{
 		CurrentRoomId = CampaignRooms[CurrentRoomIndex].RoomId;
 		CurrentRoomDisplayName = CampaignRooms[CurrentRoomIndex].RoomDisplayName;
+		if (!CampaignRooms[CurrentRoomIndex].RoomObjective.IsEmpty())
+		{
+			CurrentRoomObjective = CampaignRooms[CurrentRoomIndex].RoomObjective;
+		}
 	}
 	else if (CurrentRoomIndex >= CampaignRooms.Num())
 	{
@@ -117,6 +140,7 @@ void UJamRunSubsystem::ResetCampaignRoomsToDefault()
 	Room1.MapName = TEXT("L_ArchitecturePrototype");
 	Room1.RoomId = TEXT("Room_01_Chamber");
 	Room1.RoomDisplayName = FText::FromString(TEXT("Chamber 1: Architectural Slice"));
+	Room1.RoomObjective = FText::FromString(TEXT("Manipulate linked blocks and reach the upper exit doorway."));
 	Room1.CompletionRewardPoints = 0;
 	CampaignRooms.Add(Room1);
 
@@ -124,6 +148,7 @@ void UJamRunSubsystem::ResetCampaignRoomsToDefault()
 	Room2.MapName = TEXT("L_PersistenceTest");
 	Room2.RoomId = TEXT("Room_02_Persistence");
 	Room2.RoomDisplayName = FText::FromString(TEXT("Chamber 2: Persistence Verification"));
+	Room2.RoomObjective = FText::FromString(TEXT("Use persisted group states and reach the final chamber exit."));
 	Room2.CompletionRewardPoints = 0;
 	CampaignRooms.Add(Room2);
 }
@@ -147,6 +172,7 @@ void UJamRunSubsystem::ResetRunState()
 {
 	TStaticArray<EPuzzleProperty, NumGroups> OldProperties = GroupProperties;
 	const int32 OldBalance = ManipulationPoints;
+	const int32 OldSpentInRoom = PointsSpentInCurrentRoom;
 
 	for (int32 Index = 0; Index < NumGroups; ++Index)
 	{
@@ -155,6 +181,7 @@ void UJamRunSubsystem::ResetRunState()
 	}
 	ManipulationPoints = DefaultStartingPoints;
 	RoomEntryManipulationPoints = DefaultStartingPoints;
+	PointsSpentInCurrentRoom = 0;
 	CurrentRoomIndex = 0;
 	PendingNextMapName = NAME_None;
 	bIsPaused = false;
@@ -169,16 +196,24 @@ void UJamRunSubsystem::ResetRunState()
 	{
 		CurrentRoomId = CampaignRooms[0].RoomId;
 		CurrentRoomDisplayName = CampaignRooms[0].RoomDisplayName;
+		CurrentRoomObjective = CampaignRooms[0].RoomObjective;
 	}
 	else
 	{
 		CurrentRoomId = NAME_None;
 		CurrentRoomDisplayName = FText::GetEmpty();
+		CurrentRoomObjective = FText::FromString(TEXT("Reach the chamber exit."));
 	}
+
+	ClearTutorialMessage(NAME_None);
 
 	if (OldBalance != ManipulationPoints)
 	{
 		OnManipulationPointsChanged.Broadcast(OldBalance, ManipulationPoints);
+	}
+	if (OldSpentInRoom != PointsSpentInCurrentRoom)
+	{
+		OnRoomPointsSpentChanged.Broadcast(OldSpentInRoom, PointsSpentInCurrentRoom);
 	}
 	for (int32 Index = 0; Index < NumGroups; ++Index)
 	{
@@ -345,12 +380,14 @@ bool UJamRunSubsystem::RequestRetryCurrentRoom()
 
 	const TStaticArray<EPuzzleProperty, NumGroups> OldProperties = GroupProperties;
 	const int32 OldBalance = ManipulationPoints;
+	const int32 OldSpentInRoom = PointsSpentInCurrentRoom;
 
 	for (int32 Index = 0; Index < NumGroups; ++Index)
 	{
 		GroupProperties[Index] = RoomEntryGroupProperties[Index];
 	}
 	ManipulationPoints = RoomEntryManipulationPoints;
+	PointsSpentInCurrentRoom = 0;
 	PendingNextMapName = NAME_None;
 	bRoomCompletedThisEntry = false;
 	bRoomFailedThisEntry = false;
@@ -358,12 +395,17 @@ bool UJamRunSubsystem::RequestRetryCurrentRoom()
 	LastFailureMessage = FText::GetEmpty();
 	bIsPaused = false;
 
+	ClearTutorialMessage(NAME_None);
 	RoomMgr->RestoreEntrySnapshot();
 	SetLifecycleState(ERoomLifecycleState::Playing);
 
 	if (OldBalance != ManipulationPoints)
 	{
 		OnManipulationPointsChanged.Broadcast(OldBalance, ManipulationPoints);
+	}
+	if (OldSpentInRoom != PointsSpentInCurrentRoom)
+	{
+		OnRoomPointsSpentChanged.Broadcast(OldSpentInRoom, PointsSpentInCurrentRoom);
 	}
 	for (int32 Index = 0; Index < NumGroups; ++Index)
 	{
@@ -423,9 +465,13 @@ ARoomManager* UJamRunSubsystem::GetActiveRoomManager() const
 	return nullptr;
 }
 
-void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapName, FName AuthoredRoomId, const FText& AuthoredDisplayName)
+void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapName, FName AuthoredRoomId, const FText& AuthoredDisplayName, const FText& AuthoredObjective)
 {
 	RegisterActiveRoomManager(RoomManager);
+
+	const int32 OldSpentInRoom = PointsSpentInCurrentRoom;
+	PointsSpentInCurrentRoom = 0;
+	ClearTutorialMessage(NAME_None);
 
 	const int32 MatchedIndex = FindCampaignRoomIndexByMapName(MapName);
 	if (MatchedIndex != INDEX_NONE)
@@ -434,6 +480,9 @@ void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapNam
 		const FRoomCampaignEntry& Entry = CampaignRooms[MatchedIndex];
 		CurrentRoomId = !AuthoredRoomId.IsNone() ? AuthoredRoomId : Entry.RoomId;
 		CurrentRoomDisplayName = !AuthoredDisplayName.IsEmpty() ? AuthoredDisplayName : Entry.RoomDisplayName;
+		CurrentRoomObjective = !AuthoredObjective.IsEmpty()
+			? AuthoredObjective
+			: (!Entry.RoomObjective.IsEmpty() ? Entry.RoomObjective : FText::FromString(TEXT("Reach the chamber exit.")));
 	}
 	else
 	{
@@ -441,6 +490,14 @@ void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapNam
 		CurrentRoomDisplayName = !AuthoredDisplayName.IsEmpty()
 			? AuthoredDisplayName
 			: FText::FromName(MapName);
+		CurrentRoomObjective = !AuthoredObjective.IsEmpty()
+			? AuthoredObjective
+			: FText::FromString(TEXT("Reach the chamber exit."));
+	}
+
+	if (OldSpentInRoom != PointsSpentInCurrentRoom)
+	{
+		OnRoomPointsSpentChanged.Broadcast(OldSpentInRoom, PointsSpentInCurrentRoom);
 	}
 
 	for (int32 Index = 0; Index < NumGroups; ++Index)
@@ -630,6 +687,37 @@ void UJamRunSubsystem::SyncPauseStateFromController(bool bNowPaused)
 	}
 
 	OnPauseStateChanged.Broadcast(bIsPaused);
+}
+
+void UJamRunSubsystem::RequestTutorialMessage(FName MessageId, const FText& MessageText, float DisplayDurationSeconds)
+{
+	if (MessageText.IsEmpty())
+	{
+		return;
+	}
+
+	bHasActiveTutorialMessage = true;
+	ActiveTutorialMessageId = MessageId;
+	ActiveTutorialMessageText = MessageText;
+	OnTutorialMessageRequested.Broadcast(ActiveTutorialMessageId, ActiveTutorialMessageText, FMath::Max(0.0f, DisplayDurationSeconds));
+}
+
+void UJamRunSubsystem::ClearTutorialMessage(FName MessageId)
+{
+	if (!bHasActiveTutorialMessage)
+	{
+		return;
+	}
+	if (!MessageId.IsNone() && ActiveTutorialMessageId != MessageId)
+	{
+		return;
+	}
+
+	const FName ClearedId = ActiveTutorialMessageId;
+	bHasActiveTutorialMessage = false;
+	ActiveTutorialMessageId = NAME_None;
+	ActiveTutorialMessageText = FText::GetEmpty();
+	OnTutorialMessageCleared.Broadcast(ClearedId);
 }
 
 void UJamRunSubsystem::SetLifecycleState(ERoomLifecycleState NewState)

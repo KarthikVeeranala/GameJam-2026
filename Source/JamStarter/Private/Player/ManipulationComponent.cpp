@@ -225,11 +225,17 @@ void UManipulationComponent::UpdateTargetingFromPlayerCursor()
 	FVector RayDir = FVector::ZeroVector;
 	if (PC->DeprojectMousePositionToWorld(RayOrigin, RayDir))
 	{
-		UpdateTargetingFromWorldRay(RayOrigin, RayDir);
+		EvaluateTargetingFromWorldRay(RayOrigin, RayDir);
 	}
 }
 
 void UManipulationComponent::UpdateTargetingFromWorldRay(const FVector& RayOrigin, const FVector& RayDirection)
+{
+	LastExplicitTargetingFrame = GFrameCounter;
+	EvaluateTargetingFromWorldRay(RayOrigin, RayDirection);
+}
+
+void UManipulationComponent::EvaluateTargetingFromWorldRay(const FVector& RayOrigin, const FVector& RayDirection)
 {
 	UWorld* World = GetWorld();
 	if (IsManipulationLocked() || !World || !GetOwner())
@@ -410,7 +416,10 @@ bool UManipulationComponent::ConfirmManipulation()
 		return false;
 	}
 
-	UpdateTargetingFromPlayerCursor();
+	if (LastExplicitTargetingFrame != GFrameCounter)
+	{
+		UpdateTargetingFromPlayerCursor();
+	}
 
 	APropertyBlock* Target = CurrentTargetBlock.Get();
 	if (!IsValid(Target) || !Target->IsAlive())
@@ -494,7 +503,10 @@ bool UManipulationComponent::Interact()
 		return true;
 	}
 
-	UpdateTargetingFromPlayerCursor();
+	if (LastExplicitTargetingFrame != GFrameCounter)
+	{
+		UpdateTargetingFromPlayerCursor();
+	}
 
 	APropertyBlock* Target = CurrentTargetBlock.Get();
 	if (!IsValid(Target) || !Target->IsAlive())

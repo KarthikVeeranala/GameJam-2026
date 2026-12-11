@@ -137,6 +137,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Manipulation|Targeting")
 	void UpdateTargetingFromWorldRay(const FVector& RayOrigin, const FVector& RayDirection);
 
+	/** Evaluates targeting from a world ray without marking it as an explicit per-frame test override. */
+	void EvaluateTargetingFromWorldRay(const FVector& RayOrigin, const FVector& RayDirection);
+
 	/** Updates targeting from the owning PlayerController's current mouse cursor position. */
 	void UpdateTargetingFromPlayerCursor();
 
@@ -243,6 +246,7 @@ private:
 	bool bHasActiveBeam = false;
 	float LastTargetDistance = 0.0f;
 	float HeldLockedZ = 0.0f;
+	uint64 LastExplicitTargetingFrame = 0;
 	FVector LastCursorPlanePoint = FVector::ZeroVector;
 	FVector LastLaserEndPoint = FVector::ZeroVector;
 	FString LastFeedbackMessage;

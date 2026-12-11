@@ -133,9 +133,54 @@ struct JAMSTARTER_API FRoomCampaignEntry
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Campaign")
 	FText RoomDisplayName;
 
+	/** Player-facing objective summary shown on HUD for this room. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Campaign")
+	FText RoomObjective;
+
 	/** Optional efficiency/completion points awarded once when this room is cleared. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Campaign", meta = (ClampMin = "0"))
 	int32 CompletionRewardPoints = 0;
+};
+
+/** Structured event payload emitted whenever a group property transaction succeeds. */
+USTRUCT(BlueprintType)
+struct JAMSTARTER_API FManipulationCommittedInfo
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
+	EPuzzleGroup Group = EPuzzleGroup::X;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
+	EPuzzleProperty OldProperty = EPuzzleProperty::Neutral;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
+	EPuzzleProperty NewProperty = EPuzzleProperty::Red;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
+	int32 AffectedLivingBlockCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
+	int32 PointsSpent = 0;
+};
+
+/** Contextual HUD prompt state and eligible doorway world position for wall stairwells. */
+USTRUCT(BlueprintType)
+struct JAMSTARTER_API FWallStairwellPromptState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Wall Stairwell")
+	bool bHasPrompt = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Wall Stairwell")
+	bool bIsTraversing = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Wall Stairwell")
+	FString HintText;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Wall Stairwell")
+	FVector DoorwayWorldLocation = FVector::ZeroVector;
 };
 
 namespace JamPuzzleUtils

@@ -69,10 +69,12 @@ void AJamPuzzleCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		SetActorEnableCollision(true);
 		OnWallStairwellTraversalChanged.Broadcast(false);
 	}
-	if (!CachedWallStairwellHint.IsEmpty())
+	if (!CachedWallStairwellHint.IsEmpty() || CachedWallStairwellPromptState.bHasPrompt || CachedWallStairwellPromptState.bIsTraversing)
 	{
 		CachedWallStairwellHint.Reset();
+		CachedWallStairwellPromptState = FWallStairwellPromptState();
 		OnWallStairwellHintChanged.Broadcast(FString());
+		OnWallStairwellPromptStateChanged.Broadcast(CachedWallStairwellPromptState);
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -375,16 +377,26 @@ bool AJamPuzzleCharacter::TryEnterWallStairwell(bool bAscending)
 
 FString AJamPuzzleCharacter::GetWallStairwellHintText() const
 {
+	return GetWallStairwellPromptState().HintText;
+}
+
+FWallStairwellPromptState AJamPuzzleCharacter::GetWallStairwellPromptState() const
+{
+	FWallStairwellPromptState State;
 	if (bIsTraversingWallStairwell)
 	{
-		return TEXT("Walking Wall Stairs...");
+		State.bHasPrompt = true;
+		State.bIsTraversing = true;
+		State.HintText = TEXT("Walking Wall Stairs...");
+		State.DoorwayWorldLocation = GetActorLocation();
+		return State;
 	}
 
 	if (const AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(GetController()))
 	{
 		if (PC->IsGameplayInputBlocked() || PC->IsCameraOverviewActive())
 		{
-			return FString();
+			return State;
 		}
 	}
 
@@ -396,24 +408,47 @@ FString AJamPuzzleCharacter::GetWallStairwellHintText() const
 		{
 			if (Stairwell->IsActorAtBottomEntry(this))
 			{
-				return TEXT("[W] Enter Wall Stairs");
+				State.bHasPrompt = true;
+				State.HintText = TEXT("[W] Enter Wall Stairs");
+				State.DoorwayWorldLocation = Stairwell->GetBottomThresholdWorld();
+				return State;
 			}
 			if (Stairwell->IsActorAtTopEntry(this))
 			{
-				return TEXT("[S] Descend Wall Stairs");
+				State.bHasPrompt = true;
+				State.HintText = TEXT("[S] Descend Wall Stairs");
+				State.DoorwayWorldLocation = Stairwell->GetTopThresholdWorld();
+				return State;
 			}
 		}
 	}
-	return FString();
+	return State;
+}
+
+FVector AJamPuzzleCharacter::GetWallStairwellPromptWorldLocation() const
+{
+	return GetWallStairwellPromptState().DoorwayWorldLocation;
 }
 
 void AJamPuzzleCharacter::RefreshWallStairwellHint()
 {
-	const FString NewHint = GetWallStairwellHintText();
-	if (!NewHint.Equals(CachedWallStairwellHint, ESearchCase::CaseSensitive))
+	const FWallStairwellPromptState NewState = GetWallStairwellPromptState();
+	if (!NewState.HintText.Equals(CachedWallStairwellHint, ESearchCase::CaseSensitive))
 	{
-		CachedWallStairwellHint = NewHint;
+		CachedWallStairwellHint = NewState.HintText;
 		OnWallStairwellHintChanged.Broadcast(CachedWallStairwellHint);
+	}
+
+	const bool bStateChanged =
+		NewState.bHasPrompt != CachedWallStairwellPromptState.bHasPrompt ||
+		NewState.bIsTraversing != CachedWallStairwellPromptState.bIsTraversing ||
+		!NewState.HintText.Equals(CachedWallStairwellPromptState.HintText, ESearchCase::CaseSensitive) ||
+		!NewState.DoorwayWorldLocation.Equals(CachedWallStairwellPromptState.DoorwayWorldLocation, 1.0f);
+
+	if (bStateChanged)
+	{
+		CachedWallStairwellPromptState = NewState;
+		OnWallStairwellPromptStateChanged.Broadcast(CachedWallStairwellPromptState);
 	}
 }
 

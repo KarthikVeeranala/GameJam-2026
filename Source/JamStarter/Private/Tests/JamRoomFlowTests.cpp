@@ -204,6 +204,9 @@ bool FJamLockBitmaskAndStairwellEventsTest::RunTest(const FString& Parameters)
 
 	TestTrue(TEXT("Character detects bottom stairwell entry"), Stairwell->IsActorAtBottomEntry(Char));
 	TestEqual(TEXT("Bottom stairwell hint matches [W]"), Char->GetWallStairwellHintText(), FString(TEXT("[W] Enter Wall Stairs")));
+	const FWallStairwellPromptState PromptBefore = Char->GetWallStairwellPromptState();
+	TestTrue(TEXT("Wall stairwell prompt reports active doorway"), PromptBefore.bHasPrompt && !PromptBefore.bIsTraversing);
+	TestTrue(TEXT("Wall stairwell prompt doorway location matches bottom threshold"), PromptBefore.DoorwayWorldLocation.Equals(Stairwell->GetBottomThresholdWorld(), 1.0f));
 	TestTrue(TEXT("Enter ascending wall stairwell"), Char->TryEnterWallStairwell(true));
 	TestTrue(TEXT("IsTraversingWallStairwell becomes true"), Char->IsTraversingWallStairwell());
 	TestEqual(TEXT("Active traversal hint updates"), Char->GetWallStairwellHintText(), FString(TEXT("Walking Wall Stairs...")));
@@ -244,12 +247,16 @@ bool FJamSnapshotRetryPauseAndHUDTest::RunTest(const FString& Parameters)
 	APropertyBlock* GreenMovable = Jam1CTestHelpers::SpawnBlock(World, FVector(220.0f, 0.0f, 50.0f), EPuzzleGroup::X, TEXT("Snap_X_Move"));
 	APropertyBlock* RedBreakable = Jam1CTestHelpers::SpawnBlock(World, FVector(450.0f, 0.0f, 50.0f), EPuzzleGroup::Triangle, TEXT("Snap_T_Break"));
 	ARoomManager* RoomMgr = World->SpawnActor<ARoomManager>(ARoomManager::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	RoomMgr->RoomObjective = FText::FromString(TEXT("Deliver persistent states across retry"));
 
 	AJamPuzzlePlayerController* PC = World->SpawnActor<AJamPuzzlePlayerController>(AJamPuzzlePlayerController::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
 	AJamPuzzleCharacter* Char = World->SpawnActor<AJamPuzzleCharacter>(AJamPuzzleCharacter::StaticClass(), FVector(0.0f, 0.0f, 92.0f), FRotator::ZeroRotator);
 	PC->Possess(Char);
 
 	TestTrue(TEXT("BeginPlayInTestWorld"), WorldWrapper.BeginPlayInTestWorld());
+
+	TestEqual(TEXT("Configurable room objective applied"), RunSub->GetCurrentRoomObjective().ToString(), FString(TEXT("Deliver persistent states across retry")));
+	TestEqual(TEXT("Room points spent resets to 0 on room entry even if prior points were spent"), RunSub->GetPointsSpentInCurrentRoom(), 0);
 
 	// Pause/Resume check
 	TestTrue(TEXT("RequestPauseGame succeeds"), PC->RequestPauseGame());
@@ -259,8 +266,11 @@ bool FJamSnapshotRetryPauseAndHUDTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Controller & subsystem resumed"), PC->IsGamePausedState() || RunSub->IsPaused());
 	TestFalse(TEXT("Manipulation unlocked on resume"), Char->GetManipulationComponent()->IsManipulationLocked());
 
-	// Mutate inside current room: spend 1 pt to turn Triangle -> Red, destroy RedBreakable, move GreenMovable, move Char.
+	// Mutate inside current room: spend 1 pt to turn Triangle -> Red, destroy RedBreakable, move GreenMovable, move Char, set tutorial.
+	RunSub->RequestTutorialMessage(TEXT("Tut_BreakRed"), FText::FromString(TEXT("Press E to break Red")), 4.0f);
+	TestTrue(TEXT("Tutorial active before retry"), RunSub->HasActiveTutorialMessage());
 	TestTrue(TEXT("Turn Triangle -> Red inside room (cost 1 -> 8 pts)"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Triangle, EPuzzleProperty::Red));
+	TestEqual(TEXT("Points spent in current room tracked as 1"), RunSub->GetPointsSpentInCurrentRoom(), 1);
 	RedBreakable->DestroyInstance();
 	TestFalse(TEXT("RedBreakable destroyed"), RedBreakable->IsAlive());
 	GreenMovable->SetActorLocation(FVector(310.0f, 0.0f, 50.0f));
@@ -269,11 +279,22 @@ bool FJamSnapshotRetryPauseAndHUDTest::RunTest(const FString& Parameters)
 	// Retry Room: restores room-entry snapshot without wiping prior room persistence (X stays Green, pts return to 9, Triangle returns to Neutral, RedBreakable resurrects).
 	TestTrue(TEXT("RequestRetryRoom succeeds"), PC->RequestRetryRoom());
 	TestEqual(TEXT("Points restored to exact room-entry 9 (not refilled to 10)"), RunSub->GetManipulationPoints(), 9);
+	TestEqual(TEXT("Points spent in current room reset to 0 on retry"), RunSub->GetPointsSpentInCurrentRoom(), 0);
+	TestFalse(TEXT("Tutorial cleared cleanly on retry"), RunSub->HasActiveTutorialMessage());
 	TestEqual(TEXT("Prior room X=Green persisted across retry"), RunSub->GetGroupProperty(EPuzzleGroup::X), EPuzzleProperty::Green);
 	TestEqual(TEXT("In-room Triangle change reverted to Neutral"), RunSub->GetGroupProperty(EPuzzleGroup::Triangle), EPuzzleProperty::Neutral);
 	TestTrue(TEXT("Destroyed RedBreakable resurrected on retry"), RedBreakable->IsAlive());
 	TestEqual(TEXT("Moved GreenMovable restored to initial X=220"), static_cast<int32>(FMath::RoundToInt(GreenMovable->GetActorLocation().X)), 220);
 	TestEqual(TEXT("Character restored to entry X=0"), static_cast<int32>(FMath::RoundToInt(Char->GetActorLocation().X)), 0);
+
+	// Verify completion reward adds to balance WITHOUT reducing recorded room spending.
+	TestTrue(TEXT("Spend 1 pt again (spent=1, bal=8)"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Circle, EPuzzleProperty::Blue));
+	TestEqual(TEXT("Spent=1 before completion reward"), RunSub->GetPointsSpentInCurrentRoom(), 1);
+	RunSub->SetRequireConfirmationToAdvance(true);
+	TestTrue(TEXT("Trigger completion with +2 reward"), RunSub->TriggerRoomCompletion(nullptr, TEXT("CustomNext"), 2));
+	TestEqual(TEXT("Balance increased by +2 reward (8 -> 10)"), RunSub->GetManipulationPoints(), 10);
+	TestEqual(TEXT("Recorded points spent in room NOT reduced by reward (remains 1)"), RunSub->GetPointsSpentInCurrentRoom(), 1);
+	RunSub->SetRequireConfirmationToAdvance(false);
 
 	WorldWrapper.EndPlayInTestWorld();
 	WorldWrapper.DestroyTestWorld(true);
