@@ -27,3 +27,28 @@ Zero points alone is not failure; exit may remain reachable. Manual retry always
 
 ## Scope and authority
 Humans design and approve each puzzle; offline mathematics checks it; editor automation constructs exactly the approved layout. See [Level Design](Level_Design.md). Candidate room sequences and numerical values are not verified solutions. Prioritize propagation, collision, retry and a complete vertical slice over timed gates or all seven rooms if time slips. No theme-specific implementation before organizer rules allow it. Open: title/narrative, final wall trigger, range, camera projection, movement dimensions, green placement, timing, checkpoint positions, rollback UX, economy and polish. Changes require human approval and decision-history entry.
+
+---
+
+## Sprint 1D — Approved Environmental & Progressive Rules (`dev1/sprint1d-environmental-mechanisms`)
+
+- **Campaign Expansion Direction:** Prioritized jam campaign covers **Levels 0–7** (extended campaign **Levels 8–10** optional if time allows), pacing ~75% systemic puzzle solving / ~25% platforming across architectural chambers:
+  - *Level 0:* Blue support & movement (`AllowedPropertiesMask = Blue`).
+  - *Level 1:* Blue + Red deliberate destruction & retry (`AllowedPropertiesMask = Blue | Red`).
+  - *Level 2+:* All three properties (`Blue | Red | Green`), introducing Green push/pull, Hold & Latch plates, and Mechanical Gates.
+  - *Level 3+:* Multi-group remote consequences, upper/lower architectural galleries, and W/S wall stairwells.
+  - *Level 4+:* Property Locking & Timed pressure plates (`AllowedPropertiesMask = All`).
+- **Progressive Property Availability:** Rooms enforce explicit `AllowedPropertiesMask` bitflags (`FRoomCampaignEntry::AllowedPropertiesMask`, overridable on `ARoomManager`). Selecting a locked property is disabled; active selection auto-falls back along `Blue -> Red -> Green`. Independent of inherited group state.
+- **Property Locking (`APropertyBlock`):** Authored blocks may opt in (`bCanPermanentlyLockProperty`, `AllowedLockProperties`). The first group transformation to an eligible property permanently locks that individual block instance (`bIsPropertyLocked = true`, `LockedProperty`). Subsequent group transformations still legally change the authoritative group and unlocked siblings (including when `0` unlocked blocks remain in-room, which still updates persistent state and costs `1` point), while locked blocks keep their locked property. Retry restores unlocked authored state.
+- **Flush Pressure Plates (`APuzzlePressurePlate`):** Sit flush with adjacent floor height (`Z = 0` relative surface).
+  - **Hold:** Green-only continuous occupancy (player never triggers).
+  - **Latch:** One-way permanent-until-retry activation by either grounded player OR Green block.
+  - **Timed:** Green-only discrete countdown (`TimedDurationSeconds`, frozen during pause/modal tutorials). Stationary initial Green conversion is allowed once; once consumed (by activation or expiry), physical departure beyond occupancy threshold is required to rearm (`Green -> Blue -> Green` without leaving does not rearm, and additional sitting Green blocks cannot refresh or auto-queue expiry).
+- **Mechanical Gates & Controlled Stairwells:** `UJamMechanismReceiverComponent` supports `AND` (`AllActive`) / `OR` (`AnyActive`) plate wiring + optional output inversion. `AMechanicalGateActor` transitions `Closed` / `Opening` / `Open` / `Closing` / `ClosingBlocked` (blocking LOS when closed; safely deferring closure when doorway is occupied). `AWallStairwellActor` may gate entry via `bRequireMechanismActivation` while active traversals always complete cleanly back to `Y = 0`. *(Physically deployable staircases and moving platforms remain deferred.)*
+- **Data-Driven Modal Tutorials:** `UJamRunSubsystem::TutorialCatalog` + `ATutorialTriggerVolume` trigger per-run once (`IntroducedTutorialIds`) with modal pause freeze, `[Esc]`/`Got It` dismissal, Pause Menu replay (returns cleanly to Pause Menu), and safe banner fallback until HUD modal widgets signal readiness.
+
+- **Green Cube 2.5D Gravity, Ledge Drop-Offs, Stair/Stairwell Carry & Jump-Over (Sprint 1D Follow-Up):**
+  - `Green` `APropertyBlock` instances simulate vertical 2.5D gravity (`-980 cm/s^2`, `MaxFallSpeedZ = 1800 cm/s`) when unsupported and tip cleanly off platform ledges when pushed past center (`Neutral`/`Blue`/`Red` remain spatially locked to preserve bridges and puzzle walls).
+  - Grounded (non-falling) `Green` blocks enable `TopSupportCollider` and are excluded from `FloorRestingEdgeSlide`, allowing the player to jump onto and cleanly over `Green` blocks.
+  - Held `Green` blocks are carried smoothly up and down ordinary ramp staircases (`26.57 deg`), auto-release cleanly when pushed past a sheer cliff ledge, and remain carried through `[W]`/`[S]` `AWallStairwellActor` transitions without dropping at the doorway.
+  - Clearer room objectives, held-block carry hints, and concise `TutorialCatalog` wording reinforce core puzzle rules without spoilers.

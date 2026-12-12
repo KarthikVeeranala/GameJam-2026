@@ -56,3 +56,18 @@ Any future automated Level Builder / campaign generator targeting UE `5.7.4` mus
 4. `ARoomExitActor` completion trigger(s) and `ARoomHazardVolume` hazard/pit volumes (remembering zero manipulation points alone never causes failure).
 5. Explicit `AWallStairwellActor` traversal connections (`TopExitLocalOffset`, threshold clearances) validated against bypass exploits.
 6. Optional future tutorial trigger volumes calling `UJamRunSubsystem::RequestTutorialMessage` / `ClearTutorialMessage`.
+
+---
+
+## Sprint 1D Level Builder & Environmental Contract Additions
+
+Production chambers using Sprint 1D mechanisms require explicit schema support for:
+1. **Campaign Masking & Entry Tutorial (`FRoomCampaignEntry`):** `AllowedPropertiesMask` (`1=Red`, `2=Blue`, `4=Green`; e.g., `Level 0 = 2`, `Level 1 = 3`, `Level 2+ = 7`) and `EntryTutorialId` (`FName`, or `NAME_None`). Standalone technical test rooms may override via `ARoomManager` (`bOverrideAllowedProperties`, `AllowedPropertiesOverrideMask`).
+2. **Property-Lockable Blocks (`APropertyBlock`):** Optional `bCanPermanentlyLockProperty` + `AllowedLockProperties` bitmask alongside unique `BlockId`, `Group`, `BlockDimensions`, and initial `FTransform`.
+3. **Flush Pressure Plates (`APuzzlePressurePlate`):** `PlateId` (`FName`), `PlateMode` (`Hold`, `Latch`, `Timed`), `TimedDurationSeconds`, `PlateDimensions` (default `120 x 100 x 16 cm`). Floor slabs MUST be recessed around plate pockets (`top Z = PlateLocation.Z - PlateDimensions.Z`) so `PlateBaseCollider` top sits strictly flush with `FloorTopZ` (seamless horizontal push/pull across seams).
+4. **Mechanisms (`AMechanicalGateActor`, Controlled `AWallStairwellActor`):**
+   - `AMechanicalGateActor`: `GateDimensions` (`40 x 180 x 240 cm`), `OpenLiftHeight`, `OpenCloseSpeed`, `bStartOpen`, plus `MechanismReceiver` (`MechanismId`, `ConditionMode` `AllActive`/`AnyActive`, `InputPlateIds` / `InputPlates`, `bInvertOutput`). Doorways require overhead solid lintel clearance (`>= GateDimensions.Z + OpenLiftHeight` recommended) or non-blocking upper trim.
+   - `AWallStairwellActor`: Optional `bRequireMechanismActivation = true` + `MechanismReceiver` wiring; active climbs always complete to `Y = 0` safely.
+5. **Environmental Tutorial Triggers (`ATutorialTriggerVolume`):** `TutorialId` matching `UJamRunSubsystem::TutorialCatalog` + `TriggerExtent`.
+6. **Technical Reference Gym:** Generated deterministically via `Scripts/setup_sprint1d_test_gym.py` -> `/Game/Maps/L_AdvancedMechanismsTest`.
+7. **Green Gravity & Multi-Elevation Carry Rules:** Grounded `Green` cubes may be carried up/down ordinary `26.57 deg` staircases, carried through `[W]`/`[S]` wall stairwells, pushed off upper ledges onto lower floors or pressure plates, and jumped over directly.

@@ -22,6 +22,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnRoomPointsSpentChangedSignature,
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnManipulationCommittedSignature, const FManipulationCommittedInfo&, CommittedInfo);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnTutorialMessageRequestedSignature, FName, MessageId, const FText&, MessageText, float, DisplayDurationSeconds);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnTutorialMessageClearedSignature, FName, MessageId);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAllowedPropertiesChangedSignature, uint8, NewAllowedPropertiesMask);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnSubsystemBlockPropertyLockedSignature, FName, BlockId, EPuzzleGroup, Group, EPuzzleProperty, LockedProperty);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnTutorialDefinitionPresentedSignature, const FTutorialDefinition&, Definition, bool, bIsReplay);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnTutorialDismissedSignature, FName, TutorialId, bool, bWasReplay);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnTutorialReplayAvailabilityChangedSignature, FName, TutorialId);
 
 /**
  * Authoritative GameInstance-scoped owner of persistent linked-group states, manipulation points,
@@ -88,6 +93,26 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Tutorial")
 	FOnTutorialMessageClearedSignature OnTutorialMessageCleared;
 
+	/** Fired whenever the room's unlocked manipulation property bitmask changes (progression, campaign update, new run). */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Progression")
+	FOnAllowedPropertiesChangedSignature OnAllowedPropertiesChanged;
+
+	/** Fired when a lockable block permanently locks as a result of a player group manipulation. */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Events")
+	FOnSubsystemBlockPropertyLockedSignature OnBlockPropertyLocked;
+
+	/** Fired when a structured tutorial (modal or replay) should be presented by HUD/Pause Menu. */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Tutorial")
+	FOnTutorialDefinitionPresentedSignature OnTutorialDefinitionPresented;
+
+	/** Fired when an active modal tutorial is dismissed. */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Tutorial")
+	FOnTutorialDismissedSignature OnTutorialDismissed;
+
+	/** Fired when a newly introduced tutorial becomes available for pause-menu replay. */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle|Tutorial")
+	FOnTutorialReplayAvailabilityChangedSignature OnTutorialReplayAvailabilityChanged;
+
 	/** Returns the current authoritative property of a linked group. */
 	UFUNCTION(BlueprintPure, Category = "Puzzle|State")
 	EPuzzleProperty GetGroupProperty(EPuzzleGroup Group) const;
@@ -123,6 +148,22 @@ public:
 	/** Returns cumulative points spent inside the current room (reset to 0 on entry and retry; unaffected by rewards). */
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Economy")
 	int32 GetPointsSpentInCurrentRoom() const { return PointsSpentInCurrentRoom; }
+
+	/** Returns the current bitmask of selectable properties unlocked in the active room. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Progression")
+	uint8 GetCurrentAllowedPropertiesMask() const { return CurrentAllowedPropertiesMask; }
+
+	/** Returns true when Property is non-Neutral and unlocked in the active room. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Progression")
+	bool IsPropertyUnlocked(EPuzzleProperty Property) const;
+
+	/** Returns the deterministic default unlocked property (Blue -> Red -> Green, or Neutral if none). */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Progression")
+	EPuzzleProperty GetFirstAllowedProperty() const;
+
+	/** Replaces the active allowed properties bitmask (for tests/runtime overrides) and notifies listeners. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Progression")
+	void SetCurrentAllowedPropertiesMask(uint8 NewMask);
 
 	/** Returns all currently configured campaign rooms. */
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Progression")
@@ -262,6 +303,53 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Tutorial")
 	FText GetActiveTutorialMessageText() const { return ActiveTutorialMessageText; }
 
+	/** Replaces the active data-driven tutorial catalog. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Tutorial")
+	void ConfigureTutorials(const TArray<FTutorialDefinition>& NewTutorials);
+
+	/** Restores the built-in default Sprint 1D mechanic tutorial catalog. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Tutorial")
+	void ResetTutorialCatalogToDefault();
+
+	/** Adds or updates a single tutorial definition in TutorialCatalog. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Tutorial")
+	void RegisterTutorialDefinition(const FTutorialDefinition& Definition);
+
+	/** Sets whether the current HUD can display & dismiss modal tutorials (prevents invisible modal deadlocks). */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Tutorial")
+	void SetTutorialPresentationReady(bool bIsReady);
+
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Tutorial")
+	bool IsTutorialPresentationReady() const { return bTutorialPresentationReady; }
+
+	/** Triggers a tutorial introduction once per run (or forces replay when bForceReplay == true and allowed). */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Tutorial")
+	bool TriggerTutorial(FName TutorialId, bool bForceReplay = false);
+
+	/** Replays a previously introduced tutorial (safe from the Pause Menu: dismissal returns to Pause). */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Tutorial")
+	bool ReplayTutorial(FName TutorialId);
+
+	/** Dismisses any active modal tutorial and safely restores pause/lock state. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Tutorial")
+	bool DismissActiveTutorial();
+
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Tutorial")
+	bool IsTutorialModalActive() const { return bIsTutorialModalActive; }
+
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Tutorial")
+	FTutorialDefinition GetActiveTutorialDefinition() const { return ActiveTutorialDefinition; }
+
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Tutorial")
+	bool HasTutorialBeenIntroduced(FName TutorialId) const { return IntroducedTutorialIds.Contains(TutorialId); }
+
+	/** Returns all tutorials introduced during the active run that support pause-menu replay. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Tutorial")
+	TArray<FTutorialDefinition> GetReplayableTutorials() const;
+
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Tutorial")
+	TArray<FTutorialDefinition> GetTutorialCatalog() const { return TutorialCatalog; }
+
 	/** Authoritative room completion handler called by ARoomExitActor / ARoomManager (guarded once per room). */
 	bool TriggerRoomCompletion(ARoomExitActor* ExitActor = nullptr, FName ExplicitNextMapName = NAME_None, int32 ExplicitBonusPoints = 0);
 
@@ -286,6 +374,8 @@ public:
 private:
 	void SetLifecycleState(ERoomLifecycleState NewState);
 	int32 FindCampaignRoomIndexByMapName(FName MapName) const;
+	const FTutorialDefinition* FindTutorialDefinition(FName TutorialId) const;
+	void ClearActiveTutorialModalInternal(bool bRestorePauseIfOwned, bool bBroadcastDismiss);
 
 	static constexpr int32 NumGroups = 3;
 	static constexpr int32 DefaultStartingPoints = 10;
@@ -296,6 +386,8 @@ private:
 	int32 RoomEntryManipulationPoints = DefaultStartingPoints;
 	int32 PrototypeChangeCost = 1;
 	int32 CurrentRoomIndex = 0;
+	uint8 CurrentAllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
+	uint8 RoomEntryAllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
 
 	TArray<FRoomCampaignEntry> CampaignRooms;
 	FName MainMenuMapName = NAME_None;
@@ -309,6 +401,14 @@ private:
 	bool bHasActiveTutorialMessage = false;
 	FName ActiveTutorialMessageId = NAME_None;
 	FText ActiveTutorialMessageText;
+
+	TArray<FTutorialDefinition> TutorialCatalog;
+	TSet<FName> IntroducedTutorialIds;
+	FTutorialDefinition ActiveTutorialDefinition;
+	bool bIsTutorialModalActive = false;
+	bool bPausedByTutorial = false;
+	bool bTutorialModalWasReplay = false;
+	bool bTutorialPresentationReady = false;
 
 	ERoomLifecycleState LifecycleState = ERoomLifecycleState::Playing;
 	ERoomLifecycleState PrePauseLifecycleState = ERoomLifecycleState::Playing;

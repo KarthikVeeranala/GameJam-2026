@@ -6,6 +6,8 @@
 #include "RoomManager.generated.h"
 
 class APropertyBlock;
+class APuzzlePressurePlate;
+class UJamMechanismReceiverComponent;
 class UJamRunSubsystem;
 
 USTRUCT()
@@ -54,6 +56,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle|Room", meta = (EditCondition = "bEnableKillZFailure"))
 	float KillZThreshold = -550.0f;
 
+	/** Optional override restricting selectable properties inside standalone/technical maps not configured via CampaignRooms. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle|Room")
+	bool bOverrideAllowedProperties = false;
+
+	/** Allowed manipulation properties when bOverrideAllowedProperties is true. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle|Room", meta = (Bitmask, BitmaskEnum = "/Script/JamStarter.EPuzzlePropertyMask", EditCondition = "bOverrideAllowedProperties"))
+	uint8 AllowedPropertiesOverrideMask = JamPuzzleUtils::AllPropertiesMask;
+
 	/** Returns the primary ARoomManager in the given world, or nullptr if none exists. */
 	static ARoomManager* FindForWorld(UWorld* World);
 
@@ -69,13 +79,41 @@ public:
 	/** Restores all block transforms/alive states, movement/stairwell/held state, and player spawn transform. */
 	void RestoreEntrySnapshot();
 
-	/** Returns all currently registered living blocks belonging to Group. */
+	/** Returns all currently registered living blocks belonging to Group (including permanently locked ones). */
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Room")
 	TArray<APropertyBlock*> GetLivingBlocksForGroup(EPuzzleGroup Group) const;
+
+	/** Returns all currently registered living UNLOCKED blocks belonging to Group. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Room")
+	TArray<APropertyBlock*> GetUnlockedLivingBlocksForGroup(EPuzzleGroup Group) const;
+
+	/** Evaluates preview/transaction impact counts for Group -> CandidateProperty without mutating state. */
+	void EvaluateGroupImpactForProperty(EPuzzleGroup Group, EPuzzleProperty CandidateProperty, int32& OutUnlockedCount, int32& OutLockedCount, int32& OutNewlyLockingCount) const;
+
+	/** Atomically propagates an authoritative group transformation before public delegates notify UI/Manipulation. */
+	void PropagateAuthoritativeGroupChange(EPuzzleGroup Group, EPuzzleProperty NewProperty, bool bFromPlayerManipulation, int32& OutUnlockedAffected, int32& OutLockedUnaffected, TArray<FName>& OutNewlyLockedBlockIds);
+
+	/** Registers/unregisters world pressure plates and mechanism receivers for atomic batching and deterministic retry. */
+	void RegisterPressurePlate(APuzzlePressurePlate* Plate);
+	void UnregisterPressurePlate(APuzzlePressurePlate* Plate);
+	APuzzlePressurePlate* FindPressurePlateById(FName PlateId) const;
+	void RegisterMechanismReceiver(UJamMechanismReceiverComponent* Receiver);
+	void UnregisterMechanismReceiver(UJamMechanismReceiverComponent* Receiver);
+	void MarkPressurePlateDirty(APuzzlePressurePlate* Plate);
+	void MarkMechanismReceiverDirty(UJamMechanismReceiverComponent* Receiver);
+
+	/** Atomic batching helpers suppressing intermediate plate/mechanism reactions until EndAtomicGroupBatch(). */
+	void BeginAtomicGroupBatch();
+	void EndAtomicGroupBatch();
+	bool IsInAtomicGroupBatch() const { return AtomicGroupBatchDepth > 0; }
+	bool IsRestoringSnapshot() const { return bIsRestoringSnapshot; }
 
 	/** Returns the number of currently registered living blocks in this room. */
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Room")
 	int32 GetRegisteredBlockCount() const;
+
+	/** Re-evaluates gravity sleep/wake across all living Green blocks in this room. */
+	void WakeAllGreenBlocksGravity();
 
 protected:
 	virtual void BeginPlay() override;
@@ -93,8 +131,15 @@ private:
 	void CapturePlayerEntryTransformIfMissing();
 
 	TArray<TWeakObjectPtr<APropertyBlock>> RegisteredBlocks;
+	TArray<TWeakObjectPtr<APuzzlePressurePlate>> RegisteredPlates;
+	TArray<TWeakObjectPtr<UJamMechanismReceiverComponent>> RegisteredMechanisms;
+	TArray<TWeakObjectPtr<APuzzlePressurePlate>> DirtyPlates;
+	TArray<TWeakObjectPtr<UJamMechanismReceiverComponent>> DirtyMechanisms;
 	TArray<FBlockEntrySnapshot> BlockEntrySnapshots;
 	FTransform EntryPlayerTransform = FTransform::Identity;
 	bool bHasCapturedPlayerEntryTransform = false;
 	bool bIsBoundToSubsystem = false;
+	bool bIsPropagatingAuthoritativeGroup = false;
+	bool bIsRestoringSnapshot = false;
+	int32 AtomicGroupBatchDepth = 0;
 };

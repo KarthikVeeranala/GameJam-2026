@@ -169,3 +169,37 @@ Status as of `2026-12-12` (`dev1/sprint1c-room-flow` -> merged to `main`): Sprin
 ### Known Limitations & Deferred Systems (End of Sprint 1C)
 - Production UMG widgets (`Content/UI/**`, including `WBP_GameHUD`) are developed independently in `dev1/ui-development` (`JamStarter_UI`); `GameplayHUDWidgetClass` currently defaults to `None` so `UJamFallbackHUDWidget` renders until wired.
 - Production main menu map (`MainMenuMapName`), in-world tutorial trigger volumes (event hooks are ready), checkpoints/save-slot rollback (`Rooms 4–7`), timed gates/carriers, offline mathematical puzzle solver, and full production Level Builder remain deferred to Sprint 2A+.
+
+---
+
+## Sprint 1D Additions (Unmerged Branch `dev1/sprint1d-environmental-mechanisms`)
+
+### 1. Progressive Availability & Atomic Group Transactions
+- `JamPuzzleTypes.h`: Added `EPuzzlePropertyMask` (`Red = 1`, `Blue = 2`, `Green = 4`, `All = 7`), `FRoomCampaignEntry::AllowedPropertiesMask` (`uint8`, default `7`), `FRoomCampaignEntry::EntryTutorialId`, `EManipulationRejectionReason::PropertyUnavailable`, `EManipulationLockReason::TutorialModal`, `FPressurePlateStateInfo`, `EPressurePlateMode`, `EMechanismConditionMode`, `EMechanismGateState`, `ETutorialTriggerCondition`, `FTutorialDefinition`, and `FWallStairwellPromptState::bIsAvailable`.
+- `UJamRunSubsystem`: Enforces `CurrentAllowedPropertiesMask` (with optional `ARoomManager::bOverrideAllowedProperties` + `AllowedPropertiesOverrideMask`), broadcasts `OnAllowedPropertiesChanged`, and routes `TryChangeGroupProperty` synchronously through `ARoomManager::PropagateAuthoritativeGroupChange(...)` inside `BeginAtomicGroupBatch()` / `EndAtomicGroupBatch()` before broadcasting public `OnGroupPropertyChanged` and `OnManipulationCommitted`.
+- `UManipulationComponent`: Defaults `SelectedProperty = EPuzzleProperty::Blue`, validates `IsPropertySelectable`, auto-falls back via `EnsureLegalSelectedProperty`, checks `SameProperty` against authoritative group state even on locked targets, excludes locked blocks from preview/unlocked counts while reporting `UnlockedAffectedBlockCount`, `LockedUnaffectedBlockCount`, and `NewlyLockingBlockCount`, and keeps a held locked Green block safely attached during non-Green group changes.
+
+### 2. Instance Property Locking (`APropertyBlock`)
+- Properties: `bCanPermanentlyLockProperty`, `AllowedLockProperties`, `bIsPropertyLocked`, `LockedProperty`.
+- `ApplyProperty(EPuzzleProperty NewProperty, bool bFromPlayerManipulation)`: Locked blocks ignore subsequent non-locked transitions; player-initiated group changes matching `AllowedLockProperties` lock the block and emit `OnPropertyLocked` -> `UJamRunSubsystem::OnBlockPropertyLocked`. Retry (`RestoreFromEntrySnapshot`) resets lock flags back to unlocked authored state.
+
+### 3. Flush Pressure Plates & Mechanisms (`APuzzlePressurePlate`, `UJamMechanismReceiverComponent`, `AMechanicalGateActor`, `AWallStairwellActor`)
+- `APuzzlePressurePlate`: `PlateBaseCollider` (`BlockAll`, top flush at `ActorLocation.Z`) + `OccupancySensorBox` (`ECC_Pawn`, `ECC_WorldDynamic`, `ECC_WorldStatic`) + visual-only `PlatePadMesh` (`NoCollision`). Geometric occupancy requires `|ΔY| <= 40 cm`, resting Z tolerance (`<= 8 cm` blocks, `<= 12 cm` grounded player), and horizontal overlap (`>= 40%` blocks, `>= 35%` player). Tracks `PhysicallyOccupyingBlocks` separately from `TimedConsumedBlocks` so stationary Green conversion triggers once and rearming strictly requires physical departure. Snapshot restore clears latches/timers/consumed sets synchronously after blocks and player return to their entry poses.
+- `UJamMechanismReceiverComponent`: Evaluates `InputPlates` + `ARoomManager`-resolved `InputPlateIds` under `AllActive` (`AND`) / `AnyActive` (`OR`) + `bInvertOutput`, deferring updates inside `ARoomManager` atomic batches until flush.
+- `AMechanicalGateActor`: Doorway gate (`Closed`, `Opening`, `Open`, `Closing`, `ClosingBlocked`); blocks `ECC_Visibility` laser LOS when closed and safely holds at `OpenLiftHeight` (`ClosingBlocked`) when occupied (`AJamPuzzleCharacter` not climbing stairwell or living `APropertyBlock`).
+- `AWallStairwellActor`: Adds `UJamMechanismReceiverComponent` + `bRequireMechanismActivation` + `IsStairwellAvailable()`; active climbs always finish cleanly to `Y = 0`.
+
+### 4. Environmental Tutorials & Readiness Safety (`ATutorialTriggerVolume`, `UJamRunSubsystem`, `AJamPuzzlePlayerController`, `UJamFallbackHUDWidget`)
+- `UJamRunSubsystem::TutorialCatalog` (`ResetTutorialCatalogToDefault()`) + `IntroducedTutorialIds` + `TriggerTutorial`, `ReplayTutorial`, `DismissActiveTutorial`, `GetReplayableTutorials`, `SetTutorialPresentationReady(bool)`.
+- When `bTutorialPresentationReady == false` (such as `WBP_GameHUD` before modal widget integration), `TriggerTutorial` degrades safely to non-blocking `RequestTutorialMessage` banner fallback instead of locking input with an invisible modal. `UJamFallbackHUDWidget` sets `SetTutorialPresentationReady(true)` on HUD activation and displays modal overlay + `"Got It (Esc)"`. Pause menu replay preserves `bPausedByTutorial = false` and returns cleanly to the Pause Menu on dismissal.
+
+### 5. Deferred Scope (Post-Sprint 1D)
+- Production campaign maps (`L_Level0`–`L_Level7`/`10`) and full automated Level Builder (`Sprint 2A` / `2B`).
+- Offline mathematical puzzle solver (`Sprint 2A`).
+- `ADeployableStaircaseActor` and moving platforms (deferred per D.4 approval).
+- Modal tutorial UI slot inside `WBP_GameHUD` / `WBP_PauseMenu` replay button (readiness safety gate active).
+
+- **Sprint 1D Follow-Up Physics & Traversal Carry (`APropertyBlock`, `UManipulationComponent`, `AJamPuzzleCharacter`, `UJamCharacterMovementComponent`, `ARoomManager`):**
+  - `APropertyBlock`: Conditional `Tick()` (`bStartWithTickEnabled = false`) activates when `CurrentProperty == Green` (`bSimulateGravityWhenGreen = true`) to sweep vertical gravity (`GravityAccelerationZ = 980.0f`, `MaxFallSpeedZ = 1800.0f`), settle onto floors/ramps/`Blue`/plates, apply horizontal `TipStepX` when overhang exceeds support, wake stacked blocks via `ARoomManager::WakeAllGreenBlocksGravity()`, and re-enable `TopSupportCollider` whenever grounded `Green`. All physics velocity/fall flags reset in `RestoreFromEntrySnapshot` and `DestroyInstance`.
+  - `UManipulationComponent` & `AJamPuzzleCharacter`: `StepPlayerHorizontallyWithStairs` / `StepBlockHorizontallyWithStairs` carry held `Green` blocks across ramps (`StepUpHeight = 36.0f`) and release automatically past unsupported cliff ledges; `bHoldingInWallStairwell` preserves held `Green` blocks through `[W]`/`[S]` wall-stairwell sweeps and places them cleanly at `Y=0` on exit.
+  - `UJamCharacterMovementComponent`: `HandleImpact` / `UpdateFloorRestingEdgeSlide` exclude `EPuzzleProperty::Green` so grounded `Green` blocks permit normal jumping over without forced slide-back.

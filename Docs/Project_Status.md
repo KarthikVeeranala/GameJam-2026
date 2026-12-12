@@ -90,3 +90,21 @@ Audited `main` at `2f197fe` (add GDD and architecture PDFs), preceded by `aa4cb7
 | E Release | Pending | Feature lock, Windows package playthrough and clean exit |
 
 **Immediate Next Action:** Begin **Sprint 2A** (production puzzle design and mathematical validation from human-approved puzzle specifications) while the UI worktree (`dev1/ui-development`) synchronizes with `main` and integrates `WBP_GameHUD` via `GameplayHUDWidgetClass`.
+
+---
+
+## Sprint 1D Implementation Status (Branch `dev1/sprint1d-environmental-mechanisms`)
+
+- **Current Branch State:** `dev1/sprint1d-environmental-mechanisms` (branched cleanly from `main @ 3cfe301`; awaiting final human playtest & approval before merge to `main`).
+- **Completed Systems:**
+  1. **D.1 Progressive Property Availability:** Explicit `FRoomCampaignEntry::AllowedPropertiesMask` (`Red=1`, `Blue=2`, `Green=4`, `All=7`) + optional `ARoomManager` override (`bOverrideAllowedProperties`, `AllowedPropertiesOverrideMask`), controller/component enforcement, auto-fallback (`Blue -> Red -> Green`), `OnAllowedPropertiesChanged`.
+  2. **D.2 Instance Property Locking & Atomic Batching:** `APropertyBlock` locking (`bCanPermanentlyLockProperty`, `AllowedLockProperties`, `bIsPropertyLocked`, `LockedProperty`, `OnPropertyLocked`, lock trim/label visuals); `ARoomManager` synchronous atomic batching (`BeginAtomicGroupBatch` / `EndAtomicGroupBatch`, `PropagateAuthoritativeGroupChange`); legal zero-unlocked-block group updates; locked held-Green persistence; clean retry unlock reset.
+  3. **D.3 Flush Pressure Plates (`APuzzlePressurePlate`):** `Hold`, `Latch`, `Timed` modes flush at `ActorLocation.Z`; separate physical occupancy vs `TimedConsumedBlocks`; stationary initial Green activation allowed once; physical departure required for Timed rearming; pause/tutorial modal countdown freeze; clean snapshot reset.
+  4. **D.4 Mechanical Gates & Controlled Wall Stairwells:** `UJamMechanismReceiverComponent` (`AND`/`OR`, `InputPlates`/`InputPlateIds`, `bInvertOutput`), `AMechanicalGateActor` (`Closed`/`Opening`/`Open`/`Closing`/`ClosingBlocked`, doorway obstruction safety, LOS blocking when closed), and `AWallStairwellActor` (`bRequireMechanismActivation`, `IsStairwellAvailable()`, safe mid-climb completion to `Y=0`). *(Deployable staircases & moving platforms remain deferred per DEC-009 / REV-004.)*
+  5. **D.5 Data-Driven Environmental Tutorials:** `FTutorialDefinition` catalog (`TutorialCatalog`), `ATutorialTriggerVolume`, per-run `IntroducedTutorialIds`, `bPausedByTutorial`, `EManipulationLockReason::TutorialModal`, Pause Menu replay returning cleanly to Pause Menu, `[Esc]` dismissal, and `SetTutorialPresentationReady(bool)` fallback gate (safe non-blocking banner until `WBP_GameHUD` adds modal widgets).
+  6. **D.6 Verification & Technical Gym:** Generated [Content/Maps/L_AdvancedMechanismsTest.umap](Content/Maps/L_AdvancedMechanismsTest.umap) via [Scripts/setup_sprint1d_test_gym.py](Scripts/setup_sprint1d_test_gym.py).
+- **Automated Verification:**
+  - **`JamStarter.` Automation Suite:** **28 / 28 passed** (`23` existing Sprint 1A/1B/1B.5/1C/UI tests + `5` Sprint 1D tests `JamStarter.Sprint1D.*`, `0` failures).
+  - **Compilation:** `JamStarterEditor Win64 Development` (`BUILD_EXIT=0`) and `JamStarter Win64 Shipping` (`SHIP_EXIT=0`) both compiled cleanly. Full `BuildCookRun` packaging has not yet been re-run on the Sprint 1D branch.
+- **Sprint 1D Verification & Merge:** Follow-up `Green` cube gravity, ledge drop-offs, stair/`AWallStairwellActor` carry, unrestricted jump-over `Green`, and clearer objectives/hints verified (`JamStarterEditor Win64 Development`, `29/29` `JamStarter.*` automation tests passing including `D6_CubeGravityStairCarryJumpOverAndLedgeDrop`, `L_AdvancedMechanismsTest.umap` regenerated with zero `EditorErrors`, `JamStarter Win64 Shipping` compile succeeded; full `BuildCookRun` packaging not re-run since earlier smoke build). Merged from `dev1/sprint1d-environmental-mechanisms` into `main` per human approval.
+- **Worktree & Branch Readiness:** `JamStarter_UI` (`dev1/ui-development`) remains untouched at `3cfe301` (`0` unmerged commits); `dev2/asset-gathering` and `Content/UI/**` were left completely untouched.

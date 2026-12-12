@@ -6,6 +6,7 @@
 #include "JamPuzzleCharacter.generated.h"
 
 class AJamPuzzlePlayerController;
+class APropertyBlock;
 class AWallStairwellActor;
 class UInputAction;
 class UJamCharacterMovementComponent;
@@ -160,9 +161,14 @@ private:
 	UPROPERTY(Transient)
 	TWeakObjectPtr<AWallStairwellActor> ActiveWallStairwell;
 
+	UPROPERTY(Transient)
+	TWeakObjectPtr<APropertyBlock> CarriedStairwellBlock;
+
 	TArray<FVector> WallStairwellWaypoints;
 	int32 CurrentStairwellWaypointIndex = 0;
 	bool bIsTraversingWallStairwell = false;
+	float CarriedBlockOffsetX = 0.0f;
+	float CarriedBlockOffsetZ = 0.0f;
 	FString CachedWallStairwellHint;
 	FWallStairwellPromptState CachedWallStairwellPromptState;
 

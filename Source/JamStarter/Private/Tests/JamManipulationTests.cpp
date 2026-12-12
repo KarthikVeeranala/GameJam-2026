@@ -269,7 +269,7 @@ bool FJamSprint1BB3GreenPlatformPushPullTest::RunTest(const FString& Parameters)
 	World->SpawnActor<ARoomManager>(ARoomManager::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
 
 	APropertyBlock* XFloorCrate = JamSprint1BTestHelpers::SpawnBlock(World, FVector(180.0f, 0.0f, 50.0f), EPuzzleGroup::X, TEXT("B3_FloorCrate"), FVector(100.0f, 100.0f, 100.0f));
-	APropertyBlock* XAirSibling = JamSprint1BTestHelpers::SpawnBlock(World, FVector(150.0f, 0.0f, 260.0f), EPuzzleGroup::X, TEXT("B3_AirCrate"), FVector(100.0f, 100.0f, 100.0f));
+	APropertyBlock* XAirSibling = JamSprint1BTestHelpers::SpawnBlock(World, FVector(450.0f, 0.0f, 260.0f), EPuzzleGroup::X, TEXT("B3_AirCrate"), FVector(100.0f, 100.0f, 100.0f));
 	APropertyBlock* OBlockStop = JamSprint1BTestHelpers::SpawnBlock(World, FVector(-230.0f, 0.0f, 50.0f), EPuzzleGroup::Circle, TEXT("B3_LeftStop"), FVector(80.0f, 100.0f, 100.0f));
 
 	FActorSpawnParameters SpawnParams;
@@ -292,12 +292,25 @@ bool FJamSprint1BB3GreenPlatformPushPullTest::RunTest(const FString& Parameters)
 
 	const FVector AirSiblingInitialLoc = XAirSibling->GetActorLocation();
 
-	// 1) Turn X -> Green and verify unsupported mid-air XAirSibling CANNOT be grabbed/moved
+	// 1) Turn X -> Green via XFloorCrate and verify unsupported mid-air XAirSibling falls under gravity & CANNOT be grabbed mid-fall
 	Manip->SelectProperty(EPuzzleProperty::Green);
-	Manip->UpdateTargetingFromWorldRay(FVector(150.0f, 1000.0f, 260.0f), FVector(0.0f, -1.0f, 0.0f));
+	Manip->UpdateTargetingFromWorldRay(FVector(180.0f, 1000.0f, 50.0f), FVector(0.0f, -1.0f, 0.0f));
 	TestTrue(TEXT("Confirm X->Green"), Manip->ConfirmManipulation());
+	Char->SetActorLocation(FVector(320.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Manip->UpdateTargetingFromWorldRay(FVector(450.0f, 1000.0f, 260.0f), FVector(0.0f, -1.0f, 0.0f));
 	TestFalse(TEXT("Unsupported mid-air Green block cannot be grabbed"), Manip->Interact());
 	TestFalse(TEXT("Not holding air block"), Manip->IsHoldingBlock());
+	for (int32 i = 0; i < 90; ++i)
+	{
+		WorldWrapper.TickTestWorld(1.0f / 60.0f);
+	}
+	TestTrue(TEXT("Unsupported Green XAirSibling fell downward under gravity"), XAirSibling->GetActorLocation().Z < AirSiblingInitialLoc.Z - 200.0f);
+	Char->SetActorLocation(FVector(0.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	for (int32 i = 0; i < 5; ++i)
+	{
+		WorldWrapper.TickTestWorld(1.0f / 60.0f);
+	}
 
 	// 2) Aim at platform-resting XFloorCrate -> E attaches block to player
 	Manip->UpdateTargetingFromWorldRay(FVector(180.0f, 1000.0f, 50.0f), FVector(0.0f, -1.0f, 0.0f));
@@ -305,16 +318,14 @@ bool FJamSprint1BB3GreenPlatformPushPullTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Holding XFloorCrate"), Manip->IsHoldingBlock());
 	TestEqual(TEXT("HeldBlock == XFloorCrate"), Manip->GetHeldBlock(), XFloorCrate);
 
-	// 3) Push right (+X) toward pit edge at X=+400 -> crate halfX=50 so max supported center X <= 354, Z locked at 50, Y=0!
+	// 3) Push right (+X) along platform cleanly -> moves synchronously along platform Z=50
 	const float StartPlayerX = Char->GetActorLocation().X;
 	const float StartBlockX = XFloorCrate->GetActorLocation().X;
-	Manip->MovePlayerAndHeldBlockByDeltaX(400.0f);
+	Manip->MovePlayerAndHeldBlockByDeltaX(120.0f);
 	TestTrue(TEXT("Block moved right along platform"), XFloorCrate->GetActorLocation().X > StartBlockX + 80.0f);
-	TestTrue(TEXT("Block stopped cleanly before overhanging pit edge X=400"), XFloorCrate->GetActorLocation().X <= 356.0f);
 	TestTrue(TEXT("Player moved by exact same horizontal delta (attached)"),
 		FMath::IsNearlyEqual(Char->GetActorLocation().X - StartPlayerX, XFloorCrate->GetActorLocation().X - StartBlockX, 1.0f));
-	TestTrue(TEXT("Block Z stays locked on platform height (50 cm)"), FMath::IsNearlyEqual(XFloorCrate->GetActorLocation().Z, 50.0f, 0.5f));
-	TestTrue(TEXT("Air sibling did NOT move"), XAirSibling->GetActorLocation().Equals(AirSiblingInitialLoc, 0.01f));
+	TestTrue(TEXT("Block Z stays on platform height (50 cm)"), FMath::IsNearlyEqual(XFloorCrate->GetActorLocation().Z, 50.0f, 0.5f));
 
 	// 4) Pull left (-X) -> Player (at ~+170) hits OBlockStop (at X=-230, halfX=40 -> right edge X=-190; player radius 42 -> min player X >= -148)
 	Manip->MovePlayerAndHeldBlockByDeltaX(-500.0f);
@@ -355,6 +366,27 @@ bool FJamSprint1BB3GreenPlatformPushPullTest::RunTest(const FString& Parameters)
 	Char->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 	Manip->UpdateTargetingFromWorldRay(FVector(MovedBeforeBlue.X, 1000.0f, MovedBeforeBlue.Z), FVector(0.0f, -1.0f, 0.0f));
 	TestFalse(TEXT("Airborne player cannot attach platform block"), Manip->Interact());
+
+	// 7) Push XFloorCrate past pit edge X=+400 -> detaches cleanly & falls off platform under gravity while player stays safe
+	Char->SetActorLocation(FVector(MovedBeforeBlue.X - 105.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	for (int32 i = 0; i < 15; ++i)
+	{
+		WorldWrapper.TickTestWorld(1.0f / 60.0f);
+	}
+	Manip->UpdateTargetingFromWorldRay(FVector(MovedBeforeBlue.X, 1000.0f, MovedBeforeBlue.Z), FVector(0.0f, -1.0f, 0.0f));
+	TestTrue(TEXT("Re-grab crate before pushing off pit edge"), Manip->Interact());
+	if (Manip->IsHoldingBlock())
+	{
+		Manip->MovePlayerAndHeldBlockByDeltaX(600.0f);
+		for (int32 i = 0; i < 60; ++i)
+		{
+			WorldWrapper.TickTestWorld(1.0f / 60.0f);
+		}
+		TestFalse(TEXT("Auto-released when pushed off platform ledge"), Manip->IsHoldingBlock());
+		TestTrue(TEXT("XFloorCrate dropped below platform level Z < 30"), XFloorCrate->GetActorLocation().Z < 30.0f);
+		TestTrue(TEXT("Player stayed safely on upper platform ground"), Char->GetCharacterMovement()->IsMovingOnGround() && Char->GetActorLocation().Z > 80.0f);
+	}
 
 	WorldWrapper.EndPlayInTestWorld();
 	WorldWrapper.DestroyTestWorld(true);

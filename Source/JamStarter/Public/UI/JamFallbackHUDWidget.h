@@ -31,12 +31,14 @@ private:
 	EVisibility GetContinueButtonVisibility() const;
 	EVisibility GetReplayButtonVisibility() const;
 	EVisibility GetMainMenuButtonVisibility() const;
+	EVisibility GetDismissTutorialButtonVisibility() const;
 
 	FReply HandleResumeClicked();
 	FReply HandleRetryClicked();
 	FReply HandleContinueClicked();
 	FReply HandleReplayClicked();
 	FReply HandleMainMenuClicked();
+	FReply HandleDismissTutorialClicked();
 
 	class UJamRunSubsystem* GetRunSubsystem() const;
 	class AJamPuzzlePlayerController* GetPuzzleController() const;

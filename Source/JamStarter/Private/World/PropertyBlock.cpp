@@ -3,10 +3,13 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Core/JamRunSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Player/JamCharacterMovementComponent.h"
@@ -15,7 +18,8 @@
 
 APropertyBlock::APropertyBlock()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	RootScene = CreateDefaultSubobject<USceneComponent>(TEXT("RootScene"));
 	SetRootComponent(RootScene);
@@ -45,6 +49,25 @@ APropertyBlock::APropertyBlock()
 	SymbolText->SetTextRenderColor(FColor::White);
 	SymbolText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
+	LockTrimMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LockTrimMesh"));
+	LockTrimMesh->SetupAttachment(RootScene);
+	LockTrimMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	LockTrimMesh->SetGenerateOverlapEvents(false);
+	LockTrimMesh->SetVisibility(false);
+	if (CubeMeshFinder.Succeeded())
+	{
+		LockTrimMesh->SetStaticMesh(CubeMeshFinder.Object);
+	}
+
+	LockIndicatorText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("LockIndicatorText"));
+	LockIndicatorText->SetupAttachment(RootScene);
+	LockIndicatorText->SetHorizontalAlignment(EHTA_Center);
+	LockIndicatorText->SetVerticalAlignment(EVRTA_TextCenter);
+	LockIndicatorText->SetWorldSize(14.0f);
+	LockIndicatorText->SetTextRenderColor(FColor(255, 224, 120));
+	LockIndicatorText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	LockIndicatorText->SetVisibility(false);
+
 	LaserTargetCollider = CreateDefaultSubobject<UBoxComponent>(TEXT("LaserTargetCollider"));
 	LaserTargetCollider->SetupAttachment(RootScene);
 	LaserTargetCollider->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -64,7 +87,7 @@ APropertyBlock::APropertyBlock()
 	BodyCollider->CanCharacterStepUpOn = ECB_No;
 	BodyCollider->SetWalkableSlopeOverride(FWalkableSlopeOverride(WalkableSlope_Unwalkable, 0.0f));
 	BodyCollider->ComponentTags.Add(UJamCharacterMovementComponent::NonBlueBodyTag);
-	BodyCollider->SetGenerateOverlapEvents(false);
+	BodyCollider->SetGenerateOverlapEvents(true);
 
 	RedTopTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("RedTopTrigger"));
 	RedTopTrigger->SetupAttachment(RootScene);
@@ -100,6 +123,12 @@ void APropertyBlock::BeginPlay()
 	}
 
 	bIsAlive = true;
+	bIsPropertyLocked = false;
+	LockedProperty = EPuzzleProperty::Neutral;
+	VerticalVelocityZ = 0.0f;
+	bIsFallingUnderGravity = false;
+	bIsHeldByPlayer = false;
+	bIsCarriedInWallStairwell = false;
 	SyncDimensionsAndSymbol();
 
 	if (ARoomManager* RoomManager = ARoomManager::FindForWorld(GetWorld()))
@@ -114,6 +143,7 @@ void APropertyBlock::BeginPlay()
 		UE_LOG(LogTemp, Error, TEXT("[PropertyBlock] '%s' could not find ARoomManager in world '%s'. Block remains Neutral."),
 			*GetName(), *GetNameSafe(GetWorld()));
 	}
+	WakeGravityUpdate();
 }
 
 void APropertyBlock::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -131,20 +161,49 @@ void APropertyBlock::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-void APropertyBlock::ApplyProperty(EPuzzleProperty NewProperty)
+bool APropertyBlock::WouldPropertyTriggerLock(EPuzzleProperty CandidateProperty) const
 {
-	if (!bIsAlive)
+	return bIsAlive &&
+		!bIsPropertyLocked &&
+		bCanPermanentlyLockProperty &&
+		JamPuzzleUtils::IsSelectableProperty(CandidateProperty) &&
+		JamPuzzleUtils::IsPropertyInMask(AllowedLockProperties, CandidateProperty);
+}
+
+bool APropertyBlock::ApplyProperty(EPuzzleProperty NewProperty, bool bFromPlayerManipulation)
+{
+	if (!bIsAlive || bIsPropertyLocked)
 	{
-		return;
+		return false;
 	}
 
+	const bool bHadTopSupport = TopSupportCollider && TopSupportCollider->IsCollisionEnabled();
 	const bool bWasBlue = (CurrentProperty == EPuzzleProperty::Blue);
+	const bool bPropertyChanged = (CurrentProperty != NewProperty);
 	CurrentProperty = NewProperty;
+
+	const bool bShouldLockNow = bFromPlayerManipulation && WouldPropertyTriggerLock(NewProperty);
+	if (bShouldLockNow)
+	{
+		bIsPropertyLocked = true;
+		LockedProperty = NewProperty;
+	}
+
+	if (CurrentProperty != EPuzzleProperty::Green)
+	{
+		VerticalVelocityZ = 0.0f;
+		bIsFallingUnderGravity = false;
+	}
+	else if (bSimulateGravityWhenGreen && !bIsHeldByPlayer && !bIsCarriedInWallStairwell)
+	{
+		bIsFallingUnderGravity = !HasGravityFloorSupport();
+	}
 
 	UpdateVisualAppearance();
 	UpdateCollisionState();
 
-	if (bWasBlue && CurrentProperty != EPuzzleProperty::Blue)
+	const bool bHasTopSupportNow = TopSupportCollider && TopSupportCollider->IsCollisionEnabled();
+	if (bHadTopSupport && !bHasTopSupportNow)
 	{
 		NotifyStandingCharactersOfSupportLoss();
 	}
@@ -165,7 +224,30 @@ void APropertyBlock::ApplyProperty(EPuzzleProperty NewProperty)
 		}
 	}
 
-	OnBlockPropertyApplied.Broadcast(CurrentProperty);
+	if (CurrentProperty == EPuzzleProperty::Green)
+	{
+		WakeGravityUpdate();
+	}
+	else
+	{
+		SetActorTickEnabled(false);
+	}
+
+	if (bPropertyChanged)
+	{
+		OnBlockPropertyApplied.Broadcast(CurrentProperty);
+	}
+
+	if (bShouldLockNow)
+	{
+		if (LockConfirmSound)
+		{
+			UGameplayStatics::PlaySound2D(this, LockConfirmSound);
+		}
+		OnPropertyLocked.Broadcast(this, Group, LockedProperty);
+	}
+
+	return bPropertyChanged || bShouldLockNow;
 }
 
 void APropertyBlock::DestroyInstance()
@@ -176,6 +258,11 @@ void APropertyBlock::DestroyInstance()
 	}
 
 	bIsAlive = false;
+	VerticalVelocityZ = 0.0f;
+	bIsFallingUnderGravity = false;
+	bIsHeldByPlayer = false;
+	bIsCarriedInWallStairwell = false;
+	SetActorTickEnabled(false);
 	bIsPreviewHighlighted = false;
 	PreviewHighlightProperty = EPuzzleProperty::Neutral;
 	NotifyStandingCharactersOfSupportLoss();
@@ -202,7 +289,24 @@ void APropertyBlock::DestroyInstance()
 	{
 		SymbolText->SetVisibility(false, true);
 	}
+	if (LockTrimMesh)
+	{
+		LockTrimMesh->SetVisibility(false, true);
+	}
+	if (LockIndicatorText)
+	{
+		LockIndicatorText->SetVisibility(false, true);
+	}
+	if (bIsHeldByPlayer)
+	{
+		bIsHeldByPlayer = false;
+	}
 	SetActorEnableCollision(false);
+
+	if (ARoomManager* RoomMgr = ARoomManager::FindForWorld(GetWorld()))
+	{
+		RoomMgr->WakeAllGreenBlocksGravity();
+	}
 
 	OnBlockDestroyed.Broadcast(this);
 }
@@ -210,6 +314,13 @@ void APropertyBlock::DestroyInstance()
 void APropertyBlock::RestoreFromEntrySnapshot(const FTransform& InitialTransform, EPuzzleProperty RestoredProperty)
 {
 	bIsAlive = true;
+	bIsPropertyLocked = false;
+	LockedProperty = EPuzzleProperty::Neutral;
+	VerticalVelocityZ = 0.0f;
+	bIsFallingUnderGravity = false;
+	bIsHeldByPlayer = false;
+	bIsCarriedInWallStairwell = false;
+	SetActorTickEnabled(false);
 	bIsPreviewHighlighted = false;
 	PreviewHighlightProperty = EPuzzleProperty::Neutral;
 	CurrentProperty = RestoredProperty;
@@ -229,6 +340,7 @@ void APropertyBlock::RestoreFromEntrySnapshot(const FTransform& InitialTransform
 	SyncDimensionsAndSymbol();
 	UpdateVisualAppearance();
 	UpdateCollisionState();
+	WakeGravityUpdate();
 
 	OnBlockPropertyApplied.Broadcast(CurrentProperty);
 }
@@ -240,6 +352,14 @@ void APropertyBlock::ConfigureForTest(EPuzzleGroup InGroup, FName InBlockId, con
 	BlockId = InBlockId;
 	BlockDimensions = FVector(FMath::Max(20.0f, InDimensions.X), FMath::Max(20.0f, InDimensions.Y), FMath::Max(20.0f, InDimensions.Z));
 	SyncDimensionsAndSymbol();
+}
+
+void APropertyBlock::ConfigureLockingForTest(bool bInCanLock, uint8 InAllowedLockPropertiesMask)
+{
+	bCanPermanentlyLockProperty = bInCanLock;
+	AllowedLockProperties = InAllowedLockPropertiesMask;
+	SyncDimensionsAndSymbol();
+	UpdateVisualAppearance();
 }
 #endif
 
@@ -310,10 +430,25 @@ void APropertyBlock::SyncDimensionsAndSymbol()
 	{
 		SymbolText->SetText(FText::FromString(JamPuzzleUtils::GetGroupSymbolText(Group)));
 		// Place on +Y face facing camera (+Y -> -Y, so text faces +Y via Yaw = 90).
-		SymbolText->SetRelativeLocation(FVector(0.0f, HalfExtents.Y + 1.5f, 0.0f));
+		SymbolText->SetRelativeLocation(FVector(0.0f, HalfExtents.Y + 1.5f, bCanPermanentlyLockProperty ? FMath::Min(BlockDimensions.Z * 0.12f, 12.0f) : 0.0f));
 		SymbolText->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
 		const float MinFaceDim = FMath::Min(BlockDimensions.X, BlockDimensions.Z);
-		SymbolText->SetWorldSize(FMath::Clamp(MinFaceDim * 0.45f, 18.0f, 64.0f));
+		SymbolText->SetWorldSize(FMath::Clamp(MinFaceDim * 0.42f, 18.0f, 58.0f));
+	}
+
+	if (LockTrimMesh)
+	{
+		// Slightly oversized outer Y/X bezel frame around block edge when lockable/locked.
+		LockTrimMesh->SetRelativeScale3D(FVector((BlockDimensions.X + 4.0f) / 100.0f, (BlockDimensions.Y - 6.0f) / 100.0f, (BlockDimensions.Z + 4.0f) / 100.0f));
+		LockTrimMesh->SetRelativeLocation(FVector::ZeroVector);
+	}
+
+	if (LockIndicatorText)
+	{
+		LockIndicatorText->SetRelativeLocation(FVector(0.0f, HalfExtents.Y + 2.0f, -FMath::Min(BlockDimensions.Z * 0.28f, 26.0f)));
+		LockIndicatorText->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
+		const float MinFaceDim = FMath::Min(BlockDimensions.X, BlockDimensions.Z);
+		LockIndicatorText->SetWorldSize(FMath::Clamp(MinFaceDim * 0.16f, 9.0f, 18.0f));
 	}
 }
 
@@ -336,9 +471,55 @@ void APropertyBlock::UpdateVisualAppearance()
 	if (DynamicMaterial)
 	{
 		DynamicMaterial->SetVectorParameterValue(ColorParameterName, GetColorForProperty(CurrentProperty));
-		const bool bShowHighlight = bIsAlive && bIsPreviewHighlighted && JamPuzzleUtils::IsSelectableProperty(PreviewHighlightProperty);
+		const bool bShowHighlight = bIsAlive && !bIsPropertyLocked && bIsPreviewHighlighted && JamPuzzleUtils::IsSelectableProperty(PreviewHighlightProperty);
 		DynamicMaterial->SetVectorParameterValue(HighlightColorParameterName, bShowHighlight ? GetColorForProperty(PreviewHighlightProperty) : FLinearColor::Black);
 		DynamicMaterial->SetScalarParameterValue(HighlightStrengthParameterName, bShowHighlight ? PreviewHighlightStrength : 0.0f);
+	}
+
+	const bool bShowLockUi = bIsAlive && (bCanPermanentlyLockProperty || bIsPropertyLocked);
+	if (LockTrimMesh)
+	{
+		if (!LockTrimMaterial && BaseMaterial)
+		{
+			LockTrimMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+			if (LockTrimMaterial)
+			{
+				LockTrimMesh->SetMaterial(0, LockTrimMaterial);
+			}
+		}
+		if (LockTrimMaterial)
+		{
+			const FLinearColor TrimColor = bIsPropertyLocked
+				? FLinearColor(0.95f, 0.80f, 0.18f, 1.0f)
+				: FLinearColor(0.85f, 0.85f, 0.88f, 1.0f);
+			LockTrimMaterial->SetVectorParameterValue(ColorParameterName, TrimColor);
+			LockTrimMaterial->SetVectorParameterValue(HighlightColorParameterName, TrimColor);
+			LockTrimMaterial->SetScalarParameterValue(HighlightStrengthParameterName, bIsPropertyLocked ? 0.55f : 0.15f);
+		}
+		LockTrimMesh->SetVisibility(bShowLockUi, true);
+	}
+
+	if (LockIndicatorText)
+	{
+		if (bShowLockUi)
+		{
+			if (bIsPropertyLocked)
+			{
+				LockIndicatorText->SetText(FText::FromString(FString::Printf(TEXT("[LOCKED: %s]"),
+					*JamPuzzleUtils::GetPropertyDisplayText(LockedProperty).ToUpper())));
+				LockIndicatorText->SetTextRenderColor(FColor(255, 224, 96));
+			}
+			else
+			{
+				FString AllowedStr;
+				if (JamPuzzleUtils::IsPropertyInMask(AllowedLockProperties, EPuzzleProperty::Red)) { AllowedStr += TEXT("R"); }
+				if (JamPuzzleUtils::IsPropertyInMask(AllowedLockProperties, EPuzzleProperty::Blue)) { AllowedStr += TEXT("B"); }
+				if (JamPuzzleUtils::IsPropertyInMask(AllowedLockProperties, EPuzzleProperty::Green)) { AllowedStr += TEXT("G"); }
+				LockIndicatorText->SetText(FText::FromString(FString::Printf(TEXT("OPEN LOCK (%s)"), AllowedStr.IsEmpty() ? TEXT("-") : *AllowedStr)));
+				LockIndicatorText->SetTextRenderColor(FColor(225, 225, 235));
+			}
+		}
+		LockIndicatorText->SetVisibility(bShowLockUi, true);
 	}
 }
 
@@ -359,7 +540,7 @@ void APropertyBlock::SetPreviewHighlight(bool bHighlighted, EPuzzleProperty InPr
 
 void APropertyBlock::UpdateCollisionState()
 {
-	if (!bIsAlive)
+	if (!bIsAlive || bIsCarriedInWallStairwell)
 	{
 		if (LaserTargetCollider) { LaserTargetCollider->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
 		if (TopSupportCollider) { TopSupportCollider->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
@@ -375,7 +556,8 @@ void APropertyBlock::UpdateCollisionState()
 
 	if (TopSupportCollider)
 	{
-		TopSupportCollider->SetCollisionEnabled(CurrentProperty == EPuzzleProperty::Blue ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+		const bool bCanSupportTop = (CurrentProperty == EPuzzleProperty::Blue) || (CurrentProperty == EPuzzleProperty::Green && !bIsFallingUnderGravity);
+		TopSupportCollider->SetCollisionEnabled(bCanSupportTop ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 	}
 
 	if (BodyCollider)
@@ -422,5 +604,323 @@ FLinearColor APropertyBlock::GetColorForProperty(EPuzzleProperty Property) const
 	case EPuzzleProperty::Neutral:
 	default:
 		return NeutralColor;
+	}
+}
+
+bool APropertyBlock::HasGravityFloorSupport(FVector* OutSupportSnapLoc) const
+{
+	const UWorld* World = GetWorld();
+	if (!World || !bIsAlive)
+	{
+		return false;
+	}
+
+	const FVector Loc = GetActorLocation();
+	const FVector HalfExt = BlockDimensions * 0.5f;
+	const float BottomZ = Loc.Z - HalfExt.Z;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PropertyBlockGravitySupport), false, this);
+
+	auto HasValidSupportAtLine = [&](float TestX, float MaxDownDist, float* OutImpactZ) -> bool
+	{
+		const FVector Start(TestX, 0.0f, BottomZ + 4.0f);
+		const FVector End(TestX, 0.0f, BottomZ - MaxDownDist);
+		TArray<FHitResult> LineHits;
+		World->LineTraceMultiByChannel(LineHits, Start, End, ECC_WorldStatic, Params);
+		for (const FHitResult& H : LineHits)
+		{
+			if (!H.bBlockingHit || H.ImpactNormal.Z <= 0.5f)
+			{
+				continue;
+			}
+			if (const AActor* HitActor = H.GetActor())
+			{
+				if (HitActor->IsA<ACharacter>())
+				{
+					continue;
+				}
+			}
+			const UPrimitiveComponent* HitComp = H.GetComponent();
+			if (HitComp && HitComp->ComponentHasTag(UJamCharacterMovementComponent::NonBlueBodyTag))
+			{
+				continue;
+			}
+			if (OutImpactZ)
+			{
+				*OutImpactZ = H.ImpactPoint.Z;
+			}
+			return true;
+		}
+		return false;
+	};
+
+	// Balanced if center-core has floor/stair support within 32 cm OR both left+right feet bridge a narrow gap.
+	const float CoreHalfX = FMath::Min(10.0f, HalfExt.X * 0.25f);
+	float CenterHitZ = 0.0f;
+	const bool bCenterSupported =
+		HasValidSupportAtLine(Loc.X, 32.0f, &CenterHitZ) ||
+		HasValidSupportAtLine(Loc.X - CoreHalfX, 32.0f, &CenterHitZ) ||
+		HasValidSupportAtLine(Loc.X + CoreHalfX, 32.0f, &CenterHitZ);
+
+	const float FootInset = FMath::Min(6.0f, FMath::Max(1.0f, HalfExt.X - 2.0f));
+	float LeftHitZ = 0.0f;
+	float RightHitZ = 0.0f;
+	const bool bLeftFoot = HasValidSupportAtLine(Loc.X - (HalfExt.X - FootInset), 12.0f, &LeftHitZ);
+	const bool bRightFoot = HasValidSupportAtLine(Loc.X + (HalfExt.X - FootInset), 12.0f, &RightHitZ);
+
+	if (!bCenterSupported && !(bLeftFoot && bRightFoot))
+	{
+		return false;
+	}
+
+	const FVector SweepExt(FMath::Max(4.0f, HalfExt.X - 1.5f), FMath::Max(4.0f, HalfExt.Y - 2.0f), FMath::Max(4.0f, HalfExt.Z - 0.5f));
+	const FVector Start(Loc.X, 0.0f, Loc.Z);
+	const FVector End(Loc.X, 0.0f, Loc.Z - 4.0f);
+
+	TArray<FHitResult> Hits;
+	World->SweepMultiByChannel(Hits, Start, End, GetActorQuat(), ECC_WorldStatic, FCollisionShape::MakeBox(SweepExt), Params);
+	for (const FHitResult& Hit : Hits)
+	{
+		if (!Hit.bBlockingHit || Hit.ImpactNormal.Z <= 0.5f)
+		{
+			continue;
+		}
+		if (const AActor* HitActor = Hit.GetActor())
+		{
+			if (HitActor->IsA<ACharacter>())
+			{
+				continue;
+			}
+		}
+		const UPrimitiveComponent* HitComp = Hit.GetComponent();
+		if (HitComp && HitComp->ComponentHasTag(UJamCharacterMovementComponent::NonBlueBodyTag))
+		{
+			continue;
+		}
+
+		if (OutSupportSnapLoc)
+		{
+			*OutSupportSnapLoc = FVector(Loc.X, 0.0f, Hit.Location.Z + 0.5f);
+		}
+		return true;
+	}
+
+	return false;
+}
+
+void APropertyBlock::WakeGravityUpdate()
+{
+	const bool bShouldTick = bIsAlive && bSimulateGravityWhenGreen && CurrentProperty == EPuzzleProperty::Green && !bIsHeldByPlayer && !bIsCarriedInWallStairwell;
+	if (!bShouldTick)
+	{
+		VerticalVelocityZ = 0.0f;
+		bIsFallingUnderGravity = false;
+		SetActorTickEnabled(false);
+		UpdateCollisionState();
+		return;
+	}
+
+	FVector SnapLoc;
+	const bool bSupported = HasGravityFloorSupport(&SnapLoc);
+	bIsFallingUnderGravity = !bSupported;
+	if (bSupported)
+	{
+		VerticalVelocityZ = 0.0f;
+		SetActorTickEnabled(false);
+	}
+	else
+	{
+		SetActorTickEnabled(true);
+	}
+	UpdateCollisionState();
+}
+
+void APropertyBlock::SetHeldByPlayer(bool bInHeld)
+{
+	if (bIsHeldByPlayer == bInHeld)
+	{
+		return;
+	}
+	bIsHeldByPlayer = bInHeld;
+	if (bIsHeldByPlayer)
+	{
+		VerticalVelocityZ = 0.0f;
+		bIsFallingUnderGravity = false;
+		SetActorTickEnabled(false);
+		UpdateCollisionState();
+	}
+	else
+	{
+		WakeGravityUpdate();
+	}
+}
+
+void APropertyBlock::SetCarriedInWallStairwell(bool bInCarried)
+{
+	if (bIsCarriedInWallStairwell == bInCarried)
+	{
+		return;
+	}
+	bIsCarriedInWallStairwell = bInCarried;
+	VerticalVelocityZ = 0.0f;
+	bIsFallingUnderGravity = false;
+
+	if (bIsCarriedInWallStairwell)
+	{
+		SetActorTickEnabled(false);
+		SetActorEnableCollision(false);
+		UpdateCollisionState();
+	}
+	else
+	{
+		SetActorEnableCollision(true);
+		FVector Loc = GetActorLocation();
+		Loc.Y = 0.0f;
+		SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+		UpdateCollisionState();
+		WakeGravityUpdate();
+	}
+}
+
+void APropertyBlock::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	UWorld* World = GetWorld();
+	if (!World || !bIsAlive || !bSimulateGravityWhenGreen || CurrentProperty != EPuzzleProperty::Green || bIsHeldByPlayer || bIsCarriedInWallStairwell)
+	{
+		SetActorTickEnabled(false);
+		return;
+	}
+
+	const UGameInstance* GI = World->GetGameInstance();
+	const UJamRunSubsystem* RunSub = GI ? GI->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	const ARoomManager* RoomMgr = ARoomManager::FindForWorld(World);
+	if (UGameplayStatics::IsGamePaused(World) ||
+		(RunSub && (RunSub->IsPaused() || RunSub->GetRoomLifecycleState() != ERoomLifecycleState::Playing)) ||
+		(RoomMgr && (RoomMgr->IsRestoringSnapshot() || RoomMgr->IsInAtomicGroupBatch())))
+	{
+		return;
+	}
+
+	// Stop falling indefinitely if dropped far below chamber Kill-Z until retry snapshot restores it.
+	const float StopFallZ = RoomMgr ? (RoomMgr->KillZThreshold - 350.0f) : -2200.0f;
+	const FVector Loc = GetActorLocation();
+	if (Loc.Z < StopFallZ)
+	{
+		VerticalVelocityZ = 0.0f;
+		SetActorTickEnabled(false);
+		return;
+	}
+
+	const float ClampedDt = FMath::Min(DeltaSeconds, 0.05f);
+	VerticalVelocityZ = FMath::Max(-MaxFallSpeedZ, VerticalVelocityZ - GravityAccelerationZ * ClampedDt);
+	const float StepZ = FMath::Min(-1.0f, VerticalVelocityZ * ClampedDt);
+
+	const FVector HalfExt = BlockDimensions * 0.5f;
+	const FVector SweepExt(FMath::Max(4.0f, HalfExt.X - 1.5f), FMath::Max(4.0f, HalfExt.Y - 2.0f), FMath::Max(4.0f, HalfExt.Z - 0.5f));
+	const FVector Start(Loc.X, 0.0f, Loc.Z);
+	const FVector End(Loc.X, 0.0f, Loc.Z + StepZ);
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PropertyBlockGravityFall), false, this);
+	TArray<FHitResult> Hits;
+	World->SweepMultiByChannel(Hits, Start, End, GetActorQuat(), ECC_WorldStatic, FCollisionShape::MakeBox(SweepExt), Params);
+
+	float BestTime = 2.0f;
+	FHitResult BestHit;
+	for (const FHitResult& Hit : Hits)
+	{
+		if (!Hit.bBlockingHit || Hit.ImpactNormal.Z <= 0.5f)
+		{
+			continue;
+		}
+		if (const AActor* HitActor = Hit.GetActor())
+		{
+			if (HitActor->IsA<ACharacter>())
+			{
+				continue;
+			}
+		}
+		const UPrimitiveComponent* HitComp = Hit.GetComponent();
+		if (HitComp && HitComp->ComponentHasTag(UJamCharacterMovementComponent::NonBlueBodyTag))
+		{
+			continue;
+		}
+		if (Hit.Time < BestTime)
+		{
+			BestTime = Hit.Time;
+			BestHit = Hit;
+		}
+	}
+
+	if (BestTime <= 1.0f)
+	{
+		const float LandZ = FMath::Max(BestHit.Location.Z + 0.5f, Loc.Z + StepZ);
+		const bool bWasFalling = bIsFallingUnderGravity;
+
+		// Check whether landed surface actually supports center/both-feet balance; if still overhanging past edge, tip cleanly outward!
+		FVector CheckSnap;
+		const FVector SavedLoc = Loc;
+		SetActorLocation(FVector(Loc.X, 0.0f, LandZ), false, nullptr, ETeleportType::TeleportPhysics);
+		const bool bBalancedHere = HasGravityFloorSupport(&CheckSnap);
+
+		if (bBalancedHere)
+		{
+			VerticalVelocityZ = 0.0f;
+			bIsFallingUnderGravity = false;
+			if (bWasFalling)
+			{
+				UpdateCollisionState();
+			}
+			SetActorTickEnabled(false);
+		}
+		else
+		{
+			// Overbalanced past a ledge lip: smoothly tip outward toward the void side until back edge clears platform!
+			const float TipDirX = (SavedLoc.X >= BestHit.ImpactPoint.X) ? 1.0f : -1.0f;
+			const float TipStepX = TipDirX * 280.0f * ClampedDt;
+			FHitResult SideHit;
+			FCollisionShape SideBox = FCollisionShape::MakeBox(FVector(HalfExt.X, FMath::Max(4.0f, HalfExt.Y - 2.0f), FMath::Max(4.0f, HalfExt.Z - 2.5f)));
+			FCollisionQueryParams SideParams(SCENE_QUERY_STAT(PropertyBlockEdgeTip), false, this);
+			const FVector SideStart(SavedLoc.X, 0.0f, LandZ);
+			const FVector SideEnd(SavedLoc.X + TipStepX, 0.0f, LandZ);
+			TArray<FHitResult> SideHits;
+			World->SweepMultiByChannel(SideHits, SideStart, SideEnd, GetActorQuat(), ECC_WorldStatic, SideBox, SideParams);
+			float SideFrac = 1.0f;
+			for (const FHitResult& SH : SideHits)
+			{
+				if (SH.bBlockingHit && (!SH.GetActor() || !SH.GetActor()->IsA<ACharacter>()))
+				{
+					SideFrac = FMath::Min(SideFrac, FMath::Max(0.0f, SH.Time - 0.02f));
+				}
+			}
+
+			if (SideFrac > 0.02f)
+			{
+				SetActorLocation(FVector(SavedLoc.X + TipStepX * SideFrac, 0.0f, LandZ), false, nullptr, ETeleportType::TeleportPhysics);
+				VerticalVelocityZ = -80.0f;
+				bIsFallingUnderGravity = true;
+				if (!bWasFalling)
+				{
+					UpdateCollisionState();
+				}
+			}
+			else
+			{
+				VerticalVelocityZ = 0.0f;
+				bIsFallingUnderGravity = false;
+				UpdateCollisionState();
+				SetActorTickEnabled(false);
+			}
+		}
+	}
+	else
+	{
+		const bool bWasFalling = bIsFallingUnderGravity;
+		bIsFallingUnderGravity = true;
+		SetActorLocation(End, false, nullptr, ETeleportType::TeleportPhysics);
+		if (!bWasFalling)
+		{
+			UpdateCollisionState();
+		}
 	}
 }

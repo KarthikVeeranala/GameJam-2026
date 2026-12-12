@@ -103,6 +103,19 @@ TSharedRef<SWidget> UJamFallbackHUDWidget::RebuildWidget()
 					.Padding(FMargin(0.0f, 4.0f))
 					[
 						SNew(SButton)
+						.Visibility(TAttribute<EVisibility>::Create(TAttribute<EVisibility>::FGetter::CreateUObject(this, &UJamFallbackHUDWidget::GetDismissTutorialButtonVisibility)))
+						.OnClicked(FOnClicked::CreateUObject(this, &UJamFallbackHUDWidget::HandleDismissTutorialClicked))
+						.ContentPadding(FMargin(20.0f, 8.0f))
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("Got It (Esc)"))).Font(HeaderFont)
+						]
+					]
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					.HAlign(HAlign_Center)
+					.Padding(FMargin(0.0f, 4.0f))
+					[
+						SNew(SButton)
 						.Visibility(TAttribute<EVisibility>::Create(TAttribute<EVisibility>::FGetter::CreateUObject(this, &UJamFallbackHUDWidget::GetResumeButtonVisibility)))
 						.OnClicked(FOnClicked::CreateUObject(this, &UJamFallbackHUDWidget::HandleResumeClicked))
 						.ContentPadding(FMargin(20.0f, 8.0f))
@@ -280,7 +293,9 @@ EVisibility UJamFallbackHUDWidget::GetModalVisibility() const
 	{
 		return EVisibility::Collapsed;
 	}
-	return RunSub->GetRoomLifecycleState() == ERoomLifecycleState::Playing ? EVisibility::Collapsed : EVisibility::Visible;
+	return (RunSub->IsTutorialModalActive() || RunSub->GetRoomLifecycleState() != ERoomLifecycleState::Playing)
+		? EVisibility::Visible
+		: EVisibility::Collapsed;
 }
 
 FText UJamFallbackHUDWidget::GetModalTitleText() const
@@ -289,6 +304,10 @@ FText UJamFallbackHUDWidget::GetModalTitleText() const
 	if (!RunSub)
 	{
 		return FText::GetEmpty();
+	}
+	if (RunSub->IsTutorialModalActive())
+	{
+		return RunSub->GetActiveTutorialDefinition().DisplayTitle;
 	}
 
 	switch (RunSub->GetRoomLifecycleState())
@@ -313,6 +332,13 @@ FText UJamFallbackHUDWidget::GetModalSubtitleText() const
 	{
 		return FText::GetEmpty();
 	}
+	if (RunSub->IsTutorialModalActive())
+	{
+		const FTutorialDefinition Def = RunSub->GetActiveTutorialDefinition();
+		return FText::FromString(FString::Printf(TEXT("%s\n\n%s"),
+			*Def.ExplanationText.ToString(),
+			*Def.InputInstructions.ToString()));
+	}
 
 	switch (RunSub->GetRoomLifecycleState())
 	{
@@ -334,13 +360,13 @@ FText UJamFallbackHUDWidget::GetModalSubtitleText() const
 EVisibility UJamFallbackHUDWidget::GetResumeButtonVisibility() const
 {
 	const UJamRunSubsystem* RunSub = GetRunSubsystem();
-	return (RunSub && RunSub->IsPaused()) ? EVisibility::Visible : EVisibility::Collapsed;
+	return (RunSub && !RunSub->IsTutorialModalActive() && RunSub->IsPaused()) ? EVisibility::Visible : EVisibility::Collapsed;
 }
 
 EVisibility UJamFallbackHUDWidget::GetRetryButtonVisibility() const
 {
 	const UJamRunSubsystem* RunSub = GetRunSubsystem();
-	if (!RunSub)
+	if (!RunSub || RunSub->IsTutorialModalActive())
 	{
 		return EVisibility::Collapsed;
 	}
@@ -353,7 +379,7 @@ EVisibility UJamFallbackHUDWidget::GetRetryButtonVisibility() const
 EVisibility UJamFallbackHUDWidget::GetContinueButtonVisibility() const
 {
 	const UJamRunSubsystem* RunSub = GetRunSubsystem();
-	return (RunSub && RunSub->GetRoomLifecycleState() == ERoomLifecycleState::Completed && RunSub->ShouldRequireConfirmationToAdvance())
+	return (RunSub && !RunSub->IsTutorialModalActive() && RunSub->GetRoomLifecycleState() == ERoomLifecycleState::Completed && RunSub->ShouldRequireConfirmationToAdvance())
 		? EVisibility::Visible
 		: EVisibility::Collapsed;
 }
@@ -361,7 +387,7 @@ EVisibility UJamFallbackHUDWidget::GetContinueButtonVisibility() const
 EVisibility UJamFallbackHUDWidget::GetReplayButtonVisibility() const
 {
 	const UJamRunSubsystem* RunSub = GetRunSubsystem();
-	return (RunSub && RunSub->GetRoomLifecycleState() == ERoomLifecycleState::CampaignCompleted)
+	return (RunSub && !RunSub->IsTutorialModalActive() && RunSub->GetRoomLifecycleState() == ERoomLifecycleState::CampaignCompleted)
 		? EVisibility::Visible
 		: EVisibility::Collapsed;
 }
@@ -369,7 +395,13 @@ EVisibility UJamFallbackHUDWidget::GetReplayButtonVisibility() const
 EVisibility UJamFallbackHUDWidget::GetMainMenuButtonVisibility() const
 {
 	const UJamRunSubsystem* RunSub = GetRunSubsystem();
-	return (RunSub && RunSub->HasMainMenuMap()) ? EVisibility::Visible : EVisibility::Collapsed;
+	return (RunSub && !RunSub->IsTutorialModalActive() && RunSub->HasMainMenuMap()) ? EVisibility::Visible : EVisibility::Collapsed;
+}
+
+EVisibility UJamFallbackHUDWidget::GetDismissTutorialButtonVisibility() const
+{
+	const UJamRunSubsystem* RunSub = GetRunSubsystem();
+	return (RunSub && RunSub->IsTutorialModalActive()) ? EVisibility::Visible : EVisibility::Collapsed;
 }
 
 FReply UJamFallbackHUDWidget::HandleResumeClicked()
@@ -413,6 +445,15 @@ FReply UJamFallbackHUDWidget::HandleMainMenuClicked()
 	if (UJamRunSubsystem* RunSub = GetRunSubsystem())
 	{
 		RunSub->ReturnToMainMenu();
+	}
+	return FReply::Handled();
+}
+
+FReply UJamFallbackHUDWidget::HandleDismissTutorialClicked()
+{
+	if (UJamRunSubsystem* RunSub = GetRunSubsystem())
+	{
+		RunSub->DismissActiveTutorial();
 	}
 	return FReply::Handled();
 }

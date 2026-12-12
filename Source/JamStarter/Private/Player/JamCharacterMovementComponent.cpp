@@ -175,11 +175,11 @@ void UJamCharacterMovementComponent::HandleImpact(const FHitResult& Hit, float T
 		return;
 	}
 
-	// Do not edge-slide on Red blocks; Red top-contact handles single-instance destruction.
+	// Do not edge-slide on Red, Blue, or Green blocks (Green blocks allow jumping/climbing over cleanly).
 	if (const APropertyBlock* BlockOwner = Cast<APropertyBlock>(HitComp->GetOwner()))
 	{
 		const EPuzzleProperty Prop = BlockOwner->GetCurrentProperty();
-		if (!BlockOwner->IsAlive() || Prop == EPuzzleProperty::Red || Prop == EPuzzleProperty::Blue)
+		if (!BlockOwner->IsAlive() || Prop == EPuzzleProperty::Red || Prop == EPuzzleProperty::Blue || Prop == EPuzzleProperty::Green)
 		{
 			return;
 		}
@@ -439,7 +439,7 @@ void UJamCharacterMovementComponent::UpdateFloorRestingEdgeSlide(float DeltaTime
 	if (const APropertyBlock* BlockOwner = Cast<APropertyBlock>(SlideBody->GetOwner()))
 	{
 		const EPuzzleProperty Prop = BlockOwner->GetCurrentProperty();
-		if (!BlockOwner->IsAlive() || Prop == EPuzzleProperty::Blue || Prop == EPuzzleProperty::Red)
+		if (!BlockOwner->IsAlive() || Prop == EPuzzleProperty::Blue || Prop == EPuzzleProperty::Red || Prop == EPuzzleProperty::Green)
 		{
 			ClearFloorRestingEdgeSlide();
 			return;

@@ -1,0 +1,761 @@
+#if WITH_AUTOMATION_TESTS
+
+#include "CoreMinimal.h"
+#include "Misc/AutomationTest.h"
+#include "Tests/AutomationCommon.h"
+#include "Components/BoxComponent.h"
+#include "Core/JamPuzzleTypes.h"
+#include "Core/JamRunSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Player/JamCharacterMovementComponent.h"
+#include "Player/JamPuzzleCharacter.h"
+#include "Player/JamPuzzlePlayerController.h"
+#include "Player/ManipulationComponent.h"
+#include "World/MechanicalGateActor.h"
+#include "World/MechanismReceiverComponent.h"
+#include "World/PropertyBlock.h"
+#include "World/PuzzlePressurePlate.h"
+#include "World/RoomManager.h"
+#include "World/TutorialTriggerVolume.h"
+#include "World/WallStairwellActor.h"
+
+namespace Jam1DTestHelpers
+{
+	static APropertyBlock* SpawnBlock(UWorld* World, const FVector& Loc, EPuzzleGroup Group, FName BlockId, const FVector& Dims = FVector(100.0f, 100.0f, 100.0f), bool bCanLock = false, uint8 LockMask = 0)
+	{
+		APropertyBlock* Block = World->SpawnActorDeferred<APropertyBlock>(
+			APropertyBlock::StaticClass(), FTransform(FRotator::ZeroRotator, Loc),
+			nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (Block)
+		{
+			Block->ConfigureForTest(Group, BlockId, Dims);
+			Block->ConfigureLockingForTest(bCanLock, LockMask);
+			Block->FinishSpawning(FTransform(FRotator::ZeroRotator, Loc));
+		}
+		return Block;
+	}
+
+	static APuzzlePressurePlate* SpawnPlate(UWorld* World, const FVector& TopSurfaceLoc, FName PlateId, EPressurePlateMode Mode, float TimedDuration = 3.0f)
+	{
+		APuzzlePressurePlate* Plate = World->SpawnActorDeferred<APuzzlePressurePlate>(
+			APuzzlePressurePlate::StaticClass(), FTransform(FRotator::ZeroRotator, TopSurfaceLoc),
+			nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (Plate)
+		{
+			Plate->ConfigurePlateForTest(PlateId, Mode, TimedDuration, FVector(120.0f, 100.0f, 16.0f));
+			Plate->FinishSpawning(FTransform(FRotator::ZeroRotator, TopSurfaceLoc));
+		}
+		return Plate;
+	}
+
+	static UBoxComponent* SpawnPermFloor(UWorld* World, const FVector& Center, const FVector& HalfExtent)
+	{
+		AActor* FloorActor = World->SpawnActor<AActor>(AActor::StaticClass(), Center, FRotator::ZeroRotator);
+		UBoxComponent* Box = NewObject<UBoxComponent>(FloorActor, TEXT("PermFloor"));
+		Box->SetBoxExtent(HalfExtent);
+		Box->SetCollisionProfileName(TEXT("BlockAll"));
+		Box->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		FloorActor->SetRootComponent(Box);
+		Box->SetWorldLocation(Center);
+		Box->RegisterComponent();
+		return Box;
+	}
+
+	static void AimAtLocation(UManipulationComponent* Manip, const FVector& TargetWorld)
+	{
+		const FVector CamLoc(TargetWorld.X, 1250.0f, TargetWorld.Z);
+		const FVector CamDir = (TargetWorld - CamLoc).GetSafeNormal();
+		Manip->UpdateTargetingFromWorldRay(CamLoc, CamDir);
+	}
+
+	static void StepWorld(FTestWorldWrapper& WorldWrapper, float TotalSeconds, float SubStep = 0.05f)
+	{
+		float Remaining = FMath::Max(0.0f, TotalSeconds);
+		while (Remaining > KINDA_SMALL_NUMBER)
+		{
+			const float Dt = FMath::Min(SubStep, Remaining);
+			WorldWrapper.TickTestWorld(Dt);
+			Remaining -= Dt;
+		}
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamD1ProgressivePropertyAvailabilityTest,
+	"JamStarter.Sprint1D.D1_ProgressivePropertyAvailability",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamD1ProgressivePropertyAvailabilityTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper WorldWrapper;
+	TestTrue(TEXT("CreateTestWorld"), WorldWrapper.CreateTestWorld(EWorldType::Game));
+	UWorld* World = WorldWrapper.GetTestWorld();
+	UJamRunSubsystem* RunSub = World ? World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (!World || !RunSub) { return false; }
+
+	// Configure Levels 0 (Blue), 1 (Blue|Red), 2 (All)
+	TArray<FRoomCampaignEntry> Campaign;
+	{
+		FRoomCampaignEntry L0;
+		L0.MapName = TEXT("Map_L0");
+		L0.RoomId = TEXT("L0");
+		L0.AllowedPropertiesMask = JamPuzzleUtils::BlueOnlyPropertiesMask;
+		Campaign.Add(L0);
+
+		FRoomCampaignEntry L1;
+		L1.MapName = TEXT("Map_L1");
+		L1.RoomId = TEXT("L1");
+		L1.AllowedPropertiesMask = JamPuzzleUtils::BlueAndRedPropertiesMask;
+		Campaign.Add(L1);
+
+		FRoomCampaignEntry L2;
+		L2.MapName = TEXT("Map_L2");
+		L2.RoomId = TEXT("L2");
+		L2.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
+		Campaign.Add(L2);
+	}
+	RunSub->ConfigureCampaignRooms(Campaign);
+	RunSub->ResetRunState();
+
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(0.0f, 0.0f, -50.0f), FVector(800.0f, 150.0f, 50.0f));
+	ARoomManager* RoomMgr = World->SpawnActor<ARoomManager>(ARoomManager::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	RoomMgr->bOverrideAllowedProperties = true;
+	RoomMgr->AllowedPropertiesOverrideMask = JamPuzzleUtils::BlueOnlyPropertiesMask;
+
+	APropertyBlock* BlockX = Jam1DTestHelpers::SpawnBlock(World, FVector(160.0f, 0.0f, 50.0f), EPuzzleGroup::X, TEXT("D1_X"));
+	AJamPuzzlePlayerController* PC = World->SpawnActor<AJamPuzzlePlayerController>(AJamPuzzlePlayerController::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	AJamPuzzleCharacter* Char = World->SpawnActor<AJamPuzzleCharacter>(AJamPuzzleCharacter::StaticClass(), FVector(0.0f, 0.0f, 92.0f), FRotator::ZeroRotator);
+	PC->Possess(Char);
+
+	TestTrue(TEXT("BeginPlayInTestWorld"), WorldWrapper.BeginPlayInTestWorld());
+	UManipulationComponent* Manip = Char->GetManipulationComponent();
+	TestNotNull(TEXT("Manip exists"), Manip);
+
+	// Level 0 Blue-only checks
+	TestTrue(TEXT("Blue unlocked"), RunSub->IsPropertyUnlocked(EPuzzleProperty::Blue));
+	TestFalse(TEXT("Red locked"), RunSub->IsPropertyUnlocked(EPuzzleProperty::Red));
+	TestFalse(TEXT("Green locked"), RunSub->IsPropertyUnlocked(EPuzzleProperty::Green));
+	TestEqual(TEXT("Default legal selection is Blue"), Manip->GetSelectedProperty(), EPuzzleProperty::Blue);
+	TestFalse(TEXT("Select Red rejected"), Manip->SelectProperty(EPuzzleProperty::Red));
+	TestFalse(TEXT("Select Green rejected"), Manip->SelectProperty(EPuzzleProperty::Green));
+	TestFalse(TEXT("Select Neutral rejected"), Manip->SelectProperty(EPuzzleProperty::Neutral));
+
+	EManipulationRejectionReason RejectReason = EManipulationRejectionReason::None;
+	int32 Cost = 0;
+	TestFalse(TEXT("Direct Red transaction rejected"), RunSub->CanChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Red, RejectReason, Cost));
+	TestEqual(TEXT("Rejection is PropertyUnavailable"), RejectReason, EManipulationRejectionReason::PropertyUnavailable);
+	TestFalse(TEXT("Direct TryChangeGroupProperty Red rejected"), RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Red));
+
+	// Retry preserves Blue-only availability
+	Jam1DTestHelpers::AimAtLocation(Manip, BlockX->GetActorLocation());
+	TestTrue(TEXT("Confirm Blue succeeds"), Manip->ConfirmManipulation());
+	TestTrue(TEXT("Retry succeeds"), RunSub->RequestRetryCurrentRoom());
+	TestTrue(TEXT("Still Blue-only after retry"), RunSub->IsPropertyUnlocked(EPuzzleProperty::Blue) && !RunSub->IsPropertyUnlocked(EPuzzleProperty::Red));
+
+	// Progress to L1 (Blue|Red) via NotifyRoomEntered
+	RoomMgr->bOverrideAllowedProperties = false;
+	RunSub->NotifyRoomEntered(RoomMgr, TEXT("Map_L1"), TEXT("L1"), FText::GetEmpty());
+	TestTrue(TEXT("Red unlocked in L1"), RunSub->IsPropertyUnlocked(EPuzzleProperty::Red));
+	TestFalse(TEXT("Green still locked in L1"), RunSub->IsPropertyUnlocked(EPuzzleProperty::Green));
+	TestTrue(TEXT("Select Red succeeds in L1"), Manip->SelectProperty(EPuzzleProperty::Red));
+
+	// Progress to L2 (All)
+	RunSub->NotifyRoomEntered(RoomMgr, TEXT("Map_L2"), TEXT("L2"), FText::GetEmpty());
+	TestTrue(TEXT("Green unlocked in L2"), RunSub->IsPropertyUnlocked(EPuzzleProperty::Green));
+	TestTrue(TEXT("Select Green succeeds in L2"), Manip->SelectProperty(EPuzzleProperty::Green));
+
+	// New run resets back to L0 Blue-only and falls back SelectedProperty Green -> Blue
+	RunSub->ResetRunState();
+	TestTrue(TEXT("L0 reset to Blue only"), RunSub->IsPropertyUnlocked(EPuzzleProperty::Blue) && !RunSub->IsPropertyUnlocked(EPuzzleProperty::Green));
+	TestEqual(TEXT("SelectedProperty fell back cleanly to Blue"), Manip->GetSelectedProperty(), EPuzzleProperty::Blue);
+
+	RunSub->ResetCampaignRoomsToDefault();
+	WorldWrapper.EndPlayInTestWorld();
+	WorldWrapper.DestroyTestWorld(true);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamD2PropertyLockingAndAtomicTransactionsTest,
+	"JamStarter.Sprint1D.D2_PropertyLockingAndAtomicTransactions",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamD2PropertyLockingAndAtomicTransactionsTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper WorldWrapper;
+	TestTrue(TEXT("CreateTestWorld"), WorldWrapper.CreateTestWorld(EWorldType::Game));
+	UWorld* World = WorldWrapper.GetTestWorld();
+	UJamRunSubsystem* RunSub = World ? World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (!World || !RunSub) { return false; }
+
+	RunSub->ResetCampaignRoomsToDefault();
+	RunSub->ResetRunState();
+
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(0.0f, 0.0f, -50.0f), FVector(1000.0f, 150.0f, 50.0f));
+	ARoomManager* RoomMgr = World->SpawnActor<ARoomManager>(ARoomManager::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+
+	// Group X: Lockable on Blue only, plus unlocked sibling X2, plus solo-locked Y block (Group Triangle lockable on Green)
+	APropertyBlock* XLockBlue = Jam1DTestHelpers::SpawnBlock(World, FVector(160.0f, 0.0f, 50.0f), EPuzzleGroup::X, TEXT("D2_XLock"), FVector(100.0f, 100.0f, 100.0f), true, JamPuzzleUtils::PropertyToMaskBit(EPuzzleProperty::Blue));
+	APropertyBlock* XSibling = Jam1DTestHelpers::SpawnBlock(World, FVector(320.0f, 0.0f, 50.0f), EPuzzleGroup::X, TEXT("D2_XSib"), FVector(100.0f, 100.0f, 100.0f), false, 0);
+	APropertyBlock* TLockGreen = Jam1DTestHelpers::SpawnBlock(World, FVector(-140.0f, 0.0f, 50.0f), EPuzzleGroup::Triangle, TEXT("D2_TLockG"), FVector(100.0f, 100.0f, 100.0f), true, JamPuzzleUtils::PropertyToMaskBit(EPuzzleProperty::Green));
+
+	AJamPuzzlePlayerController* PC = World->SpawnActor<AJamPuzzlePlayerController>(AJamPuzzlePlayerController::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	AJamPuzzleCharacter* Char = World->SpawnActor<AJamPuzzleCharacter>(AJamPuzzleCharacter::StaticClass(), FVector(0.0f, 0.0f, 92.0f), FRotator::ZeroRotator);
+	PC->Possess(Char);
+
+	TestTrue(TEXT("BeginPlayInTestWorld"), WorldWrapper.BeginPlayInTestWorld());
+	UManipulationComponent* Manip = Char->GetManipulationComponent();
+	TestNotNull(TEXT("Manip exists"), Manip);
+
+	// Initialization never accidentally locks blocks
+	TestFalse(TEXT("XLockBlue unlocked at init"), XLockBlue->IsPropertyLocked());
+	TestFalse(TEXT("TLockGreen unlocked at init"), TLockGreen->IsPropertyLocked());
+
+	// Track committed payload
+	FManipulationCommittedInfo LastCommitted;
+	int32 CommitEvents = 0;
+
+	// Ineligible change (X -> Red) changes both blocks without locking XLockBlue
+	TestTrue(TEXT("Select Red"), Manip->SelectProperty(EPuzzleProperty::Red));
+	Jam1DTestHelpers::AimAtLocation(Manip, XLockBlue->GetActorLocation());
+	TestEqual(TEXT("Preview unlocked=2"), Manip->GetCurrentPreviewState().UnlockedAffectedBlockCount, 2);
+	TestEqual(TEXT("Preview locked=0"), Manip->GetCurrentPreviewState().LockedUnaffectedBlockCount, 0);
+	TestEqual(TEXT("Preview newlyLocking=0"), Manip->GetCurrentPreviewState().NewlyLockingBlockCount, 0);
+	TestTrue(TEXT("Confirm X -> Red"), Manip->ConfirmManipulation());
+	TestFalse(TEXT("XLockBlue still unlocked after Red"), XLockBlue->IsPropertyLocked());
+	TestEqual(TEXT("XSibling is Red"), XSibling->GetCurrentProperty(), EPuzzleProperty::Red);
+
+	// Eligible change (X -> Blue) transforms both AND permanently locks XLockBlue into Blue
+	TestTrue(TEXT("Select Blue"), Manip->SelectProperty(EPuzzleProperty::Blue));
+	Jam1DTestHelpers::AimAtLocation(Manip, XLockBlue->GetActorLocation());
+	TestEqual(TEXT("Preview newlyLocking=1"), Manip->GetCurrentPreviewState().NewlyLockingBlockCount, 1);
+	TestTrue(TEXT("Confirm X -> Blue"), Manip->ConfirmManipulation());
+	TestTrue(TEXT("XLockBlue locked on Blue"), XLockBlue->IsPropertyLocked());
+	TestEqual(TEXT("LockedProperty is Blue"), XLockBlue->GetLockedProperty(), EPuzzleProperty::Blue);
+	TestFalse(TEXT("XSibling remains unlocked"), XSibling->IsPropertyLocked());
+	TestEqual(TEXT("XLockBlue TopSupport active"), XLockBlue->GetTopSupportCollider()->GetCollisionEnabled(), ECollisionEnabled::QueryAndPhysics);
+
+	// Target locked Blue block XLockBlue to change Group X -> Red: legal! XLockBlue stays Blue, XSibling turns Red
+	TestTrue(TEXT("Select Red again"), Manip->SelectProperty(EPuzzleProperty::Red));
+	Jam1DTestHelpers::AimAtLocation(Manip, XLockBlue->GetActorLocation());
+	FManipulationPreviewState PreviewAfterLock = Manip->GetCurrentPreviewState();
+	TestTrue(TEXT("Locked target remains valid change"), PreviewAfterLock.bIsValidChange);
+	TestEqual(TEXT("Preview GroupProperty is Blue"), PreviewAfterLock.GroupProperty, EPuzzleProperty::Blue);
+	TestEqual(TEXT("Preview TargetEffectiveProperty is Blue"), PreviewAfterLock.TargetEffectiveProperty, EPuzzleProperty::Blue);
+	TestTrue(TEXT("Preview bIsTargetLocked is true"), PreviewAfterLock.bIsTargetLocked);
+	TestEqual(TEXT("UnlockedAffectedBlockCount=1"), PreviewAfterLock.UnlockedAffectedBlockCount, 1);
+	TestEqual(TEXT("LockedUnaffectedBlockCount=1"), PreviewAfterLock.LockedUnaffectedBlockCount, 1);
+	TestTrue(TEXT("Confirm X -> Red targeting locked block"), Manip->ConfirmManipulation());
+	TestEqual(TEXT("Authoritative Group X is Red"), RunSub->GetGroupProperty(EPuzzleGroup::X), EPuzzleProperty::Red);
+	TestEqual(TEXT("XLockBlue stayed Blue"), XLockBlue->GetCurrentProperty(), EPuzzleProperty::Blue);
+	TestEqual(TEXT("XSibling changed to Red"), XSibling->GetCurrentProperty(), EPuzzleProperty::Red);
+
+	// Group-based SameProperty validation: X is Red while XLockBlue is locked Blue -> targeting XLockBlue with Blue MUST be legal!
+	TestTrue(TEXT("Select Blue while X is Red"), Manip->SelectProperty(EPuzzleProperty::Blue));
+	Jam1DTestHelpers::AimAtLocation(Manip, XLockBlue->GetActorLocation());
+	TestTrue(TEXT("Changing Group X Red->Blue via Blue-locked block is valid"), Manip->GetCurrentPreviewState().bIsValidChange);
+	TestTrue(TEXT("Confirm X->Blue via Blue-locked block"), Manip->ConfirmManipulation());
+	TestEqual(TEXT("Authoritative X is Blue"), RunSub->GetGroupProperty(EPuzzleGroup::X), EPuzzleProperty::Blue);
+
+	// Held locked Green block stays held across non-Green group transitions! Also test 0-unlocked-block transaction legality!
+	TestTrue(TEXT("Select Green"), Manip->SelectProperty(EPuzzleProperty::Green));
+	Jam1DTestHelpers::AimAtLocation(Manip, TLockGreen->GetActorLocation());
+	TestTrue(TEXT("Confirm Triangle -> Green (locks TLockGreen)"), Manip->ConfirmManipulation());
+	TestTrue(TEXT("TLockGreen is locked Green"), TLockGreen->IsPropertyLocked() && TLockGreen->GetCurrentProperty() == EPuzzleProperty::Green);
+	TestTrue(TEXT("Grab locked Green block via E"), Manip->Interact());
+	TestTrue(TEXT("Now holding TLockGreen"), Manip->GetHeldBlock() == TLockGreen);
+
+	// Target locked TLockGreen with Red: 0 unlocked blocks remain, transaction is LEGAL and costs 1 pt, TLockGreen stays held!
+	TestTrue(TEXT("Select Red for 0-unlocked-block test"), Manip->SelectProperty(EPuzzleProperty::Red));
+	Jam1DTestHelpers::AimAtLocation(Manip, TLockGreen->GetActorLocation());
+	const FManipulationPreviewState ZeroUnlockedPreview = Manip->GetCurrentPreviewState();
+	TestTrue(TEXT("0-unlocked-block transaction is legal"), ZeroUnlockedPreview.bIsValidChange);
+	TestEqual(TEXT("UnlockedAffected=0"), ZeroUnlockedPreview.UnlockedAffectedBlockCount, 0);
+	TestEqual(TEXT("LockedUnaffected=1"), ZeroUnlockedPreview.LockedUnaffectedBlockCount, 1);
+	const int32 PointsBeforeZeroUnlocked = RunSub->GetManipulationPoints();
+	TestTrue(TEXT("Confirm Triangle->Red with 0 unlocked blocks"), Manip->ConfirmManipulation());
+	TestEqual(TEXT("Authoritative Triangle became Red"), RunSub->GetGroupProperty(EPuzzleGroup::Triangle), EPuzzleProperty::Red);
+	TestEqual(TEXT("Charged 1 point"), RunSub->GetManipulationPoints(), PointsBeforeZeroUnlocked - 1);
+	TestEqual(TEXT("Locked Green block stayed Green and STILL HELD"), Manip->GetHeldBlock(), TLockGreen);
+	Manip->ReleaseHeldBlock();
+
+	// Red destruction on unlocked/locked block works, and retry restores unlocked state & existence!
+	XSibling->SetActorLocation(FVector(360.0f, 0.0f, 50.0f));
+	Char->SetActorLocation(FVector(260.0f, 0.0f, 92.0f));
+	TestTrue(TEXT("Select Red to change X->Red so XSibling is Red"), Manip->SelectProperty(EPuzzleProperty::Red));
+	Jam1DTestHelpers::AimAtLocation(Manip, XSibling->GetActorLocation());
+	TestTrue(TEXT("Confirm X->Red"), Manip->ConfirmManipulation());
+	TestTrue(TEXT("Break Red XSibling via E"), Manip->Interact());
+	TestFalse(TEXT("XSibling destroyed"), XSibling->IsAlive());
+
+	// Retry restores unlocked state, Neutral group tuple, and block existence
+	TestTrue(TEXT("Retry room restores everything"), RunSub->RequestRetryCurrentRoom());
+	TestFalse(TEXT("XLockBlue lock cleared on retry"), XLockBlue->IsPropertyLocked());
+	TestFalse(TEXT("TLockGreen lock cleared on retry"), TLockGreen->IsPropertyLocked());
+	TestTrue(TEXT("XSibling restored alive on retry"), XSibling->IsAlive());
+	TestEqual(TEXT("Group X restored Neutral"), RunSub->GetGroupProperty(EPuzzleGroup::X), EPuzzleProperty::Neutral);
+
+	WorldWrapper.EndPlayInTestWorld();
+	WorldWrapper.DestroyTestWorld(true);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamD3PressurePlatesHoldLatchTimedTest,
+	"JamStarter.Sprint1D.D3_FlushPressurePlatesHoldLatchTimed",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamD3PressurePlatesHoldLatchTimedTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper WorldWrapper;
+	TestTrue(TEXT("CreateTestWorld"), WorldWrapper.CreateTestWorld(EWorldType::Game));
+	UWorld* World = WorldWrapper.GetTestWorld();
+	UJamRunSubsystem* RunSub = World ? World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (!World || !RunSub) { return false; }
+
+	RunSub->ResetCampaignRoomsToDefault();
+	RunSub->ResetRunState();
+
+	// Flush floor split around plate pockets so plate tops sit strictly flush at Z = 0
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(-200.0f, 0.0f, -40.0f), FVector(140.0f, 120.0f, 40.0f)); // X=-340..-60
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(0.0f, 0.0f, -48.0f), FVector(60.0f, 120.0f, 32.0f));     // pocket X=-60..60 (-80..-16)
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(160.0f, 0.0f, -40.0f), FVector(100.0f, 120.0f, 40.0f));  // X=60..260
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(320.0f, 0.0f, -48.0f), FVector(60.0f, 120.0f, 32.0f));   // pocket X=260..380
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(500.0f, 0.0f, -40.0f), FVector(120.0f, 120.0f, 40.0f));  // X=380..620
+
+	ARoomManager* RoomMgr = World->SpawnActor<ARoomManager>(ARoomManager::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	APuzzlePressurePlate* HoldPlate = Jam1DTestHelpers::SpawnPlate(World, FVector(0.0f, 0.0f, 0.0f), TEXT("Plate_Hold"), EPressurePlateMode::Hold);
+	APuzzlePressurePlate* TimedPlate = Jam1DTestHelpers::SpawnPlate(World, FVector(320.0f, 0.0f, 0.0f), TEXT("Plate_Timed"), EPressurePlateMode::Timed, 1.0f);
+	APuzzlePressurePlate* LatchPlate = Jam1DTestHelpers::SpawnPlate(World, FVector(-260.0f, 0.0f, 0.0f), TEXT("Plate_Latch"), EPressurePlateMode::Latch);
+
+	APropertyBlock* O1 = Jam1DTestHelpers::SpawnBlock(World, FVector(-140.0f, 0.0f, 50.0f), EPuzzleGroup::Circle, TEXT("D3_O1"));
+	APropertyBlock* XLockG = Jam1DTestHelpers::SpawnBlock(World, FVector(150.0f, 0.0f, 50.0f), EPuzzleGroup::X, TEXT("D3_XLockG"), FVector(100.0f, 100.0f, 100.0f), true, JamPuzzleUtils::PropertyToMaskBit(EPuzzleProperty::Green));
+	APropertyBlock* TimedExtra = Jam1DTestHelpers::SpawnBlock(World, FVector(520.0f, 0.0f, 50.0f), EPuzzleGroup::Triangle, TEXT("D3_TimedB"));
+
+	AJamPuzzlePlayerController* PC = World->SpawnActor<AJamPuzzlePlayerController>(AJamPuzzlePlayerController::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	AJamPuzzleCharacter* Char = World->SpawnActor<AJamPuzzleCharacter>(AJamPuzzleCharacter::StaticClass(), FVector(-260.0f, 0.0f, 92.0f), FRotator::ZeroRotator);
+	PC->Possess(Char);
+
+	TestTrue(TEXT("BeginPlayInTestWorld"), WorldWrapper.BeginPlayInTestWorld());
+	UManipulationComponent* Manip = Char->GetManipulationComponent();
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+
+	// Latch plate ignores spawn placement until grounded/stepped on, or activates once player stands on it in play:
+	// Move Char slightly / step onto LatchPlate and tick so overlap evaluates
+	Char->SetActorLocation(FVector(-260.0f, 0.0f, 90.5f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("Player grounded on Latch plate activates it"), LatchPlate->IsPlateActive());
+	Char->SetActorLocation(FVector(-100.0f, 0.0f, 90.5f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("Latch stays active after player departs"), LatchPlate->IsPlateActive());
+
+	// Hold plate: player cannot activate Hold plate
+	Char->SetActorLocation(FVector(0.0f, 0.0f, 90.5f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestFalse(TEXT("Player cannot activate Hold plate"), HoldPlate->IsPlateActive());
+
+	// Push O1 (Circle -> Green) onto flush Hold plate cleanly across seam!
+	Char->SetActorLocation(FVector(-240.0f, 0.0f, 90.5f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("Turn Circle Green"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Circle, EPuzzleProperty::Green));
+	Jam1DTestHelpers::AimAtLocation(Manip, O1->GetActorLocation());
+	TestTrue(TEXT("Grab Green O1"), Manip->Interact());
+	TestTrue(TEXT("Push O1 +140 cm across flush plate boundary"), Manip->MovePlayerAndHeldBlockByDeltaX(140.0f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("HoldPlate active with Green O1"), HoldPlate->IsPlateActive());
+	// Also test pulling back cleanly (-X direction) and pushing back on
+	TestTrue(TEXT("Pull O1 -140 cm back off plate"), Manip->MovePlayerAndHeldBlockByDeltaX(-140.0f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestFalse(TEXT("HoldPlate deactivates when final Green occupant leaves"), HoldPlate->IsPlateActive());
+	TestTrue(TEXT("Push O1 back onto HoldPlate"), Manip->MovePlayerAndHeldBlockByDeltaX(140.0f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("HoldPlate re-activates"), HoldPlate->IsPlateActive());
+	Manip->ReleaseHeldBlock();
+
+	// Second Green occupant (locked Green XLockG) sits on HoldPlate: switching Circle -> Red leaves HoldPlate active!
+	XLockG->SetActorLocation(FVector(20.0f, 0.0f, 50.0f));
+	TestTrue(TEXT("Turn X Green (locks XLockG)"), RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Green));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("Circle -> Red leaves HoldPlate active while locked Green XLockG remains"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Circle, EPuzzleProperty::Red));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("HoldPlate still active via locked Green XLockG"), HoldPlate->IsPlateActive());
+	TestTrue(TEXT("Turn X -> Blue: locked XLockG stays Green so HoldPlate STILL active"), RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Blue));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("HoldPlate still active even when X group is Blue"), HoldPlate->IsPlateActive());
+
+	// Destroying O1 / moving XLockG off deactivates HoldPlate
+	XLockG->DestroyInstance();
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestFalse(TEXT("HoldPlate deactivates after final Green block destroyed"), HoldPlate->IsPlateActive());
+
+	// TIMED PLATE tests:
+	// 1) Stationary block placed on TimedPlate while Neutral/Blue, then turned Green -> activates once!
+	TimedExtra->SetActorLocation(FVector(320.0f, 0.0f, 50.0f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestFalse(TEXT("TimedPlate inactive for Neutral block"), TimedPlate->IsPlateActive());
+	TestTrue(TEXT("Turn Triangle Green on stationary occupant -> activates once"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Triangle, EPuzzleProperty::Green));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("TimedPlate active"), TimedPlate->IsPlateActive());
+
+	// Pause freezes TimedPlate countdown
+	const float TimeBeforePause = TimedPlate->GetRemainingTime();
+	RunSub->RequestPause();
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.6f);
+	TestTrue(TEXT("Pause froze RemainingTime"), FMath::IsNearlyEqual(TimedPlate->GetRemainingTime(), TimeBeforePause, 0.02f));
+	RunSub->RequestResume();
+
+	// Secondary occupant on TimedPlate during active countdown must NOT refresh or queue re-activation
+	O1->RestoreFromEntrySnapshot(FTransform(FRotator::ZeroRotator, FVector(330.0f, 0.0f, 50.0f)), EPuzzleProperty::Green);
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.2f);
+	TestTrue(TEXT("Countdown continued without refresh"), TimedPlate->GetRemainingTime() < TimeBeforePause);
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 1.0f);
+	TestFalse(TEXT("TimedPlate expired and did NOT queue auto-reactivation for secondary occupant"), TimedPlate->IsPlateActive());
+
+	// Stationary Green -> Blue -> Green must NOT rearm!
+	TestTrue(TEXT("Triangle Green -> Blue"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Triangle, EPuzzleProperty::Blue));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("Triangle Blue -> Green"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Triangle, EPuzzleProperty::Green));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestFalse(TEXT("Stationary Green->Blue->Green did NOT rearm TimedPlate"), TimedPlate->IsPlateActive());
+
+	// Physical exit then return DOES rearm TimedPlate!
+	TimedExtra->SetActorLocation(FVector(520.0f, 0.0f, 50.0f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TimedExtra->SetActorLocation(FVector(320.0f, 0.0f, 50.0f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("Physical exit and re-entry rearmed TimedPlate"), TimedPlate->IsPlateActive());
+
+	// Retry resets latches, timers, and blocks cleanly
+	TestTrue(TEXT("Retry room resets Latch and Timed"), RunSub->RequestRetryCurrentRoom());
+	TestFalse(TEXT("LatchPlate reset on retry"), LatchPlate->IsPlateActive());
+	TestFalse(TEXT("TimedPlate reset on retry"), TimedPlate->IsPlateActive());
+	TestFalse(TEXT("HoldPlate reset on retry"), HoldPlate->IsPlateActive());
+
+	WorldWrapper.EndPlayInTestWorld();
+	WorldWrapper.DestroyTestWorld(true);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamD4GatesAndControlledStairwellsTest,
+	"JamStarter.Sprint1D.D4_MechanicalGatesAndControlledStairwells",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamD4GatesAndControlledStairwellsTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper WorldWrapper;
+	TestTrue(TEXT("CreateTestWorld"), WorldWrapper.CreateTestWorld(EWorldType::Game));
+	UWorld* World = WorldWrapper.GetTestWorld();
+	UJamRunSubsystem* RunSub = World ? World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (!World || !RunSub) { return false; }
+
+	RunSub->ResetCampaignRoomsToDefault();
+	RunSub->ResetRunState();
+
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(0.0f, 0.0f, -50.0f), FVector(1200.0f, 150.0f, 50.0f));
+	ARoomManager* RoomMgr = World->SpawnActor<ARoomManager>(ARoomManager::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+
+	APuzzlePressurePlate* PlateA = Jam1DTestHelpers::SpawnPlate(World, FVector(-300.0f, 0.0f, 0.0f), TEXT("D4_P1"), EPressurePlateMode::Hold);
+	APuzzlePressurePlate* PlateB = Jam1DTestHelpers::SpawnPlate(World, FVector(-100.0f, 0.0f, 0.0f), TEXT("D4_P2"), EPressurePlateMode::Timed, 0.5f);
+
+	// Gate 1: AND (PlateA + PlateB); Gate 2: OR (PlateA | PlateB)
+	AMechanicalGateActor* GateAND = World->SpawnActor<AMechanicalGateActor>(AMechanicalGateActor::StaticClass(), FVector(200.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	GateAND->ConfigureGateForTest(TEXT("Gate_AND"), FVector(40.0f, 180.0f, 240.0f), 240.0f, 0.0f);
+	GateAND->GetMechanismReceiver()->ConfigureInputsForTest(TEXT("Gate_AND"), EMechanismConditionMode::AllActive, { PlateA, PlateB });
+
+	AMechanicalGateActor* GateOR = World->SpawnActor<AMechanicalGateActor>(AMechanicalGateActor::StaticClass(), FVector(420.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	GateOR->ConfigureGateForTest(TEXT("Gate_OR"), FVector(40.0f, 180.0f, 240.0f), 240.0f, 0.0f);
+	GateOR->GetMechanismReceiver()->ConfigureInputsForTest(TEXT("Gate_OR"), EMechanismConditionMode::AnyActive, { PlateA, PlateB });
+
+	// Controlled Wall Stairwell (requires PlateB Timed so we can test mid-climb expiry!)
+	AWallStairwellActor* CtrlStair = World->SpawnActor<AWallStairwellActor>(AWallStairwellActor::StaticClass(), FVector(-500.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	CtrlStair->bRequireMechanismActivation = true;
+	CtrlStair->GetMechanismReceiver()->ConfigureInputsForTest(TEXT("Stair_Timed"), EMechanismConditionMode::AllActive, { PlateB });
+
+	APropertyBlock* BlockA = Jam1DTestHelpers::SpawnBlock(World, FVector(-300.0f, 0.0f, 50.0f), EPuzzleGroup::X, TEXT("D4_BA"));
+	APropertyBlock* BlockB = Jam1DTestHelpers::SpawnBlock(World, FVector(-100.0f, 0.0f, 50.0f), EPuzzleGroup::Circle, TEXT("D4_BB"));
+	APropertyBlock* FarTarget = Jam1DTestHelpers::SpawnBlock(World, FVector(280.0f, 0.0f, 50.0f), EPuzzleGroup::Triangle, TEXT("D4_FarLOS"));
+
+	AJamPuzzlePlayerController* PC = World->SpawnActor<AJamPuzzlePlayerController>(AJamPuzzlePlayerController::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	AJamPuzzleCharacter* Char = World->SpawnActor<AJamPuzzleCharacter>(AJamPuzzleCharacter::StaticClass(), FVector(80.0f, 0.0f, 92.0f), FRotator::ZeroRotator);
+	PC->Possess(Char);
+
+	TestTrue(TEXT("BeginPlayInTestWorld"), WorldWrapper.BeginPlayInTestWorld());
+	UManipulationComponent* Manip = Char->GetManipulationComponent();
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+
+	// Closed gate blocks ECC_Visibility LOS to FarTarget (player at X=80, GateAND at X=200, FarTarget at X=280)
+	Jam1DTestHelpers::AimAtLocation(Manip, FarTarget->GetActorLocation());
+	TestFalse(TEXT("Closed GateAND blocks laser LOS"), Manip->HasValidDirectTarget());
+	TestFalse(TEXT("GateAND closed"), GateAND->IsPhysicallyOpenOrTraversable());
+
+	// Activate PlateA only -> OR gate opens, AND gate stays Closed
+	TestTrue(TEXT("Activate PlateA (X -> Green)"), RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Green));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("GateOR opened by single plate"), GateOR->IsPhysicallyOpenOrTraversable());
+	TestFalse(TEXT("GateAND still closed until PlateB also active"), GateAND->IsPhysicallyOpenOrTraversable());
+
+	// Disabled stairwell rejects W entry
+	Char->SetActorLocation(FVector(-500.0f, 0.0f, 90.5f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestFalse(TEXT("Disabled stairwell unavailable"), CtrlStair->IsStairwellAvailable());
+	TestFalse(TEXT("Disabled stairwell prompt bIsAvailable=false"), Char->GetWallStairwellPromptState().bIsAvailable);
+	TestFalse(TEXT("Disabled stairwell rejects W entry"), Char->TryEnterWallStairwell(true));
+
+	// Activate PlateB (Circle -> Green) -> GateAND opens AND CtrlStair unlocks!
+	TestTrue(TEXT("Activate PlateB (Circle -> Green)"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Circle, EPuzzleProperty::Green));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("GateAND now open"), GateAND->IsPhysicallyOpenOrTraversable());
+	TestTrue(TEXT("CtrlStair now available"), CtrlStair->IsStairwellAvailable());
+
+	// Enter stairwell while PlateB active, then let PlateB expire mid-climb -> character completes climb safely to Y=0!
+	TestTrue(TEXT("Enter CtrlStair while active"), Char->TryEnterWallStairwell(true));
+	TestTrue(TEXT("Character traversing stairwell"), Char->IsTraversingWallStairwell());
+	for (int32 Step = 0; Step < 60 && Char->IsTraversingWallStairwell(); ++Step)
+	{
+		Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	}
+	TestFalse(TEXT("Timed PlateB expired after climb"), PlateB->IsPlateActive());
+	TestFalse(TEXT("Stairwell finished safely even after mechanism deactivated mid-climb"), Char->IsTraversingWallStairwell());
+	TestTrue(TEXT("Character returned safely to Y=0"), FMath::IsNearlyZero(Char->GetActorLocation().Y, 0.5f));
+	TestTrue(TEXT("Character collision restored"), Char->GetActorEnableCollision());
+
+	// Test ClosingBlocked safe obstruction: reactivate PlateB to open GateAND, stand inside GateAND doorway X=200, let Timed expire!
+	BlockB->SetActorLocation(FVector(-600.0f, 0.0f, 50.0f)); // exit PlateB
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	BlockB->SetActorLocation(FVector(-100.0f, 0.0f, 50.0f)); // re-enter PlateB
+	Char->SetActorLocation(FVector(200.0f, 0.0f, 90.5f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("GateAND open with Char inside doorway"), GateAND->IsPhysicallyOpenOrTraversable());
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.6f); // PlateB expires while Char stands at X=200
+	TestEqual(TEXT("GateAND entered ClosingBlocked safely instead of crushing"), GateAND->GetGateState(), EMechanismGateState::ClosingBlocked);
+	TestTrue(TEXT("Doorway remains traversable while ClosingBlocked"), GateAND->IsPhysicallyOpenOrTraversable());
+
+	// Step clear -> GateAND closes cleanly and blocks LOS again!
+	Char->SetActorLocation(FVector(80.0f, 0.0f, 90.5f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestEqual(TEXT("GateAND closed cleanly once doorway cleared"), GateAND->GetGateState(), EMechanismGateState::Closed);
+
+	// Retry restores closed gates & stairwell lock
+	TestTrue(TEXT("Retry resets mechanisms"), RunSub->RequestRetryCurrentRoom());
+	TestEqual(TEXT("GateAND Closed on retry"), GateAND->GetGateState(), EMechanismGateState::Closed);
+	TestEqual(TEXT("GateOR Closed on retry"), GateOR->GetGateState(), EMechanismGateState::Closed);
+	TestFalse(TEXT("CtrlStair locked on retry"), CtrlStair->IsStairwellAvailable());
+
+	WorldWrapper.EndPlayInTestWorld();
+	WorldWrapper.DestroyTestWorld(true);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamD5TutorialLifecycleAndModalReplayTest,
+	"JamStarter.Sprint1D.D5_TutorialLifecycleAndModalReplay",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamD5TutorialLifecycleAndModalReplayTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper WorldWrapper;
+	TestTrue(TEXT("CreateTestWorld"), WorldWrapper.CreateTestWorld(EWorldType::Game));
+	UWorld* World = WorldWrapper.GetTestWorld();
+	UJamRunSubsystem* RunSub = World ? World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (!World || !RunSub) { return false; }
+
+	RunSub->ResetCampaignRoomsToDefault();
+	RunSub->ResetTutorialCatalogToDefault();
+	RunSub->ResetRunState();
+
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(0.0f, 0.0f, -50.0f), FVector(800.0f, 150.0f, 50.0f));
+	World->SpawnActor<ARoomManager>(ARoomManager::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	ATutorialTriggerVolume* TutVol = World->SpawnActor<ATutorialTriggerVolume>(ATutorialTriggerVolume::StaticClass(), FVector(220.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	TutVol->ConfigureForTest(TEXT("Tut_PropertyLocking"), FVector(80.0f, 100.0f, 120.0f));
+
+	AJamPuzzlePlayerController* PC = World->SpawnActor<AJamPuzzlePlayerController>(AJamPuzzlePlayerController::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	AJamPuzzleCharacter* Char = World->SpawnActor<AJamPuzzleCharacter>(AJamPuzzleCharacter::StaticClass(), FVector(0.0f, 0.0f, 92.0f), FRotator::ZeroRotator);
+	PC->Possess(Char);
+
+	TestTrue(TEXT("BeginPlayInTestWorld"), WorldWrapper.BeginPlayInTestWorld());
+	UManipulationComponent* Manip = Char->GetManipulationComponent();
+
+	// Readiness gate safety check: when HUD modal presentation is NOT ready, TriggerTutorial degrades to non-blocking banner (no deadlock!)
+	RunSub->SetTutorialPresentationReady(false);
+	TestTrue(TEXT("Unready TriggerTutorial returns true via safe banner fallback"), RunSub->TriggerTutorial(TEXT("Tut_BlueSupport"), false));
+	TestFalse(TEXT("Did not lock into invisible modal"), RunSub->IsTutorialModalActive());
+	TestTrue(TEXT("Recorded Tut_BlueSupport as introduced"), RunSub->HasTutorialBeenIntroduced(TEXT("Tut_BlueSupport")));
+	TestTrue(TEXT("Fallback banner active"), RunSub->HasActiveTutorialMessage());
+	RunSub->ClearTutorialMessage(NAME_None);
+
+	// Now enable presentation readiness -> overlapping trigger volume opens modal, pauses simulation, locks TutorialModal!
+	RunSub->SetTutorialPresentationReady(true);
+	Char->SetActorLocation(FVector(220.0f, 0.0f, 90.5f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("TriggerVolume activated modal tutorial"), RunSub->IsTutorialModalActive());
+	TestEqual(TEXT("Active tutorial is Tut_PropertyLocking"), RunSub->GetActiveTutorialDefinition().TutorialId, FName(TEXT("Tut_PropertyLocking")));
+	TestTrue(TEXT("World paused while modal tutorial displayed"), RunSub->IsPaused());
+	TestTrue(TEXT("Manipulation locked via TutorialModal"), Manip->HasManipulationLockReason(EManipulationLockReason::TutorialModal));
+
+	// Dismissing tutorial resumes gameplay safely
+	TestTrue(TEXT("DismissActiveTutorial succeeds"), RunSub->DismissActiveTutorial());
+	TestFalse(TEXT("Modal cleared"), RunSub->IsTutorialModalActive());
+	TestFalse(TEXT("Pause resumed"), RunSub->IsPaused());
+	TestFalse(TEXT("TutorialModal lock cleared"), Manip->HasManipulationLockReason(EManipulationLockReason::TutorialModal));
+
+	// Retry must NOT force replay of introduced tutorial (even if standing near trigger)
+	TestTrue(TEXT("Retry room"), RunSub->RequestRetryCurrentRoom());
+	TestTrue(TEXT("Tut_PropertyLocking remains in replayable list after retry"), RunSub->HasTutorialBeenIntroduced(TEXT("Tut_PropertyLocking")));
+	TestFalse(TEXT("Non-forced re-trigger skipped after retry"), RunSub->TriggerTutorial(TEXT("Tut_PropertyLocking"), false));
+	TestEqual(TEXT("2 replayable tutorials recorded"), RunSub->GetReplayableTutorials().Num(), 2);
+
+	// Pause Menu replay flow: Pause first -> ReplayTutorial -> Dismiss -> stays PAUSED (returns to Pause Menu!)
+	TestTrue(TEXT("Pause via controller"), PC->RequestPauseGame());
+	TestTrue(TEXT("Paused before replay"), PC->IsGamePausedState());
+	TestTrue(TEXT("ReplayTutorial from Pause Menu"), RunSub->ReplayTutorial(TEXT("Tut_PropertyLocking")));
+	TestTrue(TEXT("Tutorial modal active"), RunSub->IsTutorialModalActive());
+	TestTrue(TEXT("Dismiss replay from Pause Menu"), RunSub->DismissActiveTutorial());
+	TestTrue(TEXT("Still Paused after dismissing Pause-Menu tutorial replay"), PC->IsGamePausedState());
+	PC->RequestResumeGame();
+
+	// New run resets introduced tutorial history
+	RunSub->ResetRunState();
+	TestFalse(TEXT("Introduced history cleared on ResetRunState"), RunSub->HasTutorialBeenIntroduced(TEXT("Tut_PropertyLocking")));
+	TestEqual(TEXT("Replayable list empty on new run"), RunSub->GetReplayableTutorials().Num(), 0);
+
+	WorldWrapper.EndPlayInTestWorld();
+	WorldWrapper.DestroyTestWorld(true);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamD6CubeGravityStairCarryJumpOverAndLedgeDropTest,
+	"JamStarter.Sprint1D.D6_CubeGravityStairCarryJumpOverAndLedgeDrop",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamD6CubeGravityStairCarryJumpOverAndLedgeDropTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper WorldWrapper;
+	TestTrue(TEXT("CreateTestWorld"), WorldWrapper.CreateTestWorld(EWorldType::Game));
+	UWorld* World = WorldWrapper.GetTestWorld();
+	UJamRunSubsystem* RunSub = World ? World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (!World || !RunSub) { return false; }
+
+	RunSub->ResetCampaignRoomsToDefault();
+	RunSub->ResetRunState();
+
+	// Lower floor (-900..+600, top Z=0 with flush Hold plate pocket at X=480) + 26.57 deg staircase (X=0..240, Z=0..120) + Upper Terrace (X=240..420, top Z=120)
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(-450.0f, 0.0f, -40.0f), FVector(450.0f, 140.0f, 40.0f)); // -900..0, top Z=0
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(210.0f, 0.0f, -40.0f), FVector(210.0f, 140.0f, 40.0f));  // 0..420, top Z=0
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(480.0f, 0.0f, -48.0f), FVector(60.0f, 140.0f, 32.0f));   // pocket 420..540
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(700.0f, 0.0f, -40.0f), FVector(160.0f, 140.0f, 40.0f));  // 540..860, top Z=0
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(330.0f, 0.0f, 100.0f), FVector(90.0f, 140.0f, 20.0f));   // Upper shelf 240..420, top Z=120
+
+	// 26.57 deg ramp connecting (0, 0) -> (240, 120)
+	{
+		const FVector Dir(240.0f, 0.0f, 120.0f);
+		const float SlopeLen = Dir.Size();
+		const FVector DirN = Dir / SlopeLen;
+		const FVector NormN(-DirN.Z, 0.0f, DirN.X);
+		const FRotator RampRot = FRotationMatrix::MakeFromXZ(DirN, NormN).Rotator();
+		const FVector RampCenter = FVector(120.0f, 0.0f, 60.0f) - NormN * 20.0f;
+
+		AActor* RampActor = World->SpawnActor<AActor>(AActor::StaticClass(), RampCenter, RampRot);
+		UBoxComponent* RampBox = NewObject<UBoxComponent>(RampActor, TEXT("RampBox"));
+		RampBox->SetBoxExtent(FVector(SlopeLen * 0.5f, 120.0f, 20.0f));
+		RampBox->SetCollisionProfileName(TEXT("BlockAll"));
+		RampBox->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		RampActor->SetRootComponent(RampBox);
+		RampBox->RegisterComponent();
+		RampBox->SetWorldLocationAndRotation(RampCenter, RampRot);
+	}
+
+	ARoomManager* RoomMgr = World->SpawnActor<ARoomManager>(ARoomManager::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	APuzzlePressurePlate* LowerHoldPlate = Jam1DTestHelpers::SpawnPlate(World, FVector(480.0f, 0.0f, 0.0f), TEXT("D6_LowerHold"), EPressurePlateMode::Hold);
+	AWallStairwellActor* WallStair = World->SpawnActor<AWallStairwellActor>(AWallStairwellActor::StaticClass(), FVector(-480.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	WallStair->TopExitLocalOffset = FVector(780.0f, 0.0f, 120.0f); // Exits onto Upper shelf (X=300, Z=120)
+	WallStair->bRequireMechanismActivation = false;
+
+	APropertyBlock* CubeX = Jam1DTestHelpers::SpawnBlock(World, FVector(-280.0f, 0.0f, 50.0f), EPuzzleGroup::X, TEXT("D6_Cube"));
+	AJamPuzzlePlayerController* PC = World->SpawnActor<AJamPuzzlePlayerController>(AJamPuzzlePlayerController::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	AJamPuzzleCharacter* Char = World->SpawnActor<AJamPuzzleCharacter>(AJamPuzzleCharacter::StaticClass(), FVector(-460.0f, 0.0f, 92.0f), FRotator::ZeroRotator);
+	PC->Possess(Char);
+
+	TestTrue(TEXT("BeginPlayInTestWorld"), WorldWrapper.BeginPlayInTestWorld());
+	UManipulationComponent* Manip = Char->GetManipulationComponent();
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.1f);
+
+	// 1) Turn X -> Green and jump OVER grounded Green cube from running start -> right side (> -210)
+	TestTrue(TEXT("Turn X Green"), RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Green));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("Grounded Green cube enabled TopSupportCollider for jump-over"), CubeX->GetTopSupportCollider()->IsCollisionEnabled());
+
+	// Unpossess headless PlayerController (no ULocalPlayer in TestWorld) during simulated AddMovementInput/Jump so CharacterMovementComponent consumes input like A1
+	PC->UnPossess();
+	Char->GetCharacterMovement()->bRunPhysicsWithNoController = true;
+	// Run up from X=-820 so full walk speed (~555 cm/s) + Jump near X ~ -560 puts jump apex (127.5 cm) right over 100 cm CubeX (-330..-230)!
+	Char->SetActorLocation(FVector(-820.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	for (int32 i = 0; i < 36; ++i)
+	{
+		Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
+		WorldWrapper.TickTestWorld(1.0f / 60.0f);
+	}
+	const FVector JumpTakeoffLoc = Char->GetActorLocation();
+	Char->Jump();
+	float PeakZ = JumpTakeoffLoc.Z;
+	for (int32 i = 0; i < 90; ++i)
+	{
+		Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
+		WorldWrapper.TickTestWorld(1.0f / 60.0f);
+		PeakZ = FMath::Max(PeakZ, Char->GetActorLocation().Z);
+	}
+	Char->StopJumping();
+	AddInfo(FString::Printf(TEXT("D6 JumpOver: Takeoff=(%.1f, %.1f) PeakZ=%.1f Final=(%.1f, %.1f)"),
+		JumpTakeoffLoc.X, JumpTakeoffLoc.Z, PeakZ, Char->GetActorLocation().X, Char->GetActorLocation().Z));
+	TestTrue(TEXT("Jumped cleanly over Green cube to right side (X > -210)"), Char->GetActorLocation().X > -210.0f);
+	TestFalse(TEXT("No EdgeSlide restriction applied to Green cube"), Char->GetJamMovementComponent()->IsPerformingFloorRestingEdgeSlide());
+	PC->Possess(Char);
+
+	// 2) Grab Green CubeX and carry UP & DOWN ordinary ramp stairs (X=0..240, Z=0..120)
+	Char->SetActorLocation(FVector(-385.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.15f);
+	Jam1DTestHelpers::AimAtLocation(Manip, CubeX->GetActorLocation());
+	TestTrue(TEXT("Grab Green CubeX"), Manip->Interact());
+	TestTrue(TEXT("Carry CubeX up 26.57 deg staircase (+600 cm)"), Manip->MovePlayerAndHeldBlockByDeltaX(600.0f));
+	TestTrue(TEXT("CubeX climbed onto upper ramp/shelf (Z > 120)"), CubeX->GetActorLocation().Z > 120.0f);
+
+	// Push CubeX off right ledge of upper shelf (X=420) onto LowerHoldPlate (X=480, Z=0)!
+	TestTrue(TEXT("Push CubeX off upper shelf edge X=420"), Manip->MovePlayerAndHeldBlockByDeltaX(220.0f));
+	TestFalse(TEXT("Auto-released CubeX over sheer ledge"), Manip->IsHoldingBlock());
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 1.2f);
+	TestTrue(TEXT("CubeX fell under gravity down to lower floor Z ~ 50"), CubeX->GetActorLocation().Z < 65.0f && CubeX->GetActorLocation().Z > 40.0f);
+	TestTrue(TEXT("Landed CubeX still alive and settled"), !CubeX->IsFallingUnderGravity());
+
+	// 3) Carry a held Green cube THROUGH [W] wall stairwell!
+	Manip->ReleaseHeldBlock();
+	CubeX->RestoreFromEntrySnapshot(FTransform(FRotator::ZeroRotator, FVector(-380.0f, 0.0f, 50.0f)), EPuzzleProperty::Green);
+	Char->SetActorLocation(FVector(-490.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.15f);
+	Jam1DTestHelpers::AimAtLocation(Manip, CubeX->GetActorLocation());
+	TestTrue(TEXT("Grab CubeX near WallStairwell entrance"), Manip->Interact());
+	TestTrue(TEXT("Enter WallStairwell while STILL holding Green cube"), Char->TryEnterWallStairwell(true));
+	TestTrue(TEXT("Still holding CubeX inside wall stairwell"), Manip->IsHoldingBlock());
+
+	for (int32 i = 0; i < 120 && Char->IsTraversingWallStairwell(); ++i)
+	{
+		WorldWrapper.TickTestWorld(0.05f);
+	}
+	TestFalse(TEXT("Finished ascending wall stairwell"), Char->IsTraversingWallStairwell());
+	TestTrue(TEXT("Player arrived on upper shelf (Z > 180)"), Char->GetActorLocation().Z > 180.0f);
+	TestTrue(TEXT("Carried CubeX arrived on upper shelf (Z > 140)"), CubeX->GetActorLocation().Z > 140.0f);
+	TestTrue(TEXT("Still holding carried CubeX after exiting stairwell"), Manip->IsHoldingBlock());
+	Manip->ReleaseHeldBlock();
+
+	WorldWrapper.EndPlayInTestWorld();
+	WorldWrapper.DestroyTestWorld(true);
+	return true;
+}
+
+#endif // WITH_AUTOMATION_TESTS
