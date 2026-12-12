@@ -1,13 +1,18 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
 #include "Components/Border.h"
+#include "Components/Button.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
 #include "Core/JamPuzzleTypes.h"
 #include "Engine/Texture2D.h"
+#include "Kismet/GameplayStatics.h"
 #include "Slate/SlateBrushAsset.h"
+#include "Sound/SoundBase.h"
 #include "Styling/SlateBrush.h"
+#include "Styling/SlateTypes.h"
 
 namespace JamUIPresentationHelpers
 {
@@ -167,6 +172,84 @@ namespace JamUIPresentationHelpers
 			return TEXT("Release held block first.");
 		default:
 			return TEXT("Action unavailable.");
+		}
+	}
+
+	inline FString GetFailureReasonDisplayLabel(ERoomFailureReason Reason)
+	{
+		switch (Reason)
+		{
+		case ERoomFailureReason::FellOutOfBounds:
+			return TEXT("FELL INTO HAZARD PIT");
+		case ERoomFailureReason::HazardTriggered:
+			return TEXT("HAZARD TRIGGERED");
+		case ERoomFailureReason::Custom:
+			return TEXT("CHAMBER HAZARD");
+		case ERoomFailureReason::None:
+		default:
+			return TEXT("CHAMBER FAILED");
+		}
+	}
+
+	inline void ApplyButtonPresentation(
+		UButton* Button,
+		UTextBlock* LabelText,
+		const FSlateFontInfo& LabelFont,
+		const FLinearColor& LabelColor,
+		USlateBrushAsset* DefaultBrushAsset,
+		USlateBrushAsset* HoverBrushAsset,
+		USlateBrushAsset* PressedBrushAsset,
+		UTexture2D* CustomButtonTexture,
+		const FMargin& NineSliceMargin,
+		const FMargin& ButtonPadding = FMargin(14.0f, 8.0f, 14.0f, 8.0f))
+	{
+		if (Button)
+		{
+			FButtonStyle Style = Button->GetStyle();
+			if (DefaultBrushAsset)
+			{
+				Style.Normal = DefaultBrushAsset->Brush;
+			}
+			if (CustomButtonTexture)
+			{
+				Style.Normal.SetResourceObject(CustomButtonTexture);
+				Style.Normal.DrawAs = ESlateBrushDrawType::Box;
+				Style.Normal.Margin = NineSliceMargin;
+				Style.Normal.TintColor = FSlateColor(FLinearColor::White);
+			}
+
+			if (HoverBrushAsset)
+			{
+				Style.Hovered = HoverBrushAsset->Brush;
+			}
+			else
+			{
+				Style.Hovered = Style.Normal;
+			}
+
+			if (PressedBrushAsset)
+			{
+				Style.Pressed = PressedBrushAsset->Brush;
+			}
+			else
+			{
+				Style.Pressed = Style.Hovered;
+			}
+
+			Style.NormalPadding = ButtonPadding;
+			Style.PressedPadding = FMargin(ButtonPadding.Left, ButtonPadding.Top + 1.0f, ButtonPadding.Right, FMath::Max(0.0f, ButtonPadding.Bottom - 1.0f));
+			Button->SetStyle(Style);
+			Button->SetBackgroundColor(FLinearColor::White);
+		}
+
+		ApplyFontIfValid(LabelText, LabelFont, LabelColor);
+	}
+
+	inline void PlayWidgetUISound(const UWidget* ContextWidget, USoundBase* Sound)
+	{
+		if (ContextWidget && Sound && ContextWidget->GetWorld() && GEngine && !IsRunningCommandlet())
+		{
+			UGameplayStatics::PlaySound2D(ContextWidget, Sound);
 		}
 	}
 }
