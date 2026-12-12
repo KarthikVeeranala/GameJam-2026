@@ -1,0 +1,339 @@
+#include "World/MechanicalGateActor.h"
+#include "Components/BoxComponent.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/OverlapResult.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Player/JamPuzzleCharacter.h"
+#include "UObject/ConstructorHelpers.h"
+#include "World/MechanismReceiverComponent.h"
+#include "World/PropertyBlock.h"
+#include "World/RoomManager.h"
+
+AMechanicalGateActor::AMechanicalGateActor()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+
+	RootScene = CreateDefaultSubobject<USceneComponent>(TEXT("RootScene"));
+	SetRootComponent(RootScene);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMeshFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> DefaultMatFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (DefaultMatFinder.Succeeded())
+	{
+		BaseMaterial = DefaultMatFinder.Object;
+	}
+
+	GateLeafCollider = CreateDefaultSubobject<UBoxComponent>(TEXT("GateLeafCollider"));
+	GateLeafCollider->SetupAttachment(RootScene);
+	GateLeafCollider->SetCollisionProfileName(TEXT("BlockAll"));
+	GateLeafCollider->SetGenerateOverlapEvents(false);
+
+	GateLeafMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("GateLeafMesh"));
+	GateLeafMesh->SetupAttachment(GateLeafCollider);
+	GateLeafMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GateLeafMesh->SetGenerateOverlapEvents(false);
+	if (CubeMeshFinder.Succeeded())
+	{
+		GateLeafMesh->SetStaticMesh(CubeMeshFinder.Object);
+	}
+
+	MechanismReceiver = CreateDefaultSubobject<UJamMechanismReceiverComponent>(TEXT("MechanismReceiver"));
+
+	SynchronizeDimensionsAndLeaf();
+}
+
+void AMechanicalGateActor::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+
+	GateDimensions.X = FMath::Max(16.0f, GateDimensions.X);
+	GateDimensions.Y = FMath::Max(20.0f, GateDimensions.Y);
+	GateDimensions.Z = FMath::Max(40.0f, GateDimensions.Z);
+	OpenLiftHeight = FMath::Max(40.0f, OpenLiftHeight);
+
+	if (MechanismReceiver)
+	{
+		MechanismReceiver->bDefaultActivatedWhenNoInputs = bStartOpen;
+	}
+
+	bDesiredOpen = bStartOpen;
+	CurrentLiftZ = bDesiredOpen ? OpenLiftHeight : 0.0f;
+	GateState = bDesiredOpen ? EMechanismGateState::Open : EMechanismGateState::Closed;
+
+	SynchronizeDimensionsAndLeaf();
+}
+
+void AMechanicalGateActor::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (MechanismReceiver)
+	{
+		MechanismReceiver->bDefaultActivatedWhenNoInputs = bStartOpen;
+		MechanismReceiver->OnMechanismActivationChanged.AddUniqueDynamic(this, &AMechanicalGateActor::HandleMechanismActivationChanged);
+	}
+
+	ResetToRestoredMechanismState();
+}
+
+void AMechanicalGateActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (MechanismReceiver)
+	{
+		MechanismReceiver->OnMechanismActivationChanged.RemoveDynamic(this, &AMechanicalGateActor::HandleMechanismActivationChanged);
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void AMechanicalGateActor::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	const ARoomManager* RoomMgr = ARoomManager::FindForWorld(GetWorld());
+	if (RoomMgr && RoomMgr->IsRestoringSnapshot())
+	{
+		return;
+	}
+
+	if (bDesiredOpen)
+	{
+		if (OpenCloseSpeed <= 0.0f)
+		{
+			CurrentLiftZ = OpenLiftHeight;
+			SetGateState(EMechanismGateState::Open);
+		}
+		else
+		{
+			CurrentLiftZ = FMath::Min(OpenLiftHeight, CurrentLiftZ + OpenCloseSpeed * DeltaSeconds);
+			SetGateState(CurrentLiftZ >= OpenLiftHeight - KINDA_SMALL_NUMBER ? EMechanismGateState::Open : EMechanismGateState::Opening);
+		}
+	}
+	else
+	{
+		if (IsClosurePathObstructed())
+		{
+			// Safe obstruction-deferred closure: hold cleanly above doorway clearance without trapping or crushing actors.
+			CurrentLiftZ = OpenLiftHeight;
+			SetGateState(EMechanismGateState::ClosingBlocked);
+		}
+		else if (OpenCloseSpeed <= 0.0f)
+		{
+			CurrentLiftZ = 0.0f;
+			SetGateState(EMechanismGateState::Closed);
+		}
+		else
+		{
+			CurrentLiftZ = FMath::Max(0.0f, CurrentLiftZ - OpenCloseSpeed * DeltaSeconds);
+			SetGateState(CurrentLiftZ <= KINDA_SMALL_NUMBER ? EMechanismGateState::Closed : EMechanismGateState::Closing);
+		}
+	}
+
+	SynchronizeDimensionsAndLeaf();
+	ApplyLeafCollisionAndVisuals();
+
+	const bool bDone = (GateState == EMechanismGateState::Open) || (GateState == EMechanismGateState::Closed);
+	SetActorTickEnabled(!bDone);
+}
+
+bool AMechanicalGateActor::IsClosurePathObstructed() const
+{
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+
+	// Query closed doorway footprint shrunk slightly inward so adjacent floor/lintels never produce false positives.
+	const FVector QueryHalfExtents(
+		FMath::Max(4.0f, GateDimensions.X * 0.5f - 2.0f),
+		FMath::Max(8.0f, GateDimensions.Y * 0.5f - 2.0f),
+		FMath::Max(10.0f, GateDimensions.Z * 0.5f - 4.0f));
+	const FVector QueryCenter = GetActorTransform().TransformPosition(FVector(0.0f, 0.0f, GateDimensions.Z * 0.5f));
+	const FQuat QueryRot = GetActorQuat();
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(MechanicalGateObstructionCheck), false, this);
+	FCollisionObjectQueryParams ObjParams;
+	ObjParams.AddObjectTypesToQuery(ECC_Pawn);
+	ObjParams.AddObjectTypesToQuery(ECC_WorldDynamic);
+	ObjParams.AddObjectTypesToQuery(ECC_WorldStatic);
+
+	TArray<FOverlapResult> Overlaps;
+	World->OverlapMultiByObjectType(Overlaps, QueryCenter, QueryRot, ObjParams, FCollisionShape::MakeBox(QueryHalfExtents), Params);
+	for (const FOverlapResult& Ov : Overlaps)
+	{
+		const AActor* HitActor = Ov.GetActor();
+		if (!IsValid(HitActor) || HitActor == this)
+		{
+			continue;
+		}
+		if (const AJamPuzzleCharacter* JamChar = Cast<AJamPuzzleCharacter>(HitActor))
+		{
+			if (!JamChar->IsTraversingWallStairwell())
+			{
+				return true;
+			}
+		}
+		if (const APropertyBlock* Block = Cast<APropertyBlock>(HitActor))
+		{
+			if (Block->IsAlive())
+			{
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+void AMechanicalGateActor::ResetToRestoredMechanismState()
+{
+	bDesiredOpen = MechanismReceiver ? (MechanismReceiver->HasAnyConfiguredInputs() ? MechanismReceiver->IsActivated() : bStartOpen) : bStartOpen;
+	if (!bDesiredOpen && IsClosurePathObstructed())
+	{
+		CurrentLiftZ = OpenLiftHeight;
+		GateState = EMechanismGateState::ClosingBlocked;
+		SetActorTickEnabled(true);
+	}
+	else
+	{
+		CurrentLiftZ = bDesiredOpen ? OpenLiftHeight : 0.0f;
+		GateState = bDesiredOpen ? EMechanismGateState::Open : EMechanismGateState::Closed;
+		SetActorTickEnabled(false);
+	}
+
+	SynchronizeDimensionsAndLeaf();
+}
+
+#if WITH_AUTOMATION_TESTS
+void AMechanicalGateActor::ConfigureGateForTest(FName InMechanismId, const FVector& InDimensions, float InOpenLiftHeight, float InSpeed)
+{
+	if (MechanismReceiver)
+	{
+		MechanismReceiver->MechanismId = InMechanismId;
+	}
+	GateDimensions = FVector(FMath::Max(16.0f, InDimensions.X), FMath::Max(20.0f, InDimensions.Y), FMath::Max(40.0f, InDimensions.Z));
+	OpenLiftHeight = FMath::Max(40.0f, InOpenLiftHeight);
+	OpenCloseSpeed = FMath::Max(0.0f, InSpeed);
+	ResetToRestoredMechanismState();
+}
+#endif
+
+void AMechanicalGateActor::HandleMechanismActivationChanged(bool bIsActivated)
+{
+	bDesiredOpen = bIsActivated;
+
+	if (bDesiredOpen)
+	{
+		if (OpenSound)
+		{
+			UGameplayStatics::PlaySound2D(this, OpenSound);
+		}
+		if (OpenCloseSpeed <= 0.0f)
+		{
+			CurrentLiftZ = OpenLiftHeight;
+			SetGateState(EMechanismGateState::Open);
+			SetActorTickEnabled(false);
+		}
+		else
+		{
+			SetGateState(EMechanismGateState::Opening);
+			SetActorTickEnabled(true);
+		}
+	}
+	else
+	{
+		if (IsClosurePathObstructed())
+		{
+			CurrentLiftZ = OpenLiftHeight;
+			SetGateState(EMechanismGateState::ClosingBlocked);
+			SetActorTickEnabled(true);
+		}
+		else if (OpenCloseSpeed <= 0.0f)
+		{
+			if (CloseSound)
+			{
+				UGameplayStatics::PlaySound2D(this, CloseSound);
+			}
+			CurrentLiftZ = 0.0f;
+			SetGateState(EMechanismGateState::Closed);
+			SetActorTickEnabled(false);
+		}
+		else
+		{
+			if (CloseSound)
+			{
+				UGameplayStatics::PlaySound2D(this, CloseSound);
+			}
+			SetGateState(EMechanismGateState::Closing);
+			SetActorTickEnabled(true);
+		}
+	}
+
+	SynchronizeDimensionsAndLeaf();
+}
+
+void AMechanicalGateActor::SynchronizeDimensionsAndLeaf()
+{
+	const FVector HalfExtents = GateDimensions * 0.5f;
+
+	if (GateLeafCollider)
+	{
+		GateLeafCollider->SetBoxExtent(HalfExtents);
+		GateLeafCollider->SetRelativeLocation(FVector(0.0f, 0.0f, HalfExtents.Z + CurrentLiftZ));
+	}
+
+	if (GateLeafMesh && !HasAnyFlags(RF_ClassDefaultObject))
+	{
+		GateLeafMesh->SetRelativeScale3D(GateDimensions / 100.0f);
+		GateLeafMesh->SetRelativeLocation(FVector::ZeroVector);
+	}
+}
+
+void AMechanicalGateActor::SetGateState(EMechanismGateState NewState)
+{
+	if (GateState != NewState)
+	{
+		GateState = NewState;
+		OnGateStateChanged.Broadcast(this, GateState);
+	}
+}
+
+void AMechanicalGateActor::ApplyLeafCollisionAndVisuals()
+{
+	if (GateLeafCollider)
+	{
+		const bool bDoorwayOpen = (GateState == EMechanismGateState::Open) || (GateState == EMechanismGateState::ClosingBlocked);
+		GateLeafCollider->SetCollisionEnabled(bDoorwayOpen ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+	}
+
+	if (GateLeafMesh && !HasAnyFlags(RF_ClassDefaultObject))
+	{
+		if (!LeafMaterial && BaseMaterial)
+		{
+			LeafMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+			if (LeafMaterial)
+			{
+				GateLeafMesh->SetMaterial(0, LeafMaterial);
+			}
+		}
+		if (LeafMaterial)
+		{
+			FLinearColor Color = ClosedColor;
+			if (GateState == EMechanismGateState::ClosingBlocked)
+			{
+				Color = BlockedColor;
+			}
+			else if (GateState == EMechanismGateState::Open || GateState == EMechanismGateState::Opening)
+			{
+				Color = OpenColor;
+			}
+			LeafMaterial->SetVectorParameterValue(TEXT("Color"), Color);
+		}
+	}
+}

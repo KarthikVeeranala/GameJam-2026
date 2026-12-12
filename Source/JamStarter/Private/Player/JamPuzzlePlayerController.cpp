@@ -135,11 +135,26 @@ void AJamPuzzlePlayerController::EnsureGameplayHUD()
 	if (ActiveGameplayHUD)
 	{
 		ActiveGameplayHUD->AddToViewport(0);
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			if (UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
+			{
+				// Fallback HUD provides immediate modal tutorial dismissal; production WBP_GameHUD keeps non-blocking banner fallback unless opted in.
+				RunSub->SetTutorialPresentationReady(ActiveGameplayHUD->IsA<UJamFallbackHUDWidget>());
+			}
+		}
 	}
 }
 
 void AJamPuzzlePlayerController::DestroyGameplayHUD()
 {
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
+		{
+			RunSub->SetTutorialPresentationReady(false);
+		}
+	}
 	if (IsValid(ActiveGameplayHUD))
 	{
 		ActiveGameplayHUD->RemoveFromParent();
@@ -437,6 +452,17 @@ void AJamPuzzlePlayerController::RefreshGameplayInputMode()
 
 void AJamPuzzlePlayerController::HandlePauseTriggered()
 {
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
+		{
+			if (RunSub->IsTutorialModalActive())
+			{
+				RunSub->DismissActiveTutorial();
+				return;
+			}
+		}
+	}
 	TogglePauseGame();
 }
 

@@ -11,9 +11,11 @@ class UMaterialInterface;
 class USceneComponent;
 class UStaticMeshComponent;
 class UTextRenderComponent;
+class USoundBase;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnBlockPropertyAppliedSignature, EPuzzleProperty, AppliedProperty);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnBlockDestroyedSignature, APropertyBlock*, DestroyedBlock);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnBlockPropertyLockedSignature, APropertyBlock*, LockedBlock, EPuzzleGroup, Group, EPuzzleProperty, LockedProperty);
 
 /**
  * Universal reusable puzzle block actor.
@@ -36,6 +38,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Puzzle Block|Events")
 	FOnBlockDestroyedSignature OnBlockDestroyed;
 
+	/** Fired when a lockable block permanently locks into an eligible property during player manipulation. */
+	UPROPERTY(BlueprintAssignable, Category = "Puzzle Block|Events")
+	FOnBlockPropertyLockedSignature OnPropertyLocked;
+
 	UFUNCTION(BlueprintPure, Category = "Puzzle Block")
 	EPuzzleGroup GetGroup() const { return Group; }
 
@@ -53,6 +59,26 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Puzzle Block|State")
 	bool IsAlive() const { return bIsAlive; }
 
+	/** Returns true if this block is configured to lock on eligible player transformations. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle Block|Locking")
+	bool CanPermanentlyLockProperty() const { return bCanPermanentlyLockProperty; }
+
+	/** Returns the bitmask of properties that can trigger permanent locking on this instance. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle Block|Locking")
+	uint8 GetAllowedLockPropertiesMask() const { return AllowedLockProperties; }
+
+	/** Returns true if applying CandidateProperty by player manipulation would permanently lock this instance. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle Block|Locking")
+	bool WouldPropertyTriggerLock(EPuzzleProperty CandidateProperty) const;
+
+	/** Returns true once this block instance has permanently locked its property for the current room attempt. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle Block|Locking")
+	bool IsPropertyLocked() const { return bIsPropertyLocked; }
+
+	/** Returns the locked property when IsPropertyLocked() is true, or Neutral otherwise. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle Block|Locking")
+	EPuzzleProperty GetLockedProperty() const { return LockedProperty; }
+
 	/** Returns true when this block is currently eligible for Green laser grab (Sprint 1B). */
 	UFUNCTION(BlueprintPure, Category = "Puzzle Block|State")
 	bool CanGrab() const { return bIsAlive && CurrentProperty == EPuzzleProperty::Green; }
@@ -66,8 +92,8 @@ public:
 	/** Returns the query-only laser targeting collider. */
 	UBoxComponent* GetLaserTargetCollider() const { return LaserTargetCollider; }
 
-	/** Applies property state from ARoomManager/UJamRunSubsystem. Internal authoritative path only. */
-	void ApplyProperty(EPuzzleProperty NewProperty);
+	/** Applies property state from ARoomManager/UJamRunSubsystem. Internal authoritative path only. Returns true if changed. */
+	bool ApplyProperty(EPuzzleProperty NewProperty, bool bFromPlayerManipulation = false);
 
 	/** Restores transform, visibility, collision, living status, and property from room entry snapshot. */
 	void RestoreFromEntrySnapshot(const FTransform& InitialTransform, EPuzzleProperty RestoredProperty);
@@ -88,6 +114,9 @@ public:
 #if WITH_AUTOMATION_TESTS
 	/** Configures test block metadata prior to FinishSpawning/BeginPlay. */
 	void ConfigureForTest(EPuzzleGroup InGroup, FName InBlockId, const FVector& InDimensions);
+
+	/** Configures permanent property-locking rules for automated tests. */
+	void ConfigureLockingForTest(bool bInCanLock, uint8 InAllowedLockPropertiesMask);
 #endif
 
 protected:
@@ -106,6 +135,18 @@ protected:
 	/** Full block dimensions in Unreal units (cm): X width, Y depth, Z height. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle Block", meta = (ClampMin = "20.0"))
 	FVector BlockDimensions = FVector(100.0f, 100.0f, 100.0f);
+
+	/** When true, the first player-triggered group change into AllowedLockProperties permanently locks this block for the room attempt. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle Block|Locking")
+	bool bCanPermanentlyLockProperty = false;
+
+	/** Subset of Red/Blue/Green properties eligible to permanently lock this instance. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle Block|Locking", meta = (Bitmask, BitmaskEnum = "/Script/JamStarter.EPuzzlePropertyMask", EditCondition = "bCanPermanentlyLockProperty"))
+	uint8 AllowedLockProperties = 0;
+
+	/** Optional sound cue played when this instance permanently locks. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Puzzle Block|Locking")
+	TObjectPtr<USoundBase> LockConfirmSound;
 
 	/** Thickness of the Blue-only top support cap (clamped to <= half block height). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Puzzle Block|Collision", meta = (ClampMin = "2.0", ClampMax = "20.0"))
@@ -150,6 +191,14 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Puzzle Block|Components")
 	TObjectPtr<UTextRenderComponent> SymbolText;
 
+	/** Non-colliding visual bezel indicating lockable / locked instances. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Puzzle Block|Components")
+	TObjectPtr<UStaticMeshComponent> LockTrimMesh;
+
+	/** Camera-facing lock status indicator (+Y face). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Puzzle Block|Components")
+	TObjectPtr<UTextRenderComponent> LockIndicatorText;
+
 	/** Query-only bounds for cursor/player laser targeting (ignores Pawn). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Puzzle Block|Components")
 	TObjectPtr<UBoxComponent> LaserTargetCollider;
@@ -182,9 +231,18 @@ private:
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Puzzle Block|State", meta = (AllowPrivateAccess = "true"))
 	bool bIsAlive = true;
 
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Puzzle Block|Locking", meta = (AllowPrivateAccess = "true"))
+	bool bIsPropertyLocked = false;
+
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Puzzle Block|Locking", meta = (AllowPrivateAccess = "true"))
+	EPuzzleProperty LockedProperty = EPuzzleProperty::Neutral;
+
 	bool bIsPreviewHighlighted = false;
 	EPuzzleProperty PreviewHighlightProperty = EPuzzleProperty::Neutral;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> DynamicMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> LockTrimMaterial;
 };

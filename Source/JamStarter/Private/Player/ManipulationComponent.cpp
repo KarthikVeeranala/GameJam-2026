@@ -45,6 +45,7 @@ void UManipulationComponent::BeginPlay()
 	Super::BeginPlay();
 	EnsureLaserBeamMesh();
 	BindSubsystemDelegates();
+	EnsureLegalSelectedProperty();
 	ClearTargetingState(false);
 }
 
@@ -397,6 +398,13 @@ bool UManipulationComponent::SelectProperty(EPuzzleProperty NewProperty)
 		return false;
 	}
 
+	if (!IsPropertySelectable(NewProperty))
+	{
+		LastFeedbackMessage = JamPuzzleUtils::GetRejectionDisplayText(EManipulationRejectionReason::PropertyUnavailable);
+		OnManipulationFeedback.Broadcast(false, EManipulationRejectionReason::PropertyUnavailable, LastFeedbackMessage);
+		return false;
+	}
+
 	if (SelectedProperty != NewProperty)
 	{
 		SelectedProperty = NewProperty;
@@ -454,10 +462,29 @@ bool UManipulationComponent::ConfirmManipulation()
 	const bool bApplied = RunSub->TryChangeGroupProperty(Target->GetGroup(), SelectedProperty);
 	if (bApplied)
 	{
-		LastFeedbackMessage = FString::Printf(TEXT("%s -> %s (-%d pt)"),
-			*JamPuzzleUtils::GetGroupSymbolText(Target->GetGroup()),
-			*JamPuzzleUtils::GetPropertyDisplayText(SelectedProperty),
-			Cost);
+		int32 UnlockedCount = 0;
+		int32 LockedCount = 0;
+		int32 IgnoredNewlyLocked = 0;
+		if (const ARoomManager* RoomMgr = ARoomManager::FindForWorld(GetWorld()))
+		{
+			RoomMgr->EvaluateGroupImpactForProperty(Target->GetGroup(), SelectedProperty, UnlockedCount, LockedCount, IgnoredNewlyLocked);
+		}
+		if (LockedCount > 0)
+		{
+			LastFeedbackMessage = FString::Printf(TEXT("%s -> %s (-%d pt, %d unlocked, %d locked)"),
+				*JamPuzzleUtils::GetGroupSymbolText(Target->GetGroup()),
+				*JamPuzzleUtils::GetPropertyDisplayText(SelectedProperty),
+				Cost,
+				UnlockedCount,
+				LockedCount);
+		}
+		else
+		{
+			LastFeedbackMessage = FString::Printf(TEXT("%s -> %s (-%d pt)"),
+				*JamPuzzleUtils::GetGroupSymbolText(Target->GetGroup()),
+				*JamPuzzleUtils::GetPropertyDisplayText(SelectedProperty),
+				Cost);
+		}
 		OnManipulationFeedback.Broadcast(true, EManipulationRejectionReason::None, LastFeedbackMessage);
 	}
 
@@ -998,6 +1025,44 @@ UJamRunSubsystem* UManipulationComponent::GetRunSubsystem() const
 	return GI ? GI->GetSubsystem<UJamRunSubsystem>() : nullptr;
 }
 
+uint8 UManipulationComponent::GetAllowedPropertiesMask() const
+{
+	if (const UJamRunSubsystem* RunSub = GetRunSubsystem())
+	{
+		return RunSub->GetCurrentAllowedPropertiesMask();
+	}
+	return JamPuzzleUtils::AllPropertiesMask;
+}
+
+bool UManipulationComponent::IsPropertySelectable(EPuzzleProperty Property) const
+{
+	if (!JamPuzzleUtils::IsSelectableProperty(Property))
+	{
+		return false;
+	}
+	if (const UJamRunSubsystem* RunSub = GetRunSubsystem())
+	{
+		return RunSub->IsPropertyUnlocked(Property);
+	}
+	return true;
+}
+
+void UManipulationComponent::EnsureLegalSelectedProperty()
+{
+	if (IsPropertySelectable(SelectedProperty))
+	{
+		return;
+	}
+
+	EPuzzleProperty Fallback = JamPuzzleUtils::GetFirstAllowedProperty(GetAllowedPropertiesMask());
+	if (Fallback != SelectedProperty)
+	{
+		SelectedProperty = Fallback;
+		OnSelectedPropertyChanged.Broadcast(SelectedProperty);
+	}
+	RefreshPreviewState(true);
+}
+
 void UManipulationComponent::BindSubsystemDelegates()
 {
 	UJamRunSubsystem* RunSub = GetRunSubsystem();
@@ -1009,6 +1074,7 @@ void UManipulationComponent::BindSubsystemDelegates()
 	UnbindSubsystemDelegates();
 	RunSub->OnGroupPropertyChanged.AddUniqueDynamic(this, &UManipulationComponent::HandleSubsystemGroupPropertyChanged);
 	RunSub->OnManipulationPointsChanged.AddUniqueDynamic(this, &UManipulationComponent::HandleSubsystemManipulationPointsChanged);
+	RunSub->OnAllowedPropertiesChanged.AddUniqueDynamic(this, &UManipulationComponent::HandleSubsystemAllowedPropertiesChanged);
 	BoundRunSubsystem = RunSub;
 }
 
@@ -1018,15 +1084,22 @@ void UManipulationComponent::UnbindSubsystemDelegates()
 	{
 		RunSub->OnGroupPropertyChanged.RemoveDynamic(this, &UManipulationComponent::HandleSubsystemGroupPropertyChanged);
 		RunSub->OnManipulationPointsChanged.RemoveDynamic(this, &UManipulationComponent::HandleSubsystemManipulationPointsChanged);
+		RunSub->OnAllowedPropertiesChanged.RemoveDynamic(this, &UManipulationComponent::HandleSubsystemAllowedPropertiesChanged);
 	}
 	BoundRunSubsystem = nullptr;
+}
+
+void UManipulationComponent::HandleSubsystemAllowedPropertiesChanged(uint8 NewAllowedPropertiesMask)
+{
+	EnsureLegalSelectedProperty();
 }
 
 void UManipulationComponent::HandleSubsystemGroupPropertyChanged(EPuzzleGroup Group, EPuzzleProperty OldProperty, EPuzzleProperty NewProperty)
 {
 	if (APropertyBlock* ActiveHeld = HeldBlock.Get())
 	{
-		if (ActiveHeld->GetGroup() == Group && NewProperty != EPuzzleProperty::Green)
+		// Bind-order safe: locked Green blocks retain Green and stay attached; unlocked blocks changing away release cleanly.
+		if (!ActiveHeld->IsAlive() || !ActiveHeld->CanGrab() || (!ActiveHeld->IsPropertyLocked() && ActiveHeld->GetGroup() == Group && NewProperty != EPuzzleProperty::Green))
 		{
 			ReleaseHeldBlock();
 		}
@@ -1065,7 +1138,11 @@ void UManipulationComponent::RefreshPreviewState(bool bForceBroadcast)
 		NewState.bHasDirectTarget = true;
 		NewState.TargetBlock = Target;
 		NewState.TargetGroup = Target->GetGroup();
-		NewState.CurrentProperty = Target->GetCurrentProperty();
+		NewState.GroupProperty = RunSub ? RunSub->GetGroupProperty(NewState.TargetGroup) : Target->GetCurrentProperty();
+		NewState.CurrentProperty = NewState.GroupProperty;
+		NewState.TargetEffectiveProperty = Target->GetCurrentProperty();
+		NewState.bIsTargetLocked = Target->IsPropertyLocked();
+		NewState.TargetLockedProperty = Target->GetLockedProperty();
 		NewState.bTargetValid = bHasValidDirectTarget;
 
 		if (!bHasValidDirectTarget)
@@ -1085,11 +1162,17 @@ void UManipulationComponent::RefreshPreviewState(bool bForceBroadcast)
 
 			if (ARoomManager* RoomMgr = ARoomManager::FindForWorld(GetWorld()))
 			{
-				const TArray<APropertyBlock*> LivingGroupBlocks = RoomMgr->GetLivingBlocksForGroup(NewState.TargetGroup);
-				NewState.AffectedLivingBlockCount = LivingGroupBlocks.Num();
+				int32 UnlockedCount = 0;
+				int32 LockedCount = 0;
+				int32 NewlyLockingCount = 0;
+				RoomMgr->EvaluateGroupImpactForProperty(NewState.TargetGroup, SelectedProperty, UnlockedCount, LockedCount, NewlyLockingCount);
+				NewState.UnlockedAffectedBlockCount = UnlockedCount;
+				NewState.AffectedLivingBlockCount = UnlockedCount;
+				NewState.LockedUnaffectedBlockCount = LockedCount;
+				NewState.NewlyLockingBlockCount = NewlyLockingCount;
 				if (bCanChange)
 				{
-					DesiredHighlightBlocks = LivingGroupBlocks;
+					DesiredHighlightBlocks = RoomMgr->GetUnlockedLivingBlocksForGroup(NewState.TargetGroup);
 				}
 			}
 		}
@@ -1123,9 +1206,16 @@ void UManipulationComponent::RefreshPreviewState(bool bForceBroadcast)
 		(CurrentPreviewState.TargetBlock != NewState.TargetBlock) ||
 		(CurrentPreviewState.TargetGroup != NewState.TargetGroup) ||
 		(CurrentPreviewState.CurrentProperty != NewState.CurrentProperty) ||
+		(CurrentPreviewState.GroupProperty != NewState.GroupProperty) ||
+		(CurrentPreviewState.TargetEffectiveProperty != NewState.TargetEffectiveProperty) ||
+		(CurrentPreviewState.bIsTargetLocked != NewState.bIsTargetLocked) ||
+		(CurrentPreviewState.TargetLockedProperty != NewState.TargetLockedProperty) ||
 		(CurrentPreviewState.PreviewProperty != NewState.PreviewProperty) ||
 		(CurrentPreviewState.PointCost != NewState.PointCost) ||
 		(CurrentPreviewState.AffectedLivingBlockCount != NewState.AffectedLivingBlockCount) ||
+		(CurrentPreviewState.UnlockedAffectedBlockCount != NewState.UnlockedAffectedBlockCount) ||
+		(CurrentPreviewState.LockedUnaffectedBlockCount != NewState.LockedUnaffectedBlockCount) ||
+		(CurrentPreviewState.NewlyLockingBlockCount != NewState.NewlyLockingBlockCount) ||
 		(CurrentPreviewState.bHasDirectTarget != NewState.bHasDirectTarget) ||
 		(CurrentPreviewState.bTargetValid != NewState.bTargetValid) ||
 		(CurrentPreviewState.bIsValidChange != NewState.bIsValidChange) ||

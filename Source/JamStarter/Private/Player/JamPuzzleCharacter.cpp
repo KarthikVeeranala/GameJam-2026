@@ -409,6 +409,7 @@ FWallStairwellPromptState AJamPuzzleCharacter::GetWallStairwellPromptState() con
 			if (Stairwell->IsActorAtBottomEntry(this))
 			{
 				State.bHasPrompt = true;
+				State.bIsAvailable = true;
 				State.HintText = TEXT("[W] Enter Wall Stairs");
 				State.DoorwayWorldLocation = Stairwell->GetBottomThresholdWorld();
 				return State;
@@ -416,8 +417,18 @@ FWallStairwellPromptState AJamPuzzleCharacter::GetWallStairwellPromptState() con
 			if (Stairwell->IsActorAtTopEntry(this))
 			{
 				State.bHasPrompt = true;
+				State.bIsAvailable = true;
 				State.HintText = TEXT("[S] Descend Wall Stairs");
 				State.DoorwayWorldLocation = Stairwell->GetTopThresholdWorld();
+				return State;
+			}
+			FVector LockedDoorLoc = FVector::ZeroVector;
+			if (Stairwell->IsActorAtLockedDoorway(this, LockedDoorLoc))
+			{
+				State.bHasPrompt = true;
+				State.bIsAvailable = false;
+				State.HintText = TEXT("Wall Stairs Locked (Requires Mechanism)");
+				State.DoorwayWorldLocation = LockedDoorLoc;
 				return State;
 			}
 		}
@@ -442,6 +453,7 @@ void AJamPuzzleCharacter::RefreshWallStairwellHint()
 	const bool bStateChanged =
 		NewState.bHasPrompt != CachedWallStairwellPromptState.bHasPrompt ||
 		NewState.bIsTraversing != CachedWallStairwellPromptState.bIsTraversing ||
+		NewState.bIsAvailable != CachedWallStairwellPromptState.bIsAvailable ||
 		!NewState.HintText.Equals(CachedWallStairwellPromptState.HintText, ESearchCase::CaseSensitive) ||
 		!NewState.DoorwayWorldLocation.Equals(CachedWallStairwellPromptState.DoorwayWorldLocation, 1.0f);
 

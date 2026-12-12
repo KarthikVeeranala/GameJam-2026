@@ -1,6 +1,10 @@
 #include "World/WallStairwellActor.h"
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Player/JamPuzzleCharacter.h"
+#include "World/MechanismReceiverComponent.h"
 
 AWallStairwellActor::AWallStairwellActor()
 {
@@ -23,6 +27,8 @@ AWallStairwellActor::AWallStairwellActor()
 	TopTrigger->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 	TopTrigger->SetGenerateOverlapEvents(true);
 
+	MechanismReceiver = CreateDefaultSubobject<UJamMechanismReceiverComponent>(TEXT("MechanismReceiver"));
+
 	SynchronizeTriggers();
 }
 
@@ -35,7 +41,40 @@ void AWallStairwellActor::OnConstruction(const FTransform& Transform)
 void AWallStairwellActor::BeginPlay()
 {
 	Super::BeginPlay();
+	if (MechanismReceiver)
+	{
+		MechanismReceiver->OnMechanismActivationChanged.AddUniqueDynamic(this, &AWallStairwellActor::HandleMechanismActivationChanged);
+	}
 	SynchronizeTriggers();
+}
+
+void AWallStairwellActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (MechanismReceiver)
+	{
+		MechanismReceiver->OnMechanismActivationChanged.RemoveDynamic(this, &AWallStairwellActor::HandleMechanismActivationChanged);
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void AWallStairwellActor::HandleMechanismActivationChanged(bool bIsActivated)
+{
+	if (UWorld* World = GetWorld())
+	{
+		if (AJamPuzzleCharacter* JamChar = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0)))
+		{
+			JamChar->RefreshWallStairwellHint();
+		}
+	}
+}
+
+bool AWallStairwellActor::IsStairwellAvailable() const
+{
+	if (!bRequireMechanismActivation)
+	{
+		return true;
+	}
+	return MechanismReceiver && MechanismReceiver->IsActivated();
 }
 
 void AWallStairwellActor::SynchronizeTriggers()
@@ -56,12 +95,31 @@ void AWallStairwellActor::SynchronizeTriggers()
 
 bool AWallStairwellActor::IsActorAtBottomEntry(const AActor* TestActor) const
 {
-	return IsValid(TestActor) && BottomTrigger && BottomTrigger->IsOverlappingActor(TestActor);
+	return IsStairwellAvailable() && IsValid(TestActor) && BottomTrigger && BottomTrigger->IsOverlappingActor(TestActor);
 }
 
 bool AWallStairwellActor::IsActorAtTopEntry(const AActor* TestActor) const
 {
-	return bAllowDescendFromTop && IsValid(TestActor) && TopTrigger && TopTrigger->IsOverlappingActor(TestActor);
+	return IsStairwellAvailable() && bAllowDescendFromTop && IsValid(TestActor) && TopTrigger && TopTrigger->IsOverlappingActor(TestActor);
+}
+
+bool AWallStairwellActor::IsActorAtLockedDoorway(const AActor* TestActor, FVector& OutDoorwayLocation) const
+{
+	if (IsStairwellAvailable() || !IsValid(TestActor))
+	{
+		return false;
+	}
+	if (BottomTrigger && BottomTrigger->IsOverlappingActor(TestActor))
+	{
+		OutDoorwayLocation = GetBottomThresholdWorld();
+		return true;
+	}
+	if (bAllowDescendFromTop && TopTrigger && TopTrigger->IsOverlappingActor(TestActor))
+	{
+		OutDoorwayLocation = GetTopThresholdWorld();
+		return true;
+	}
+	return false;
 }
 
 void AWallStairwellActor::BuildTraversalPath(bool bAscending, float CapsuleHalfHeight, TArray<FVector>& OutWaypoints) const

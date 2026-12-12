@@ -12,6 +12,7 @@ void UJamRunSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	ResetCampaignRoomsToDefault();
+	ResetTutorialCatalogToDefault();
 	ResetRunState();
 }
 
@@ -30,6 +31,11 @@ void UJamRunSubsystem::Deinitialize()
 	OnManipulationCommitted.Clear();
 	OnTutorialMessageRequested.Clear();
 	OnTutorialMessageCleared.Clear();
+	OnAllowedPropertiesChanged.Clear();
+	OnBlockPropertyLocked.Clear();
+	OnTutorialDefinitionPresented.Clear();
+	OnTutorialDismissed.Clear();
+	OnTutorialReplayAvailabilityChanged.Clear();
 	ActiveRoomManager.Reset();
 	Super::Deinitialize();
 }
@@ -44,11 +50,39 @@ EPuzzleProperty UJamRunSubsystem::GetGroupProperty(EPuzzleGroup Group) const
 	return EPuzzleProperty::Neutral;
 }
 
+bool UJamRunSubsystem::IsPropertyUnlocked(EPuzzleProperty Property) const
+{
+	return JamPuzzleUtils::IsSelectableProperty(Property) &&
+		JamPuzzleUtils::IsPropertyInMask(CurrentAllowedPropertiesMask, Property);
+}
+
+EPuzzleProperty UJamRunSubsystem::GetFirstAllowedProperty() const
+{
+	return JamPuzzleUtils::GetFirstAllowedProperty(CurrentAllowedPropertiesMask);
+}
+
+void UJamRunSubsystem::SetCurrentAllowedPropertiesMask(uint8 NewMask)
+{
+	const uint8 SanitizedMask = NewMask & JamPuzzleUtils::AllPropertiesMask;
+	if (CurrentAllowedPropertiesMask != SanitizedMask)
+	{
+		CurrentAllowedPropertiesMask = SanitizedMask;
+		OnAllowedPropertiesChanged.Broadcast(CurrentAllowedPropertiesMask);
+	}
+}
+
 bool UJamRunSubsystem::CanChangeGroupProperty(EPuzzleGroup Group, EPuzzleProperty NewProperty, EManipulationRejectionReason& OutReason, int32& OutCost) const
 {
 	if (!JamPuzzleUtils::IsSelectableProperty(NewProperty))
 	{
 		OutReason = EManipulationRejectionReason::NonSelectableProperty;
+		OutCost = 0;
+		return false;
+	}
+
+	if (!IsPropertyUnlocked(NewProperty))
+	{
+		OutReason = EManipulationRejectionReason::PropertyUnavailable;
 		OutCost = 0;
 		return false;
 	}
@@ -97,8 +131,13 @@ bool UJamRunSubsystem::TryChangeGroupProperty(EPuzzleGroup Group, EPuzzlePropert
 	PointsSpentInCurrentRoom += Cost;
 	GroupProperties[Index] = NewProperty;
 
-	const ARoomManager* RoomMgr = GetActiveRoomManager();
-	const int32 AffectedLivingCount = RoomMgr ? RoomMgr->GetLivingBlocksForGroup(Group).Num() : 0;
+	int32 UnlockedAffectedCount = 0;
+	int32 LockedUnaffectedCount = 0;
+	TArray<FName> NewlyLockedIds;
+	if (ARoomManager* RoomMgr = GetActiveRoomManager())
+	{
+		RoomMgr->PropagateAuthoritativeGroupChange(Group, NewProperty, true, UnlockedAffectedCount, LockedUnaffectedCount, NewlyLockedIds);
+	}
 
 	OnManipulationPointsChanged.Broadcast(OldBalance, ManipulationPoints);
 	OnRoomPointsSpentChanged.Broadcast(OldSpentInRoom, PointsSpentInCurrentRoom);
@@ -108,9 +147,18 @@ bool UJamRunSubsystem::TryChangeGroupProperty(EPuzzleGroup Group, EPuzzlePropert
 	CommittedInfo.Group = Group;
 	CommittedInfo.OldProperty = OldProperty;
 	CommittedInfo.NewProperty = NewProperty;
-	CommittedInfo.AffectedLivingBlockCount = AffectedLivingCount;
+	CommittedInfo.AffectedLivingBlockCount = UnlockedAffectedCount;
+	CommittedInfo.UnlockedAffectedBlockCount = UnlockedAffectedCount;
+	CommittedInfo.LockedUnaffectedBlockCount = LockedUnaffectedCount;
+	CommittedInfo.NewlyLockedBlockCount = NewlyLockedIds.Num();
+	CommittedInfo.NewlyLockedBlockIds = NewlyLockedIds;
 	CommittedInfo.PointsSpent = Cost;
 	OnManipulationCommitted.Broadcast(CommittedInfo);
+
+	for (const FName& LockedId : NewlyLockedIds)
+	{
+		OnBlockPropertyLocked.Broadcast(LockedId, Group, NewProperty);
+	}
 	return true;
 }
 
@@ -125,6 +173,12 @@ void UJamRunSubsystem::ConfigureCampaignRooms(const TArray<FRoomCampaignEntry>& 
 		{
 			CurrentRoomObjective = CampaignRooms[CurrentRoomIndex].RoomObjective;
 		}
+		const ARoomManager* ActiveMgr = GetActiveRoomManager();
+		const uint8 DesiredMask = (ActiveMgr && ActiveMgr->bOverrideAllowedProperties)
+			? ActiveMgr->AllowedPropertiesOverrideMask
+			: CampaignRooms[CurrentRoomIndex].AllowedPropertiesMask;
+		RoomEntryAllowedPropertiesMask = DesiredMask & JamPuzzleUtils::AllPropertiesMask;
+		SetCurrentAllowedPropertiesMask(DesiredMask);
 	}
 	else if (CurrentRoomIndex >= CampaignRooms.Num())
 	{
@@ -197,15 +251,20 @@ void UJamRunSubsystem::ResetRunState()
 		CurrentRoomId = CampaignRooms[0].RoomId;
 		CurrentRoomDisplayName = CampaignRooms[0].RoomDisplayName;
 		CurrentRoomObjective = CampaignRooms[0].RoomObjective;
+		RoomEntryAllowedPropertiesMask = CampaignRooms[0].AllowedPropertiesMask & JamPuzzleUtils::AllPropertiesMask;
 	}
 	else
 	{
 		CurrentRoomId = NAME_None;
 		CurrentRoomDisplayName = FText::GetEmpty();
 		CurrentRoomObjective = FText::FromString(TEXT("Reach the chamber exit."));
+		RoomEntryAllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
 	}
+	SetCurrentAllowedPropertiesMask(RoomEntryAllowedPropertiesMask);
 
 	ClearTutorialMessage(NAME_None);
+	ClearActiveTutorialModalInternal(false, false);
+	IntroducedTutorialIds.Reset();
 
 	if (OldBalance != ManipulationPoints)
 	{
@@ -386,6 +445,7 @@ bool UJamRunSubsystem::RequestRetryCurrentRoom()
 	{
 		GroupProperties[Index] = RoomEntryGroupProperties[Index];
 	}
+	SetCurrentAllowedPropertiesMask(RoomEntryAllowedPropertiesMask);
 	ManipulationPoints = RoomEntryManipulationPoints;
 	PointsSpentInCurrentRoom = 0;
 	PendingNextMapName = NAME_None;
@@ -396,6 +456,7 @@ bool UJamRunSubsystem::RequestRetryCurrentRoom()
 	bIsPaused = false;
 
 	ClearTutorialMessage(NAME_None);
+	ClearActiveTutorialModalInternal(false, false);
 	RoomMgr->RestoreEntrySnapshot();
 	SetLifecycleState(ERoomLifecycleState::Playing);
 
@@ -474,6 +535,8 @@ void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapNam
 	ClearTutorialMessage(NAME_None);
 
 	const int32 MatchedIndex = FindCampaignRoomIndexByMapName(MapName);
+	uint8 ResolvedAllowedMask = JamPuzzleUtils::AllPropertiesMask;
+	FName PendingEntryTutorialId = NAME_None;
 	if (MatchedIndex != INDEX_NONE)
 	{
 		CurrentRoomIndex = MatchedIndex;
@@ -483,6 +546,8 @@ void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapNam
 		CurrentRoomObjective = !AuthoredObjective.IsEmpty()
 			? AuthoredObjective
 			: (!Entry.RoomObjective.IsEmpty() ? Entry.RoomObjective : FText::FromString(TEXT("Reach the chamber exit.")));
+		ResolvedAllowedMask = Entry.AllowedPropertiesMask;
+		PendingEntryTutorialId = Entry.EntryTutorialId;
 	}
 	else
 	{
@@ -494,6 +559,13 @@ void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapNam
 			? AuthoredObjective
 			: FText::FromString(TEXT("Reach the chamber exit."));
 	}
+
+	if (RoomManager && RoomManager->bOverrideAllowedProperties)
+	{
+		ResolvedAllowedMask = RoomManager->AllowedPropertiesOverrideMask;
+	}
+	RoomEntryAllowedPropertiesMask = ResolvedAllowedMask & JamPuzzleUtils::AllPropertiesMask;
+	SetCurrentAllowedPropertiesMask(RoomEntryAllowedPropertiesMask);
 
 	if (OldSpentInRoom != PointsSpentInCurrentRoom)
 	{
@@ -530,6 +602,11 @@ void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapNam
 
 	SetLifecycleState(ERoomLifecycleState::Playing);
 	OnRoomEntered.Broadcast(CurrentRoomIndex, GetCurrentRoomNumber(), GetTotalRoomCount(), CurrentRoomDisplayName, ManipulationPoints);
+
+	if (!PendingEntryTutorialId.IsNone())
+	{
+		TriggerTutorial(PendingEntryTutorialId, false);
+	}
 }
 
 bool UJamRunSubsystem::TriggerRoomCompletion(ARoomExitActor* ExitActor, FName ExplicitNextMapName, int32 ExplicitBonusPoints)
@@ -718,6 +795,237 @@ void UJamRunSubsystem::ClearTutorialMessage(FName MessageId)
 	ActiveTutorialMessageId = NAME_None;
 	ActiveTutorialMessageText = FText::GetEmpty();
 	OnTutorialMessageCleared.Broadcast(ClearedId);
+}
+
+void UJamRunSubsystem::ConfigureTutorials(const TArray<FTutorialDefinition>& NewTutorials)
+{
+	TutorialCatalog = NewTutorials;
+}
+
+void UJamRunSubsystem::ResetTutorialCatalogToDefault()
+{
+	TutorialCatalog.Reset();
+
+	auto AddDef = [this](FName Id, const TCHAR* Title, const TCHAR* Body, const TCHAR* Inputs, ETutorialTriggerCondition Cond)
+	{
+		FTutorialDefinition Def;
+		Def.TutorialId = Id;
+		Def.DisplayTitle = FText::FromString(Title);
+		Def.ExplanationText = FText::FromString(Body);
+		Def.InputInstructions = FText::FromString(Inputs);
+		Def.TriggerCondition = Cond;
+		Def.bAllowReplay = true;
+		Def.bPauseGameplayWhileDisplayed = true;
+		TutorialCatalog.Add(Def);
+	};
+
+	AddDef(TEXT("Tut_BlueSupport"), TEXT("Blue Property: Solid Support"),
+		TEXT("Transform linked blocks into Blue to create solid platforms and bridges you can stand and jump across."),
+		TEXT("[2] Select Blue  |  [LMB] Transform Linked Group"), ETutorialTriggerCondition::OnRoomEntered);
+	AddDef(TEXT("Tut_RedDestruct"), TEXT("Red Property: Destructible Obstacles"),
+		TEXT("Transform blocks into Red to shatter individual obstacles or drop safely when landing atop them."),
+		TEXT("[1] Select Red  |  [LMB] Apply Group  |  [E] Shatter Targeted Red Block"), ETutorialTriggerCondition::TriggerVolume);
+	AddDef(TEXT("Tut_GreenPushPull"), TEXT("Green Property: Movable Blocks & Plates"),
+		TEXT("Green blocks can be pushed or pulled horizontally along their supporting platform onto pressure plates."),
+		TEXT("[3] Select Green  |  [E] Grab/Release  |  [A/D] Push or Pull"), ETutorialTriggerCondition::TriggerVolume);
+	AddDef(TEXT("Tut_PropertyLocking"), TEXT("Property Locking"),
+		TEXT("Lockable blocks permanently retain their first eligible transformation for the room attempt, while still letting you retarget their group."),
+		TEXT("Transform a bordered lockable block into its marked color"), ETutorialTriggerCondition::TriggerVolume);
+	AddDef(TEXT("Tut_PressurePlatesAndGates"), TEXT("Pressure Plates & Mechanisms"),
+		TEXT("Hold and Timed plates require Green blocks; Latch plates stay locked on once triggered by you or a Green block."),
+		TEXT("Slide Green blocks onto floor plates to open linked gates and stairwells"), ETutorialTriggerCondition::TriggerVolume);
+}
+
+void UJamRunSubsystem::RegisterTutorialDefinition(const FTutorialDefinition& Definition)
+{
+	if (Definition.TutorialId.IsNone())
+	{
+		return;
+	}
+	for (FTutorialDefinition& Existing : TutorialCatalog)
+	{
+		if (Existing.TutorialId == Definition.TutorialId)
+		{
+			Existing = Definition;
+			return;
+		}
+	}
+	TutorialCatalog.Add(Definition);
+}
+
+void UJamRunSubsystem::SetTutorialPresentationReady(bool bIsReady)
+{
+	bTutorialPresentationReady = bIsReady;
+}
+
+const FTutorialDefinition* UJamRunSubsystem::FindTutorialDefinition(FName TutorialId) const
+{
+	if (TutorialId.IsNone())
+	{
+		return nullptr;
+	}
+	for (const FTutorialDefinition& Def : TutorialCatalog)
+	{
+		if (Def.TutorialId == TutorialId)
+		{
+			return &Def;
+		}
+	}
+	return nullptr;
+}
+
+bool UJamRunSubsystem::TriggerTutorial(FName TutorialId, bool bForceReplay)
+{
+	const FTutorialDefinition* FoundDef = FindTutorialDefinition(TutorialId);
+	if (!FoundDef)
+	{
+		return false;
+	}
+
+	if (!bForceReplay && IntroducedTutorialIds.Contains(TutorialId))
+	{
+		return false;
+	}
+	if (bForceReplay && !FoundDef->bAllowReplay)
+	{
+		return false;
+	}
+
+	if (bIsTutorialModalActive)
+	{
+		if (ActiveTutorialDefinition.TutorialId == TutorialId)
+		{
+			return false;
+		}
+		DismissActiveTutorial();
+	}
+
+	const FTutorialDefinition DefCopy = *FoundDef;
+	const bool bNewlyIntroduced = !IntroducedTutorialIds.Contains(TutorialId);
+	IntroducedTutorialIds.Add(TutorialId);
+	if (bNewlyIntroduced)
+	{
+		OnTutorialReplayAvailabilityChanged.Broadcast(TutorialId);
+	}
+
+	// Presentation readiness safety gate: never freeze gameplay with an invisible modal deadlock.
+	if (DefCopy.bPauseGameplayWhileDisplayed && !bTutorialPresentationReady)
+	{
+		const FText BannerText = FText::FromString(FString::Printf(TEXT("%s — %s (%s)"),
+			*DefCopy.DisplayTitle.ToString(),
+			*DefCopy.ExplanationText.ToString(),
+			*DefCopy.InputInstructions.ToString()));
+		RequestTutorialMessage(DefCopy.TutorialId, BannerText, 6.0f);
+		OnTutorialDefinitionPresented.Broadcast(DefCopy, bForceReplay);
+		return true;
+	}
+
+	if (!DefCopy.bPauseGameplayWhileDisplayed)
+	{
+		const FText BannerText = FText::FromString(FString::Printf(TEXT("%s — %s"),
+			*DefCopy.DisplayTitle.ToString(),
+			*DefCopy.ExplanationText.ToString()));
+		RequestTutorialMessage(DefCopy.TutorialId, BannerText, 6.0f);
+		OnTutorialDefinitionPresented.Broadcast(DefCopy, bForceReplay);
+		return true;
+	}
+
+	const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+	const bool bAlreadyPaused = bIsPaused || (World && UGameplayStatics::IsGamePaused(World));
+
+	ActiveTutorialDefinition = DefCopy;
+	bIsTutorialModalActive = true;
+	bTutorialModalWasReplay = bForceReplay;
+	bPausedByTutorial = !bAlreadyPaused;
+
+	if (bPausedByTutorial)
+	{
+		RequestPause();
+	}
+
+	if (World)
+	{
+		if (AJamPuzzleCharacter* JamChar = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0)))
+		{
+			if (UManipulationComponent* Manip = JamChar->GetManipulationComponent())
+			{
+				Manip->SetManipulationLockReason(EManipulationLockReason::TutorialModal, true);
+			}
+		}
+	}
+
+	OnTutorialDefinitionPresented.Broadcast(ActiveTutorialDefinition, bForceReplay);
+	return true;
+}
+
+bool UJamRunSubsystem::ReplayTutorial(FName TutorialId)
+{
+	if (!IntroducedTutorialIds.Contains(TutorialId))
+	{
+		return false;
+	}
+	return TriggerTutorial(TutorialId, true);
+}
+
+bool UJamRunSubsystem::DismissActiveTutorial()
+{
+	if (!bIsTutorialModalActive)
+	{
+		return false;
+	}
+	ClearActiveTutorialModalInternal(true, true);
+	return true;
+}
+
+void UJamRunSubsystem::ClearActiveTutorialModalInternal(bool bRestorePauseIfOwned, bool bBroadcastDismiss)
+{
+	if (!bIsTutorialModalActive)
+	{
+		return;
+	}
+
+	const FName DismissedId = ActiveTutorialDefinition.TutorialId;
+	const bool bWasReplay = bTutorialModalWasReplay;
+	const bool bShouldUnpause = bRestorePauseIfOwned && bPausedByTutorial;
+
+	bIsTutorialModalActive = false;
+	bPausedByTutorial = false;
+	bTutorialModalWasReplay = false;
+	ActiveTutorialDefinition = FTutorialDefinition();
+
+	if (const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr)
+	{
+		if (AJamPuzzleCharacter* JamChar = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0)))
+		{
+			if (UManipulationComponent* Manip = JamChar->GetManipulationComponent())
+			{
+				Manip->SetManipulationLockReason(EManipulationLockReason::TutorialModal, false);
+			}
+		}
+	}
+
+	if (bShouldUnpause)
+	{
+		RequestResume();
+	}
+
+	if (bBroadcastDismiss)
+	{
+		OnTutorialDismissed.Broadcast(DismissedId, bWasReplay);
+	}
+}
+
+TArray<FTutorialDefinition> UJamRunSubsystem::GetReplayableTutorials() const
+{
+	TArray<FTutorialDefinition> Result;
+	for (const FTutorialDefinition& Def : TutorialCatalog)
+	{
+		if (Def.bAllowReplay && IntroducedTutorialIds.Contains(Def.TutorialId))
+		{
+			Result.Add(Def);
+		}
+	}
+	return Result;
 }
 
 void UJamRunSubsystem::SetLifecycleState(ERoomLifecycleState NewState)

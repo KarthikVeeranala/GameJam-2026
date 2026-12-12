@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Player/JamCharacterMovementComponent.h"
@@ -45,6 +46,25 @@ APropertyBlock::APropertyBlock()
 	SymbolText->SetTextRenderColor(FColor::White);
 	SymbolText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
+	LockTrimMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LockTrimMesh"));
+	LockTrimMesh->SetupAttachment(RootScene);
+	LockTrimMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	LockTrimMesh->SetGenerateOverlapEvents(false);
+	LockTrimMesh->SetVisibility(false);
+	if (CubeMeshFinder.Succeeded())
+	{
+		LockTrimMesh->SetStaticMesh(CubeMeshFinder.Object);
+	}
+
+	LockIndicatorText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("LockIndicatorText"));
+	LockIndicatorText->SetupAttachment(RootScene);
+	LockIndicatorText->SetHorizontalAlignment(EHTA_Center);
+	LockIndicatorText->SetVerticalAlignment(EVRTA_TextCenter);
+	LockIndicatorText->SetWorldSize(14.0f);
+	LockIndicatorText->SetTextRenderColor(FColor(255, 224, 120));
+	LockIndicatorText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	LockIndicatorText->SetVisibility(false);
+
 	LaserTargetCollider = CreateDefaultSubobject<UBoxComponent>(TEXT("LaserTargetCollider"));
 	LaserTargetCollider->SetupAttachment(RootScene);
 	LaserTargetCollider->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -64,7 +84,7 @@ APropertyBlock::APropertyBlock()
 	BodyCollider->CanCharacterStepUpOn = ECB_No;
 	BodyCollider->SetWalkableSlopeOverride(FWalkableSlopeOverride(WalkableSlope_Unwalkable, 0.0f));
 	BodyCollider->ComponentTags.Add(UJamCharacterMovementComponent::NonBlueBodyTag);
-	BodyCollider->SetGenerateOverlapEvents(false);
+	BodyCollider->SetGenerateOverlapEvents(true);
 
 	RedTopTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("RedTopTrigger"));
 	RedTopTrigger->SetupAttachment(RootScene);
@@ -100,6 +120,8 @@ void APropertyBlock::BeginPlay()
 	}
 
 	bIsAlive = true;
+	bIsPropertyLocked = false;
+	LockedProperty = EPuzzleProperty::Neutral;
 	SyncDimensionsAndSymbol();
 
 	if (ARoomManager* RoomManager = ARoomManager::FindForWorld(GetWorld()))
@@ -131,15 +153,32 @@ void APropertyBlock::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-void APropertyBlock::ApplyProperty(EPuzzleProperty NewProperty)
+bool APropertyBlock::WouldPropertyTriggerLock(EPuzzleProperty CandidateProperty) const
 {
-	if (!bIsAlive)
+	return bIsAlive &&
+		!bIsPropertyLocked &&
+		bCanPermanentlyLockProperty &&
+		JamPuzzleUtils::IsSelectableProperty(CandidateProperty) &&
+		JamPuzzleUtils::IsPropertyInMask(AllowedLockProperties, CandidateProperty);
+}
+
+bool APropertyBlock::ApplyProperty(EPuzzleProperty NewProperty, bool bFromPlayerManipulation)
+{
+	if (!bIsAlive || bIsPropertyLocked)
 	{
-		return;
+		return false;
 	}
 
 	const bool bWasBlue = (CurrentProperty == EPuzzleProperty::Blue);
+	const bool bPropertyChanged = (CurrentProperty != NewProperty);
 	CurrentProperty = NewProperty;
+
+	const bool bShouldLockNow = bFromPlayerManipulation && WouldPropertyTriggerLock(NewProperty);
+	if (bShouldLockNow)
+	{
+		bIsPropertyLocked = true;
+		LockedProperty = NewProperty;
+	}
 
 	UpdateVisualAppearance();
 	UpdateCollisionState();
@@ -165,7 +204,21 @@ void APropertyBlock::ApplyProperty(EPuzzleProperty NewProperty)
 		}
 	}
 
-	OnBlockPropertyApplied.Broadcast(CurrentProperty);
+	if (bPropertyChanged)
+	{
+		OnBlockPropertyApplied.Broadcast(CurrentProperty);
+	}
+
+	if (bShouldLockNow)
+	{
+		if (LockConfirmSound)
+		{
+			UGameplayStatics::PlaySound2D(this, LockConfirmSound);
+		}
+		OnPropertyLocked.Broadcast(this, Group, LockedProperty);
+	}
+
+	return bPropertyChanged || bShouldLockNow;
 }
 
 void APropertyBlock::DestroyInstance()
@@ -202,6 +255,14 @@ void APropertyBlock::DestroyInstance()
 	{
 		SymbolText->SetVisibility(false, true);
 	}
+	if (LockTrimMesh)
+	{
+		LockTrimMesh->SetVisibility(false, true);
+	}
+	if (LockIndicatorText)
+	{
+		LockIndicatorText->SetVisibility(false, true);
+	}
 	SetActorEnableCollision(false);
 
 	OnBlockDestroyed.Broadcast(this);
@@ -210,6 +271,8 @@ void APropertyBlock::DestroyInstance()
 void APropertyBlock::RestoreFromEntrySnapshot(const FTransform& InitialTransform, EPuzzleProperty RestoredProperty)
 {
 	bIsAlive = true;
+	bIsPropertyLocked = false;
+	LockedProperty = EPuzzleProperty::Neutral;
 	bIsPreviewHighlighted = false;
 	PreviewHighlightProperty = EPuzzleProperty::Neutral;
 	CurrentProperty = RestoredProperty;
@@ -240,6 +303,14 @@ void APropertyBlock::ConfigureForTest(EPuzzleGroup InGroup, FName InBlockId, con
 	BlockId = InBlockId;
 	BlockDimensions = FVector(FMath::Max(20.0f, InDimensions.X), FMath::Max(20.0f, InDimensions.Y), FMath::Max(20.0f, InDimensions.Z));
 	SyncDimensionsAndSymbol();
+}
+
+void APropertyBlock::ConfigureLockingForTest(bool bInCanLock, uint8 InAllowedLockPropertiesMask)
+{
+	bCanPermanentlyLockProperty = bInCanLock;
+	AllowedLockProperties = InAllowedLockPropertiesMask;
+	SyncDimensionsAndSymbol();
+	UpdateVisualAppearance();
 }
 #endif
 
@@ -310,10 +381,25 @@ void APropertyBlock::SyncDimensionsAndSymbol()
 	{
 		SymbolText->SetText(FText::FromString(JamPuzzleUtils::GetGroupSymbolText(Group)));
 		// Place on +Y face facing camera (+Y -> -Y, so text faces +Y via Yaw = 90).
-		SymbolText->SetRelativeLocation(FVector(0.0f, HalfExtents.Y + 1.5f, 0.0f));
+		SymbolText->SetRelativeLocation(FVector(0.0f, HalfExtents.Y + 1.5f, bCanPermanentlyLockProperty ? FMath::Min(BlockDimensions.Z * 0.12f, 12.0f) : 0.0f));
 		SymbolText->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
 		const float MinFaceDim = FMath::Min(BlockDimensions.X, BlockDimensions.Z);
-		SymbolText->SetWorldSize(FMath::Clamp(MinFaceDim * 0.45f, 18.0f, 64.0f));
+		SymbolText->SetWorldSize(FMath::Clamp(MinFaceDim * 0.42f, 18.0f, 58.0f));
+	}
+
+	if (LockTrimMesh)
+	{
+		// Slightly oversized outer Y/X bezel frame around block edge when lockable/locked.
+		LockTrimMesh->SetRelativeScale3D(FVector((BlockDimensions.X + 4.0f) / 100.0f, (BlockDimensions.Y - 6.0f) / 100.0f, (BlockDimensions.Z + 4.0f) / 100.0f));
+		LockTrimMesh->SetRelativeLocation(FVector::ZeroVector);
+	}
+
+	if (LockIndicatorText)
+	{
+		LockIndicatorText->SetRelativeLocation(FVector(0.0f, HalfExtents.Y + 2.0f, -FMath::Min(BlockDimensions.Z * 0.28f, 26.0f)));
+		LockIndicatorText->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
+		const float MinFaceDim = FMath::Min(BlockDimensions.X, BlockDimensions.Z);
+		LockIndicatorText->SetWorldSize(FMath::Clamp(MinFaceDim * 0.16f, 9.0f, 18.0f));
 	}
 }
 
@@ -336,9 +422,55 @@ void APropertyBlock::UpdateVisualAppearance()
 	if (DynamicMaterial)
 	{
 		DynamicMaterial->SetVectorParameterValue(ColorParameterName, GetColorForProperty(CurrentProperty));
-		const bool bShowHighlight = bIsAlive && bIsPreviewHighlighted && JamPuzzleUtils::IsSelectableProperty(PreviewHighlightProperty);
+		const bool bShowHighlight = bIsAlive && !bIsPropertyLocked && bIsPreviewHighlighted && JamPuzzleUtils::IsSelectableProperty(PreviewHighlightProperty);
 		DynamicMaterial->SetVectorParameterValue(HighlightColorParameterName, bShowHighlight ? GetColorForProperty(PreviewHighlightProperty) : FLinearColor::Black);
 		DynamicMaterial->SetScalarParameterValue(HighlightStrengthParameterName, bShowHighlight ? PreviewHighlightStrength : 0.0f);
+	}
+
+	const bool bShowLockUi = bIsAlive && (bCanPermanentlyLockProperty || bIsPropertyLocked);
+	if (LockTrimMesh)
+	{
+		if (!LockTrimMaterial && BaseMaterial)
+		{
+			LockTrimMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+			if (LockTrimMaterial)
+			{
+				LockTrimMesh->SetMaterial(0, LockTrimMaterial);
+			}
+		}
+		if (LockTrimMaterial)
+		{
+			const FLinearColor TrimColor = bIsPropertyLocked
+				? FLinearColor(0.95f, 0.80f, 0.18f, 1.0f)
+				: FLinearColor(0.85f, 0.85f, 0.88f, 1.0f);
+			LockTrimMaterial->SetVectorParameterValue(ColorParameterName, TrimColor);
+			LockTrimMaterial->SetVectorParameterValue(HighlightColorParameterName, TrimColor);
+			LockTrimMaterial->SetScalarParameterValue(HighlightStrengthParameterName, bIsPropertyLocked ? 0.55f : 0.15f);
+		}
+		LockTrimMesh->SetVisibility(bShowLockUi, true);
+	}
+
+	if (LockIndicatorText)
+	{
+		if (bShowLockUi)
+		{
+			if (bIsPropertyLocked)
+			{
+				LockIndicatorText->SetText(FText::FromString(FString::Printf(TEXT("[LOCKED: %s]"),
+					*JamPuzzleUtils::GetPropertyDisplayText(LockedProperty).ToUpper())));
+				LockIndicatorText->SetTextRenderColor(FColor(255, 224, 96));
+			}
+			else
+			{
+				FString AllowedStr;
+				if (JamPuzzleUtils::IsPropertyInMask(AllowedLockProperties, EPuzzleProperty::Red)) { AllowedStr += TEXT("R"); }
+				if (JamPuzzleUtils::IsPropertyInMask(AllowedLockProperties, EPuzzleProperty::Blue)) { AllowedStr += TEXT("B"); }
+				if (JamPuzzleUtils::IsPropertyInMask(AllowedLockProperties, EPuzzleProperty::Green)) { AllowedStr += TEXT("G"); }
+				LockIndicatorText->SetText(FText::FromString(FString::Printf(TEXT("OPEN LOCK (%s)"), AllowedStr.IsEmpty() ? TEXT("-") : *AllowedStr)));
+				LockIndicatorText->SetTextRenderColor(FColor(225, 225, 235));
+			}
+		}
+		LockIndicatorText->SetVisibility(bShowLockUi, true);
 	}
 }
 

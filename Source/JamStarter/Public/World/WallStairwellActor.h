@@ -5,6 +5,7 @@
 #include "WallStairwellActor.generated.h"
 
 class UBoxComponent;
+class UJamMechanismReceiverComponent;
 class USceneComponent;
 
 /**
@@ -42,6 +43,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wall Stairwell")
 	bool bAllowDescendFromTop = true;
 
+	/** When true, entry requires MechanismReceiver activation (active mid-wall climbs still finish safely to Y=0). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wall Stairwell|Mechanism")
+	bool bRequireMechanismActivation = false;
+
+	/** Returns true if stairwell entry is unlocked (always true when bRequireMechanismActivation == false). */
+	UFUNCTION(BlueprintPure, Category = "Wall Stairwell")
+	bool IsStairwellAvailable() const;
+
+	/** Returns true when TestActor stands at a doorway of a currently mechanism-locked stairwell. */
+	bool IsActorAtLockedDoorway(const AActor* TestActor, FVector& OutDoorwayLocation) const;
+
+	UFUNCTION(BlueprintPure, Category = "Wall Stairwell|Mechanism")
+	UJamMechanismReceiverComponent* GetMechanismReceiver() const { return MechanismReceiver; }
+
 	/** World position of the bottom doorway floor threshold. */
 	UFUNCTION(BlueprintPure, Category = "Wall Stairwell")
 	FVector GetBottomThresholdWorld() const { return GetActorLocation(); }
@@ -64,8 +79,12 @@ public:
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	UFUNCTION()
+	void HandleMechanismActivationChanged(bool bIsActivated);
+
 	void SynchronizeTriggers();
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Wall Stairwell", meta = (AllowPrivateAccess = "true"))
@@ -76,4 +95,7 @@ private:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Wall Stairwell", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UBoxComponent> TopTrigger;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Wall Stairwell|Mechanism", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UJamMechanismReceiverComponent> MechanismReceiver;
 };

@@ -10,7 +10,10 @@
 #include "Player/JamPuzzleCharacter.h"
 #include "Player/JamPuzzlePlayerController.h"
 #include "Player/ManipulationComponent.h"
+#include "World/MechanicalGateActor.h"
+#include "World/MechanismReceiverComponent.h"
 #include "World/PropertyBlock.h"
+#include "World/PuzzlePressurePlate.h"
 #include "World/RoomCameraActor.h"
 
 ARoomManager::ARoomManager()
@@ -62,10 +65,23 @@ void ARoomManager::BeginPlay()
 
 	BindToSubsystem();
 
-	// Authoritative initial scan so blocks spawned before RoomManager::BeginPlay are registered reliably.
+	// Authoritative initial scan so blocks, plates, and mechanisms spawned before RoomManager::BeginPlay are registered reliably.
 	for (TActorIterator<APropertyBlock> It(World); It; ++It)
 	{
 		RegisterBlock(*It);
+	}
+	for (TActorIterator<APuzzlePressurePlate> It(World); It; ++It)
+	{
+		RegisterPressurePlate(*It);
+	}
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		TArray<UJamMechanismReceiverComponent*> Comps;
+		(*It)->GetComponents<UJamMechanismReceiverComponent>(Comps);
+		for (UJamMechanismReceiverComponent* Comp : Comps)
+		{
+			RegisterMechanismReceiver(Comp);
+		}
 	}
 
 	CapturePlayerEntryTransformIfMissing();
@@ -74,6 +90,26 @@ void ARoomManager::BeginPlay()
 	{
 		const FName MapName(*UGameplayStatics::GetCurrentLevelName(World, true));
 		RunSubsystem->NotifyRoomEntered(this, MapName, RoomId, RoomDisplayName, RoomObjective);
+	}
+
+	// Ensure deterministic initial plate occupancy and mechanism resolution regardless of actor BeginPlay order.
+	for (const TWeakObjectPtr<APuzzlePressurePlate>& Entry : RegisteredPlates)
+	{
+		if (APuzzlePressurePlate* Plate = Entry.Get())
+		{
+			Plate->ResetAndRecomputeForSnapshot();
+		}
+	}
+	for (const TWeakObjectPtr<UJamMechanismReceiverComponent>& Entry : RegisteredMechanisms)
+	{
+		if (UJamMechanismReceiverComponent* Recv = Entry.Get())
+		{
+			Recv->ResetAndEvaluateSynchronously(true);
+			if (AMechanicalGateActor* Gate = Cast<AMechanicalGateActor>(Recv->GetOwner()))
+			{
+				Gate->ResetToRestoredMechanismState();
+			}
+		}
 	}
 }
 
@@ -85,6 +121,10 @@ void ARoomManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	UnbindFromSubsystem();
 	RegisteredBlocks.Reset();
+	RegisteredPlates.Reset();
+	RegisteredMechanisms.Reset();
+	DirtyPlates.Reset();
+	DirtyMechanisms.Reset();
 	BlockEntrySnapshots.Reset();
 	bHasCapturedPlayerEntryTransform = false;
 	Super::EndPlay(EndPlayReason);
@@ -184,7 +224,8 @@ void ARoomManager::RegisterBlock(APropertyBlock* Block)
 	}
 	if (!bAlreadyRegistered || Block->GetCurrentProperty() != InheritedProperty)
 	{
-		Block->ApplyProperty(InheritedProperty);
+		// Initial registration inherits authoritative group property without triggering permanent locks.
+		Block->ApplyProperty(InheritedProperty, false);
 	}
 }
 
@@ -210,6 +251,136 @@ void ARoomManager::RecordInitialPlayerTransform(const FTransform& PlayerTransfor
 	}
 }
 
+void ARoomManager::RegisterPressurePlate(APuzzlePressurePlate* Plate)
+{
+	if (!IsValid(Plate))
+	{
+		return;
+	}
+	RegisteredPlates.AddUnique(TWeakObjectPtr<APuzzlePressurePlate>(Plate));
+}
+
+void ARoomManager::UnregisterPressurePlate(APuzzlePressurePlate* Plate)
+{
+	if (!Plate)
+	{
+		return;
+	}
+	RegisteredPlates.RemoveAll([Plate](const TWeakObjectPtr<APuzzlePressurePlate>& Entry)
+	{
+		return !Entry.IsValid() || Entry.Get() == Plate;
+	});
+}
+
+APuzzlePressurePlate* ARoomManager::FindPressurePlateById(FName PlateId) const
+{
+	if (PlateId.IsNone())
+	{
+		return nullptr;
+	}
+	for (const TWeakObjectPtr<APuzzlePressurePlate>& Entry : RegisteredPlates)
+	{
+		if (APuzzlePressurePlate* Plate = Entry.Get())
+		{
+			if (Plate->GetPlateId() == PlateId)
+			{
+				return Plate;
+			}
+		}
+	}
+	if (UWorld* World = GetWorld())
+	{
+		for (TActorIterator<APuzzlePressurePlate> It(World); It; ++It)
+		{
+			if (IsValid(*It) && (*It)->GetPlateId() == PlateId)
+			{
+				return *It;
+			}
+		}
+	}
+	return nullptr;
+}
+
+void ARoomManager::RegisterMechanismReceiver(UJamMechanismReceiverComponent* Receiver)
+{
+	if (!IsValid(Receiver))
+	{
+		return;
+	}
+	RegisteredMechanisms.AddUnique(TWeakObjectPtr<UJamMechanismReceiverComponent>(Receiver));
+}
+
+void ARoomManager::UnregisterMechanismReceiver(UJamMechanismReceiverComponent* Receiver)
+{
+	if (!Receiver)
+	{
+		return;
+	}
+	RegisteredMechanisms.RemoveAll([Receiver](const TWeakObjectPtr<UJamMechanismReceiverComponent>& Entry)
+	{
+		return !Entry.IsValid() || Entry.Get() == Receiver;
+	});
+}
+
+void ARoomManager::MarkPressurePlateDirty(APuzzlePressurePlate* Plate)
+{
+	if (IsValid(Plate))
+	{
+		DirtyPlates.AddUnique(TWeakObjectPtr<APuzzlePressurePlate>(Plate));
+	}
+}
+
+void ARoomManager::MarkMechanismReceiverDirty(UJamMechanismReceiverComponent* Receiver)
+{
+	if (IsValid(Receiver))
+	{
+		DirtyMechanisms.AddUnique(TWeakObjectPtr<UJamMechanismReceiverComponent>(Receiver));
+	}
+}
+
+void ARoomManager::BeginAtomicGroupBatch()
+{
+	++AtomicGroupBatchDepth;
+}
+
+void ARoomManager::EndAtomicGroupBatch()
+{
+	if (AtomicGroupBatchDepth <= 0)
+	{
+		AtomicGroupBatchDepth = 0;
+		return;
+	}
+
+	--AtomicGroupBatchDepth;
+	if (AtomicGroupBatchDepth == 0)
+	{
+		// Flush plates FIRST while receivers are still buffered via AtomicBatchDepth > 0?
+		// Keep AtomicGroupBatchDepth == 1 while flushing plates so AND/OR receivers evaluate strictly once after ALL plates settle!
+		AtomicGroupBatchDepth = 1;
+		TArray<TWeakObjectPtr<APuzzlePressurePlate>> PlatesToFlush = MoveTemp(DirtyPlates);
+		DirtyPlates.Reset();
+		for (const TWeakObjectPtr<APuzzlePressurePlate>& Entry : PlatesToFlush)
+		{
+			if (APuzzlePressurePlate* Plate = Entry.Get())
+			{
+				Plate->FlushPendingEvaluation();
+			}
+		}
+
+		TArray<TWeakObjectPtr<UJamMechanismReceiverComponent>> ReceiversToFlush = MoveTemp(DirtyMechanisms);
+		DirtyMechanisms.Reset();
+		AtomicGroupBatchDepth = 0;
+
+		for (const TWeakObjectPtr<UJamMechanismReceiverComponent>& Entry : ReceiversToFlush)
+		{
+			if (UJamMechanismReceiverComponent* Recv = Entry.Get())
+			{
+				Recv->FlushPendingEvaluation();
+			}
+		}
+	}
+}
+
 void ARoomManager::RestoreEntrySnapshot()
 {
 	UWorld* World = GetWorld();
@@ -219,6 +390,9 @@ void ARoomManager::RestoreEntrySnapshot()
 	}
 
 	CapturePlayerEntryTransformIfMissing();
+	bIsRestoringSnapshot = true;
+	DirtyPlates.Reset();
+	DirtyMechanisms.Reset();
 
 	AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(UGameplayStatics::GetPlayerController(World, 0));
 	AJamPuzzleCharacter* JamChar = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0));
@@ -240,6 +414,7 @@ void ARoomManager::RestoreEntrySnapshot()
 
 	UJamRunSubsystem* RunSub = GetRunSubsystem();
 
+	// Restore blocks (unlocking & applying entry properties without player lock latch) and teleport player BEFORE recomputing plates/mechanisms.
 	for (const FBlockEntrySnapshot& Snapshot : BlockEntrySnapshots)
 	{
 		if (APropertyBlock* Block = Snapshot.Block.Get())
@@ -264,6 +439,34 @@ void ARoomManager::RestoreEntrySnapshot()
 			JamMove->SetMovementMode(MOVE_Walking);
 			JamMove->bForceNextFloorCheck = true;
 		}
+	}
+
+	// Reset plate latches/timers/TimedConsumedBlocks and recompute physical occupancy from restored transforms.
+	for (const TWeakObjectPtr<APuzzlePressurePlate>& Entry : RegisteredPlates)
+	{
+		if (APuzzlePressurePlate* Plate = Entry.Get())
+		{
+			Plate->ResetAndRecomputeForSnapshot();
+		}
+	}
+
+	// Resolve all mechanism receivers & physical gates/stairwells deterministically while bIsRestoringSnapshot prevents noise.
+	for (const TWeakObjectPtr<UJamMechanismReceiverComponent>& Entry : RegisteredMechanisms)
+	{
+		if (UJamMechanismReceiverComponent* Recv = Entry.Get())
+		{
+			Recv->ResetAndEvaluateSynchronously(true);
+			if (AMechanicalGateActor* Gate = Cast<AMechanicalGateActor>(Recv->GetOwner()))
+			{
+				Gate->ResetToRestoredMechanismState();
+			}
+		}
+	}
+
+	bIsRestoringSnapshot = false;
+
+	if (JamChar)
+	{
 		JamChar->RefreshWallStairwellHint();
 	}
 
@@ -301,6 +504,90 @@ TArray<APropertyBlock*> ARoomManager::GetLivingBlocksForGroup(EPuzzleGroup Group
 	return Result;
 }
 
+TArray<APropertyBlock*> ARoomManager::GetUnlockedLivingBlocksForGroup(EPuzzleGroup Group) const
+{
+	TArray<APropertyBlock*> Result;
+	for (const TWeakObjectPtr<APropertyBlock>& Entry : RegisteredBlocks)
+	{
+		if (APropertyBlock* Block = Entry.Get())
+		{
+			if (Block->IsAlive() && Block->GetGroup() == Group && !Block->IsPropertyLocked())
+			{
+				Result.Add(Block);
+			}
+		}
+	}
+	return Result;
+}
+
+void ARoomManager::EvaluateGroupImpactForProperty(EPuzzleGroup Group, EPuzzleProperty CandidateProperty, int32& OutUnlockedCount, int32& OutLockedCount, int32& OutNewlyLockingCount) const
+{
+	OutUnlockedCount = 0;
+	OutLockedCount = 0;
+	OutNewlyLockingCount = 0;
+
+	for (const TWeakObjectPtr<APropertyBlock>& Entry : RegisteredBlocks)
+	{
+		if (const APropertyBlock* Block = Entry.Get())
+		{
+			if (!Block->IsAlive() || Block->GetGroup() != Group)
+			{
+				continue;
+			}
+			if (Block->IsPropertyLocked())
+			{
+				++OutLockedCount;
+			}
+			else
+			{
+				++OutUnlockedCount;
+				if (Block->WouldPropertyTriggerLock(CandidateProperty))
+				{
+					++OutNewlyLockingCount;
+				}
+			}
+		}
+	}
+}
+
+void ARoomManager::PropagateAuthoritativeGroupChange(EPuzzleGroup Group, EPuzzleProperty NewProperty, bool bFromPlayerManipulation, int32& OutUnlockedAffected, int32& OutLockedUnaffected, TArray<FName>& OutNewlyLockedBlockIds)
+{
+	OutUnlockedAffected = 0;
+	OutLockedUnaffected = 0;
+	OutNewlyLockedBlockIds.Reset();
+
+	PruneStaleBlocks();
+	bIsPropagatingAuthoritativeGroup = true;
+	BeginAtomicGroupBatch();
+
+	for (const TWeakObjectPtr<APropertyBlock>& Entry : RegisteredBlocks)
+	{
+		if (APropertyBlock* Block = Entry.Get())
+		{
+			if (!Block->IsAlive() || Block->GetGroup() != Group)
+			{
+				continue;
+			}
+			if (Block->IsPropertyLocked())
+			{
+				++OutLockedUnaffected;
+				continue;
+			}
+
+			++OutUnlockedAffected;
+			const bool bWasLocked = Block->IsPropertyLocked();
+			Block->ApplyProperty(NewProperty, bFromPlayerManipulation);
+			if (!bWasLocked && Block->IsPropertyLocked())
+			{
+				OutNewlyLockedBlockIds.Add(Block->GetBlockId());
+			}
+		}
+	}
+
+	EndAtomicGroupBatch();
+	bIsPropagatingAuthoritativeGroup = false;
+}
+
 int32 ARoomManager::GetRegisteredBlockCount() const
 {
 	int32 Count = 0;
@@ -316,18 +603,16 @@ int32 ARoomManager::GetRegisteredBlockCount() const
 
 void ARoomManager::HandleSubsystemGroupPropertyChanged(EPuzzleGroup Group, EPuzzleProperty OldProperty, EPuzzleProperty NewProperty)
 {
-	PruneStaleBlocks();
-
-	for (const TWeakObjectPtr<APropertyBlock>& Entry : RegisteredBlocks)
+	// Skip duplicate work when UJamRunSubsystem::TryChangeGroupProperty already propagated atomically.
+	if (bIsPropagatingAuthoritativeGroup)
 	{
-		if (APropertyBlock* Block = Entry.Get())
-		{
-			if (Block->IsAlive() && Block->GetGroup() == Group)
-			{
-				Block->ApplyProperty(NewProperty);
-			}
-		}
+		return;
 	}
+
+	int32 UnusedUnlocked = 0;
+	int32 UnusedLocked = 0;
+	TArray<FName> UnusedNewlyLocked;
+	PropagateAuthoritativeGroupChange(Group, NewProperty, false, UnusedUnlocked, UnusedLocked, UnusedNewlyLocked);
 }
 
 UJamRunSubsystem* ARoomManager::GetRunSubsystem() const

@@ -174,6 +174,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Manipulation|Preview")
 	EPuzzleProperty GetSelectedProperty() const { return SelectedProperty; }
 
+	/** Returns the active room's unlocked property bitmask from UJamRunSubsystem. */
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Availability")
+	uint8 GetAllowedPropertiesMask() const;
+
+	/** Returns true when Property is non-Neutral and currently unlocked for selection. */
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Availability")
+	bool IsPropertySelectable(EPuzzleProperty Property) const;
+
+	/** Ensures SelectedProperty remains legal under the active room's allowed properties, falling back cleanly if needed. */
+	UFUNCTION(BlueprintCallable, Category = "Manipulation|Availability")
+	void EnsureLegalSelectedProperty();
+
 	UFUNCTION(BlueprintPure, Category = "Manipulation|Preview")
 	FManipulationPreviewState GetCurrentPreviewState() const { return CurrentPreviewState; }
 
@@ -202,6 +214,9 @@ private:
 
 	UFUNCTION()
 	void HandleSubsystemManipulationPointsChanged(int32 OldBalance, int32 NewBalance);
+
+	UFUNCTION()
+	void HandleSubsystemAllowedPropertiesChanged(uint8 NewAllowedPropertiesMask);
 
 	UFUNCTION()
 	void HandleHeldBlockDestroyed(APropertyBlock* DestroyedBlock);
@@ -238,7 +253,7 @@ private:
 	TWeakObjectPtr<APropertyBlock> CurrentTargetBlock;
 	TWeakObjectPtr<APropertyBlock> HeldBlock;
 	TArray<TWeakObjectPtr<APropertyBlock>> PreviewedBlocks;
-	EPuzzleProperty SelectedProperty = EPuzzleProperty::Red;
+	EPuzzleProperty SelectedProperty = EPuzzleProperty::Blue;
 	FManipulationPreviewState CurrentPreviewState;
 	EManipulationRejectionReason CurrentTargetRejection = EManipulationRejectionReason::NoTarget;
 	uint8 ManipulationLockMask = 0;

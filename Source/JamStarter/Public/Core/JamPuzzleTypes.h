@@ -17,6 +17,17 @@ enum class EPuzzleProperty : uint8
 	Green UMETA(DisplayName = "Green (Movable)")
 };
 
+/** Bitmask flags controlling per-room availability or per-block permanent locking of selectable properties. */
+UENUM(BlueprintType, meta = (Bitflags, UseEnumValuesAsMaskValuesInEditor = "true"))
+enum class EPuzzlePropertyMask : uint8
+{
+	None = 0 UMETA(Hidden),
+	Red = 1 << 0 UMETA(DisplayName = "Red"),
+	Blue = 1 << 1 UMETA(DisplayName = "Blue"),
+	Green = 1 << 2 UMETA(DisplayName = "Green")
+};
+ENUM_CLASS_FLAGS(EPuzzlePropertyMask);
+
 /** Immutable permanent linked-group identities shared across rooms. */
 UENUM(BlueprintType)
 enum class EPuzzleGroup : uint8
@@ -38,7 +49,8 @@ enum class EManipulationRejectionReason : uint8
 	NonSelectableProperty UMETA(DisplayName = "Non-Selectable Property"),
 	InsufficientPoints UMETA(DisplayName = "Insufficient Manipulation Points"),
 	InvalidForAction UMETA(DisplayName = "Invalid Property for Action"),
-	AlreadyHolding UMETA(DisplayName = "Already Holding a Block")
+	AlreadyHolding UMETA(DisplayName = "Already Holding a Block"),
+	PropertyUnavailable UMETA(DisplayName = "Property Locked by Progression")
 };
 
 class APropertyBlock;
@@ -58,14 +70,38 @@ struct JAMSTARTER_API FManipulationPreviewState
 	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Preview")
 	EPuzzleProperty CurrentProperty = EPuzzleProperty::Neutral;
 
+	/** Authoritative group property from UJamRunSubsystem (matches CurrentProperty for unlocked targets). */
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Preview")
+	EPuzzleProperty GroupProperty = EPuzzleProperty::Neutral;
+
+	/** Individual effective property of the targeted block instance (differs from GroupProperty when locked). */
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Preview")
+	EPuzzleProperty TargetEffectiveProperty = EPuzzleProperty::Neutral;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Preview")
+	bool bIsTargetLocked = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Preview")
+	EPuzzleProperty TargetLockedProperty = EPuzzleProperty::Neutral;
+
 	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Preview")
 	EPuzzleProperty PreviewProperty = EPuzzleProperty::Red;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Preview")
 	int32 PointCost = 0;
 
+	/** Living unlocked blocks that will actually transform (same value as UnlockedAffectedBlockCount). */
 	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Preview")
 	int32 AffectedLivingBlockCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Preview")
+	int32 UnlockedAffectedBlockCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Preview")
+	int32 LockedUnaffectedBlockCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Preview")
+	int32 NewlyLockingBlockCount = 0;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Preview")
 	bool bHasDirectTarget = false;
@@ -111,7 +147,8 @@ enum class EManipulationLockReason : uint8
 	RoomFailed = 1 << 3,
 	RoomTransition = 1 << 4,
 	CampaignComplete = 1 << 5,
-	External = 1 << 6
+	External = 1 << 6,
+	TutorialModal = 1 << 7
 };
 ENUM_CLASS_FLAGS(EManipulationLockReason);
 
@@ -140,6 +177,14 @@ struct JAMSTARTER_API FRoomCampaignEntry
 	/** Optional efficiency/completion points awarded once when this room is cleared. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Campaign", meta = (ClampMin = "0"))
 	int32 CompletionRewardPoints = 0;
+
+	/** Bitmask of selectable properties unlocked for player manipulation in this room (defaults to Red|Blue|Green). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Campaign", meta = (Bitmask, BitmaskEnum = "/Script/JamStarter.EPuzzlePropertyMask"))
+	uint8 AllowedPropertiesMask = static_cast<uint8>(EPuzzlePropertyMask::Red) | static_cast<uint8>(EPuzzlePropertyMask::Blue) | static_cast<uint8>(EPuzzlePropertyMask::Green);
+
+	/** Optional introductory tutorial definition ID triggered automatically on first entry into this room. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Campaign|Tutorial")
+	FName EntryTutorialId = NAME_None;
 };
 
 /** Structured event payload emitted whenever a group property transaction succeeds. */
@@ -161,6 +206,18 @@ struct JAMSTARTER_API FManipulationCommittedInfo
 	int32 AffectedLivingBlockCount = 0;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
+	int32 UnlockedAffectedBlockCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
+	int32 LockedUnaffectedBlockCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
+	int32 NewlyLockedBlockCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
+	TArray<FName> NewlyLockedBlockIds;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Manipulation|Transaction")
 	int32 PointsSpent = 0;
 };
 
@@ -177,14 +234,177 @@ struct JAMSTARTER_API FWallStairwellPromptState
 	bool bIsTraversing = false;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Wall Stairwell")
+	bool bIsAvailable = true;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Wall Stairwell")
 	FString HintText;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Wall Stairwell")
 	FVector DoorwayWorldLocation = FVector::ZeroVector;
 };
 
+/** Activation rules supported by reusable APuzzlePressurePlate instances. */
+UENUM(BlueprintType)
+enum class EPressurePlateMode : uint8
+{
+	/** Active while at least one eligible living Green block physically occupies the plate. */
+	Hold UMETA(DisplayName = "Hold (Green Block Only)"),
+	/** Latches permanently active for the room attempt when occupied by player or Green block. */
+	Latch UMETA(DisplayName = "Latch (Player or Green)"),
+	/** Activates timed countdown on eligible Green block entry/first Green transition; requires physical exit to rearm. */
+	Timed UMETA(DisplayName = "Timed (Green Block Only)")
+};
+
+/** Multi-input logical combination rule for mechanism receivers. */
+UENUM(BlueprintType)
+enum class EMechanismConditionMode : uint8
+{
+	/** Mechanism activates only when ALL configured input pressure plates are active. */
+	AllActive UMETA(DisplayName = "AND (All Active)"),
+	/** Mechanism activates when AT LEAST ONE configured input pressure plate is active. */
+	AnyActive UMETA(DisplayName = "OR (Any Active)")
+};
+
+/** Physical/obstruction state of an AMechanicalGateActor. */
+UENUM(BlueprintType)
+enum class EMechanismGateState : uint8
+{
+	Closed UMETA(DisplayName = "Closed"),
+	Opening UMETA(DisplayName = "Opening"),
+	Open UMETA(DisplayName = "Open"),
+	Closing UMETA(DisplayName = "Closing"),
+	ClosingBlocked UMETA(DisplayName = "Closing Blocked (Obstructed)")
+};
+
+/** UI/HUD snapshot of a pressure plate's current activation & timer state. */
+USTRUCT(BlueprintType)
+struct JAMSTARTER_API FPressurePlateStateInfo
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Pressure Plate")
+	FName PlateId = NAME_None;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Pressure Plate")
+	EPressurePlateMode Mode = EPressurePlateMode::Hold;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Pressure Plate")
+	bool bIsActive = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Pressure Plate")
+	float RemainingTime = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Pressure Plate")
+	float Duration = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Pressure Plate")
+	int32 OccupyingBlockCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Pressure Plate")
+	bool bPlayerOccupying = false;
+};
+
+/** Trigger condition taxonomy for progressive mechanic introductions. */
+UENUM(BlueprintType)
+enum class ETutorialTriggerCondition : uint8
+{
+	Manual UMETA(DisplayName = "Manual"),
+	OnRoomEntered UMETA(DisplayName = "On Room Entered"),
+	OnPropertyUnlocked UMETA(DisplayName = "On Property Unlocked"),
+	OnPropertyLocked UMETA(DisplayName = "On Property Locked"),
+	TriggerVolume UMETA(DisplayName = "Environmental Trigger Volume")
+};
+
+class UUserWidget;
+
+/** Data-driven mechanic introduction / tutorial definition with optional video & animated widget hooks. */
+USTRUCT(BlueprintType)
+struct JAMSTARTER_API FTutorialDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tutorial")
+	FName TutorialId = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tutorial")
+	FText DisplayTitle;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tutorial")
+	FText ExplanationText;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tutorial")
+	FText InputInstructions;
+
+	/** Optional looping gameplay video/media asset reference (soft reference avoids runtime Media module lock-in). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tutorial|Media")
+	TSoftObjectPtr<UObject> OptionalMediaAsset;
+
+	/** Optional animated UMG demonstration widget class supplied by production UI. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tutorial|Media")
+	TSoftClassPtr<UUserWidget> OptionalAnimatedWidgetClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tutorial")
+	ETutorialTriggerCondition TriggerCondition = ETutorialTriggerCondition::TriggerVolume;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tutorial")
+	bool bAllowReplay = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tutorial")
+	bool bPauseGameplayWhileDisplayed = true;
+};
+
 namespace JamPuzzleUtils
 {
+	inline constexpr uint8 AllPropertiesMask =
+		static_cast<uint8>(EPuzzlePropertyMask::Red) |
+		static_cast<uint8>(EPuzzlePropertyMask::Blue) |
+		static_cast<uint8>(EPuzzlePropertyMask::Green);
+
+	inline constexpr uint8 BlueOnlyPropertiesMask = static_cast<uint8>(EPuzzlePropertyMask::Blue);
+
+	inline constexpr uint8 BlueAndRedPropertiesMask =
+		static_cast<uint8>(EPuzzlePropertyMask::Blue) |
+		static_cast<uint8>(EPuzzlePropertyMask::Red);
+
+	inline uint8 PropertyToMaskBit(EPuzzleProperty Property)
+	{
+		switch (Property)
+		{
+		case EPuzzleProperty::Red:
+			return static_cast<uint8>(EPuzzlePropertyMask::Red);
+		case EPuzzleProperty::Blue:
+			return static_cast<uint8>(EPuzzlePropertyMask::Blue);
+		case EPuzzleProperty::Green:
+			return static_cast<uint8>(EPuzzlePropertyMask::Green);
+		case EPuzzleProperty::Neutral:
+		default:
+			return 0;
+		}
+	}
+
+	inline bool IsPropertyInMask(uint8 Mask, EPuzzleProperty Property)
+	{
+		const uint8 Bit = PropertyToMaskBit(Property);
+		return Bit != 0 && (Mask & Bit) != 0;
+	}
+
+	inline EPuzzleProperty GetFirstAllowedProperty(uint8 Mask)
+	{
+		if (IsPropertyInMask(Mask, EPuzzleProperty::Blue))
+		{
+			return EPuzzleProperty::Blue;
+		}
+		if (IsPropertyInMask(Mask, EPuzzleProperty::Red))
+		{
+			return EPuzzleProperty::Red;
+		}
+		if (IsPropertyInMask(Mask, EPuzzleProperty::Green))
+		{
+			return EPuzzleProperty::Green;
+		}
+		return EPuzzleProperty::Neutral;
+	}
+
 	inline int32 GetGroupIndex(EPuzzleGroup Group)
 	{
 		return static_cast<int32>(Group);
@@ -233,6 +453,8 @@ namespace JamPuzzleUtils
 			return TEXT("Invalid for Action");
 		case EManipulationRejectionReason::AlreadyHolding:
 			return TEXT("Release Held Block First");
+		case EManipulationRejectionReason::PropertyUnavailable:
+			return TEXT("Property Locked (Progress Further)");
 		default:
 			return TEXT("Unavailable");
 		}
