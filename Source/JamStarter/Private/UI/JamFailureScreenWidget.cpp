@@ -58,10 +58,10 @@ void UJamFailureScreenWidget::ApplyPresentationDefaults()
 	{
 		Txt_FailureHeading->SetText(FailureHeadingText);
 	}
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_FailureHeading, HeadingFont, FailureAccentColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_FailureReasonType, BodyFont, FailureAccentColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_FailureMessage, BodyFont, PrimaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomInfo, BodyFont, SecondaryTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_FailureHeading, HeadingFont, FailureAccentColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_FailureReasonType, BodyFont, FailureAccentColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_FailureMessage, BodyFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomInfo, BodyFont, SecondaryTextColor, true);
 
 	JamUIPresentationHelpers::ApplyButtonPresentation(
 		Btn_RetryRoom, Txt_RetryLabel, HeadingFont, PrimaryTextColor,

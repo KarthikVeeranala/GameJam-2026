@@ -174,10 +174,26 @@ void UJamMainMenuWidget::ApplyPresentationDefaults()
 		Border_BackdropTint->SetBrushColor(JamPresentationPalette::Charcoal(FMath::Clamp(BackdropDimAlpha, 0.0f, 1.0f)));
 	}
 
-	JamUIPresentationHelpers::ApplyBorderPresentation(
-		Border_MainCardOuter, Border_MainCardInner,
-		PanelOuterBrushAsset, PanelInnerBrushAsset,
-		CustomPanelTexture, PanelNineSliceMargin, bUseOverridePanelBrush, OverridePanelBrush, PanelOpacity, ContentPadding);
+	if (Border_MainCardOuter)
+	{
+		// Keep navigation column frameless over Img_LeftScrim unless a custom panel texture or override brush is explicitly requested.
+		if (Img_LeftScrim && !CustomPanelTexture && !bUseOverridePanelBrush)
+		{
+			Border_MainCardOuter->SetBrushColor(FLinearColor::Transparent);
+			if (Border_MainCardInner)
+			{
+				Border_MainCardInner->SetBrushColor(FLinearColor::Transparent);
+				Border_MainCardInner->SetPadding(FMargin(0.0f));
+			}
+		}
+		else
+		{
+			JamUIPresentationHelpers::ApplyBorderPresentation(
+				Border_MainCardOuter, Border_MainCardInner,
+				PanelOuterBrushAsset, PanelInnerBrushAsset,
+				CustomPanelTexture, PanelNineSliceMargin, bUseOverridePanelBrush, OverridePanelBrush, PanelOpacity, ContentPadding);
+		}
+	}
 
 	if (Img_TitleLogo)
 	{
@@ -192,45 +208,62 @@ void UJamMainMenuWidget::ApplyPresentationDefaults()
 		}
 	}
 
+	if (Txt_Eyebrow)
+	{
+		JamUIPresentationHelpers::ApplyFontIfValid(Txt_Eyebrow, HeadingFont, JamPresentationPalette::AntiqueGold(), true);
+	}
 	if (Txt_GameTitle)
 	{
 		Txt_GameTitle->SetText(GameTitleText);
-		JamUIPresentationHelpers::ApplyFontIfValid(Txt_GameTitle, TitleFont, PrimaryTextColor);
+		JamUIPresentationHelpers::ApplyFontIfValid(Txt_GameTitle, TitleFont, PrimaryTextColor, true);
 	}
 	if (Txt_GameSubtitle)
 	{
 		Txt_GameSubtitle->SetText(GameSubtitleText);
 		Txt_GameSubtitle->SetVisibility(GameSubtitleText.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
-		JamUIPresentationHelpers::ApplyFontIfValid(Txt_GameSubtitle, BodyFont, JamPresentationPalette::AntiqueGold());
+		JamUIPresentationHelpers::ApplyFontIfValid(Txt_GameSubtitle, BodyFont, JamPresentationPalette::AntiqueGold(), true);
 	}
 	if (Txt_Tagline)
 	{
 		Txt_Tagline->SetText(FText::FromString(TEXT("And still, we begin.")));
-		JamUIPresentationHelpers::ApplyFontIfValid(Txt_Tagline, BodyFont, JamPresentationPalette::AntiqueGold());
+		JamUIPresentationHelpers::ApplyFontIfValid(Txt_Tagline, BodyFont, JamPresentationPalette::AntiqueGold(), true);
 	}
 	if (Txt_FooterHint)
 	{
 		Txt_FooterHint->SetText(FooterHintText);
 		Txt_FooterHint->SetVisibility(FooterHintText.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
-		JamUIPresentationHelpers::ApplyFontIfValid(Txt_FooterHint, BodyFont, SecondaryTextColor);
+		JamUIPresentationHelpers::ApplyFontIfValid(Txt_FooterHint, BodyFont, SecondaryTextColor, true);
 	}
 
-	const FMargin BtnPad(20.0f, 9.0f, 20.0f, 9.0f);
+	const FMargin BtnPad(4.0f, 8.0f, 24.0f, 8.0f);
 	for (TPair<UButton*, UTextBlock*> Pair : {
 		TPair<UButton*, UTextBlock*>(Btn_Play, Txt_PlayLabel),
 		TPair<UButton*, UTextBlock*>(Btn_ContinueJourney, Txt_ContinueJourneyLabel),
 		TPair<UButton*, UTextBlock*>(Btn_SelectChamber, Txt_SelectChamberLabel),
 		TPair<UButton*, UTextBlock*>(Btn_Controls, Txt_ControlsLabel),
 		TPair<UButton*, UTextBlock*>(Btn_Settings, Txt_SettingsLabel),
-		TPair<UButton*, UTextBlock*>(Btn_Credits, Txt_CreditsLabel),
-		TPair<UButton*, UTextBlock*>(Btn_ConfirmNewJourneyYes, Txt_ConfirmNewJourneyYesLabel),
-		TPair<UButton*, UTextBlock*>(Btn_ConfirmNewJourneyCancel, Txt_ConfirmNewJourneyCancelLabel)
+		TPair<UButton*, UTextBlock*>(Btn_Credits, Txt_CreditsLabel)
 	})
 	{
 		JamUIPresentationHelpers::ApplyButtonPresentation(
 			Pair.Key, Pair.Value, HeadingFont, PrimaryTextColor,
 			ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
 			CustomButtonTexture, ButtonNineSliceMargin, BtnPad);
+		if (Pair.Value)
+		{
+			Pair.Value->SetJustification(ETextJustify::Left);
+		}
+	}
+
+	for (TPair<UButton*, UTextBlock*> ModalPair : {
+		TPair<UButton*, UTextBlock*>(Btn_ConfirmNewJourneyYes, Txt_ConfirmNewJourneyYesLabel),
+		TPair<UButton*, UTextBlock*>(Btn_ConfirmNewJourneyCancel, Txt_ConfirmNewJourneyCancelLabel)
+	})
+	{
+		JamUIPresentationHelpers::ApplyButtonPresentation(
+			ModalPair.Key, ModalPair.Value, HeadingFont, PrimaryTextColor,
+			ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
+			CustomButtonTexture, ButtonNineSliceMargin, FMargin(20.0f, 9.0f, 20.0f, 9.0f));
 	}
 
 	JamUIPresentationHelpers::ApplyButtonPresentation(
@@ -238,6 +271,10 @@ void UJamMainMenuWidget::ApplyPresentationDefaults()
 		QuitButtonBrushAsset ? QuitButtonBrushAsset.Get() : ButtonDefaultBrushAsset.Get(),
 		ButtonHoverBrushAsset, ButtonPressedBrushAsset,
 		CustomButtonTexture, ButtonNineSliceMargin, BtnPad);
+	if (Txt_QuitLabel)
+	{
+		Txt_QuitLabel->SetJustification(ETextJustify::Left);
+	}
 
 	auto PropagateStyle = [&](auto* Host)
 	{
@@ -276,7 +313,7 @@ void UJamMainMenuWidget::RefreshSaveDependentActions()
 	}
 	if (Txt_ContinueJourneyLabel)
 	{
-		Txt_ContinueJourneyLabel->SetColorAndOpacity(FSlateColor(bHasSave ? PrimaryTextColor : JamPresentationPalette::MutedIvory(0.85f)));
+		Txt_ContinueJourneyLabel->SetColorAndOpacity(FSlateColor(bHasSave ? PrimaryTextColor : JamPresentationPalette::SlateBlue(0.80f)));
 	}
 }
 

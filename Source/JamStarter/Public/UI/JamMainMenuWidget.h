@@ -38,6 +38,9 @@ public:
 	TObjectPtr<UImage> Img_Background;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UImage> Img_LeftScrim;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
 	TObjectPtr<UBorder> Border_BackdropTint;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
@@ -48,6 +51,12 @@ public:
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
 	TObjectPtr<UImage> Img_TitleLogo;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UImage> Img_TitleRule;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UTextBlock> Txt_Eyebrow;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
 	TObjectPtr<UTextBlock> Txt_GameTitle;

@@ -63,11 +63,11 @@ void UJamCampaignCompleteScreenWidget::ApplyPresentationDefaults()
 	{
 		Txt_CampaignHeading->SetText(CampaignHeadingText);
 	}
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_CampaignHeading, HeadingFont, AccentColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_Tagline, BodyFont, JamPresentationPalette::AntiqueGold());
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomsCompletedValue, BodyFont, PrimaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_FinalPointsValue, HeadingFont, PrimaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_DurationValue, BodyFont, SecondaryTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_CampaignHeading, HeadingFont, AccentColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_Tagline, BodyFont, JamPresentationPalette::AntiqueGold(), true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomsCompletedValue, BodyFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_FinalPointsValue, HeadingFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_DurationValue, BodyFont, SecondaryTextColor, true);
 
 	JamUIPresentationHelpers::ApplyButtonPresentation(
 		Btn_PlayAgain, Txt_PlayAgainLabel, HeadingFont, PrimaryTextColor,

@@ -61,6 +61,7 @@ void UJamPropertySlotWidget::ConfigureSlot(
 	if (Txt_Shortcut)
 	{
 		Txt_Shortcut->SetText(FText::FromString(ShortcutText));
+		Txt_Shortcut->SetVisibility(KeyPromptTexture ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	}
 	if (Txt_ColorName)
 	{
@@ -72,14 +73,27 @@ void UJamPropertySlotWidget::ConfigureSlot(
 	}
 	if (Border_Swatch)
 	{
-		Border_Swatch->SetBrushColor(PropertyAccentColor);
+		Border_Swatch->SetBrushColor(PropertyIconTexture
+			? FLinearColor(PropertyAccentColor.R, PropertyAccentColor.G, PropertyAccentColor.B, 0.16f)
+			: PropertyAccentColor);
 	}
-	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_PropertyIcon, PropertyIconTexture, FVector2D(14.0f, 14.0f), FLinearColor::White);
+	JamUIPresentationHelpers::ApplyCompactIconBrush(
+		Img_PropertyIcon,
+		PropertyIconTexture,
+		FVector2D(20.0f, 20.0f),
+		bIsAvailable ? PropertyAccentColor : LockedColor);
 	if (Border_Keycap)
 	{
 		if (KeyPromptTexture)
 		{
-			Border_Keycap->SetBrushFromTexture(KeyPromptTexture);
+			FSlateBrush KeyBrush;
+			KeyBrush.SetResourceObject(KeyPromptTexture);
+			KeyBrush.ImageSize = FVector2D(24.0f, 24.0f);
+			KeyBrush.DrawAs = ESlateBrushDrawType::Image;
+			KeyBrush.TintColor = FSlateColor(FLinearColor(0.91f, 0.87f, 0.79f, 0.96f));
+			Border_Keycap->SetBrush(KeyBrush);
+			Border_Keycap->SetPadding(FMargin(0.0f));
+			Border_Keycap->SetBrushColor(FLinearColor::White);
 		}
 		else if (KeycapBrushAsset)
 		{
@@ -154,6 +168,8 @@ void UJamPropertySlotWidget::SetSlotSelected(bool bInSelected, bool bPlayTransit
 			JamUIPresentationHelpers::PlayWidgetUISound(this, UIActionSound, TEXT("SelectProperty"));
 		}
 	}
+
+	UpdateAvailabilityVisuals();
 }
 
 void UJamPropertySlotWidget::SetPropertyAvailable(bool bInAvailable)
@@ -175,21 +191,37 @@ void UJamPropertySlotWidget::UpdateAvailabilityVisuals()
 	if (Border_SlotFrame)
 	{
 		const float EffectiveOpacity = bIsAvailable
-			? FMath::Clamp(PanelOpacity, 0.0f, 1.0f)
-			: FMath::Clamp(PanelOpacity * 0.52f, 0.2f, 1.0f);
+			? (bIsSelected ? FMath::Clamp(PanelOpacity, 0.0f, 1.0f) : FMath::Clamp(PanelOpacity * 0.84f, 0.35f, 1.0f))
+			: FMath::Clamp(PanelOpacity * 0.40f, 0.2f, 1.0f);
 		Border_SlotFrame->SetRenderOpacity(EffectiveOpacity);
 	}
 
 	if (Border_Swatch)
 	{
-		Border_Swatch->SetBrushColor(bIsAvailable ? PropertyAccentColor : LockedColor);
+		const FLinearColor SwatchBase = bIsAvailable ? PropertyAccentColor : LockedColor;
+		Border_Swatch->SetBrushColor(PropertyIconTexture
+			? FLinearColor(SwatchBase.R, SwatchBase.G, SwatchBase.B, bIsSelected ? 0.24f : 0.12f)
+			: SwatchBase);
 	}
+
+	JamUIPresentationHelpers::ApplyCompactIconBrush(
+		Img_PropertyIcon,
+		PropertyIconTexture,
+		FVector2D(20.0f, 20.0f),
+		bIsAvailable ? PropertyAccentColor : LockedColor);
 
 	JamUIPresentationHelpers::ApplyCompactIconBrush(
 		Img_LockIcon,
 		bIsAvailable ? nullptr : LockIconTexture.Get(),
-		FVector2D(14.0f, 14.0f),
-		PrimaryTextColor);
+		FVector2D(15.0f, 15.0f),
+		LockedColor);
+
+	if (Txt_ColorName)
+	{
+		Txt_ColorName->SetColorAndOpacity(FSlateColor(bIsAvailable
+			? (bIsSelected ? FLinearColor(0.96f, 0.93f, 0.85f, 1.0f) : PrimaryTextColor)
+			: LockedColor));
+	}
 
 	if (Txt_LockTag)
 	{
@@ -217,11 +249,23 @@ void UJamPropertySlotWidget::ApplyPresentationDefaults()
 		Border_SlotFrame->SetPadding(ContentPadding);
 	}
 
+	if (Txt_Shortcut)
+	{
+		Txt_Shortcut->SetVisibility(KeyPromptTexture ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	}
+
 	if (Border_Keycap)
 	{
 		if (KeyPromptTexture)
 		{
-			Border_Keycap->SetBrushFromTexture(KeyPromptTexture);
+			FSlateBrush KeyBrush;
+			KeyBrush.SetResourceObject(KeyPromptTexture);
+			KeyBrush.ImageSize = FVector2D(24.0f, 24.0f);
+			KeyBrush.DrawAs = ESlateBrushDrawType::Image;
+			KeyBrush.TintColor = FSlateColor(FLinearColor(0.91f, 0.87f, 0.79f, 0.96f));
+			Border_Keycap->SetBrush(KeyBrush);
+			Border_Keycap->SetPadding(FMargin(0.0f));
+			Border_Keycap->SetBrushColor(FLinearColor::White);
 		}
 		else if (KeycapBrushAsset)
 		{
@@ -229,7 +273,11 @@ void UJamPropertySlotWidget::ApplyPresentationDefaults()
 		}
 	}
 
-	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_PropertyIcon, PropertyIconTexture, FVector2D(14.0f, 14.0f), FLinearColor::White);
+	JamUIPresentationHelpers::ApplyCompactIconBrush(
+		Img_PropertyIcon,
+		PropertyIconTexture,
+		FVector2D(20.0f, 20.0f),
+		bIsAvailable ? PropertyAccentColor : LockedColor);
 
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_Shortcut, NumericFont, PrimaryTextColor);
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_ColorName, HeadingFont, PrimaryTextColor);

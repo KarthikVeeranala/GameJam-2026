@@ -375,13 +375,30 @@ void UJamGameHUDWidget::ApplyPresentationDefaults()
 		Border_RoomDivider->SetBrush(DividerBrushAsset->Brush);
 	}
 
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomNumber, HeadingFont, PrimaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomObjective, BodyFont, SecondaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PointsRemainingValue, NumericFont, PrimaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TimedPlatesTitle, HeadingFont, WarningColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TimedPlatesList, BodyFont, PrimaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_ModalTitle, HeadingFont, PrimaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_ModalSubtitle, BodyFont, SecondaryTextColor);
+	const UJamGameHUDWidget* CDO = GetClass() ? GetClass()->GetDefaultObject<UJamGameHUDWidget>() : nullptr;
+	const bool bHeadingOverridden = CDO && (HeadingFont.FontObject != CDO->HeadingFont.FontObject || !FMath::IsNearlyEqual(HeadingFont.Size, CDO->HeadingFont.Size));
+	if (bHeadingOverridden)
+	{
+		JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomNumber, HeadingFont, FLinearColor(0.76f, 0.67f, 0.49f, 1.0f), false);
+	}
+	else if (Txt_RoomNumber)
+	{
+		Txt_RoomNumber->SetColorAndOpacity(FSlateColor(FLinearColor(0.76f, 0.67f, 0.49f, 1.0f)));
+	}
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomName, HeadingFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomObjective, BodyFont, SecondaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PointsRemainingValue, NumericFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PointsRemainingLabel, HeadingFont, FLinearColor(0.76f, 0.67f, 0.49f, 1.0f), true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PointsSpentRoom, BodyFont, SecondaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TimedPlatesTitle, HeadingFont, WarningColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TimedPlatesList, BodyFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PreviewTarget, HeadingFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PreviewDetails, BodyFont, SecondaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_FeedbackBanner, BodyFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_OverviewInstructions, BodyFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_UtilityShortcuts, BodyFont, SecondaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_ModalTitle, HeadingFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_ModalSubtitle, BodyFont, SecondaryTextColor, true);
 
 	if (Txt_PointDelta)
 	{
@@ -402,6 +419,8 @@ void UJamGameHUDWidget::ApplyPresentationDefaults()
 		Chip->RedColor = RedColor;
 		Chip->BlueColor = BlueColor;
 		Chip->GreenColor = GreenColor;
+		Chip->PrimaryTextColor = PrimaryTextColor;
+		Chip->SecondaryTextColor = FLinearColor(0.96f, 0.94f, 0.90f, 1.0f);
 		Chip->PulseAnimationDuration = GroupPulseDuration;
 		if (BadgePillBrushAsset)
 		{
@@ -421,6 +440,8 @@ void UJamGameHUDWidget::ApplyPresentationDefaults()
 		{
 			return;
 		}
+		SlotW->PrimaryTextColor = PrimaryTextColor;
+		SlotW->SecondaryTextColor = SecondaryTextColor;
 		if (SelectorDefaultBrushAsset)
 		{
 			SlotW->DefaultFrameBrushAsset = SelectorDefaultBrushAsset;
@@ -447,6 +468,8 @@ void UJamGameHUDWidget::ApplyPresentationDefaults()
 
 	if (Prompt_WorldContextual)
 	{
+		Prompt_WorldContextual->PrimaryTextColor = PrimaryTextColor;
+		Prompt_WorldContextual->SecondaryTextColor = SecondaryTextColor;
 		Prompt_WorldContextual->PanelOuterBrushAsset = PanelOuterBrushAsset;
 		Prompt_WorldContextual->PanelInnerBrushAsset = PanelInnerBrushAsset;
 		Prompt_WorldContextual->KeycapBrushAsset = KeycapBrushAsset;
@@ -455,6 +478,8 @@ void UJamGameHUDWidget::ApplyPresentationDefaults()
 
 	if (Banner_TutorialHint)
 	{
+		Banner_TutorialHint->PrimaryTextColor = PrimaryTextColor;
+		Banner_TutorialHint->SecondaryTextColor = SecondaryTextColor;
 		Banner_TutorialHint->PanelOuterBrushAsset = PanelOuterBrushAsset;
 		Banner_TutorialHint->PanelInnerBrushAsset = PanelInnerBrushAsset;
 		Banner_TutorialHint->ApplyPresentationDefaults();

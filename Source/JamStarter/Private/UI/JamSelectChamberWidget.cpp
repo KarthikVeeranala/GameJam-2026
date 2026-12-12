@@ -55,18 +55,29 @@ void UJamSelectChamberWidget::ApplyPresentationDefaults()
 		PanelOuterBrushAsset, PanelInnerBrushAsset,
 		nullptr, FMargin(0.25f), false, FSlateBrush(), 0.96f, FMargin(28.0f, 22.0f, 28.0f, 22.0f));
 
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_Heading, HeadingFont, JamPresentationPalette::Ivory());
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_Subtitle, BodyFont, JamPresentationPalette::MutedIvory());
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_SelectedTitle, HeadingFont, JamPresentationPalette::AntiqueGold());
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_SelectedLine, QuoteFont, JamPresentationPalette::Ivory());
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_SelectedStatus, BodyFont, JamPresentationPalette::SlateBlue());
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_Heading, HeadingFont, JamPresentationPalette::Ivory(), true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_Subtitle, BodyFont, JamPresentationPalette::MutedIvory(), true);
+	if (Txt_SelectedTitle)
+	{
+		if (Txt_SelectedTitle->GetFont().FontObject == nullptr && HeadingFont.FontObject != nullptr)
+		{
+			Txt_SelectedTitle->SetFont(HeadingFont);
+		}
+		Txt_SelectedTitle->SetColorAndOpacity(FSlateColor(JamPresentationPalette::AntiqueGold()));
+	}
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_SelectedLine, QuoteFont, JamPresentationPalette::Ivory(), true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_SelectedStatus, BodyFont, JamPresentationPalette::SlateBlue(), true);
 
 	for (int32 i = 0; i < 8; ++i)
 	{
 		JamUIPresentationHelpers::ApplyButtonPresentation(
 			GetChapterButton(i), GetChapterLabel(i), BodyFont, JamPresentationPalette::Ivory(),
 			ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
-			nullptr, FMargin(0.25f), FMargin(16.0f, 9.0f, 16.0f, 9.0f));
+			nullptr, FMargin(0.25f), FMargin(12.0f, 8.0f, 12.0f, 8.0f));
+		if (UTextBlock* ChLbl = GetChapterLabel(i))
+		{
+			ChLbl->SetJustification(ETextJustify::Left);
+		}
 	}
 
 	JamUIPresentationHelpers::ApplyButtonPresentation(
@@ -126,7 +137,7 @@ void UJamSelectChamberWidget::RefreshChapterList()
 			FString StatusTag = TEXT("LOCKED");
 			if (!bMapAvailable)
 			{
-				StatusTag = TEXT("PENDING");
+				StatusTag = TEXT("SEALED");
 			}
 			else if (bCompleted)
 			{
@@ -134,15 +145,15 @@ void UJamSelectChamberWidget::RefreshChapterList()
 			}
 			else if (bUnlocked)
 			{
-				StatusTag = TEXT("UNLOCKED");
+				StatusTag = TEXT("OPEN");
 			}
 
-			Lbl->SetText(FText::FromString(FString::Printf(TEXT("%s — %s [%s]"),
+			Lbl->SetText(FText::FromString(FString::Printf(TEXT("%s  —  %s   ·   %s"),
 				*Entry.ChapterIndexText.ToString(),
 				*Entry.ChapterTitle.ToString(),
 				*StatusTag)));
 
-			const FLinearColor TextColor = bUnlocked ? JamPresentationPalette::Ivory() : JamPresentationPalette::MutedIvory(0.78f);
+			const FLinearColor TextColor = bUnlocked ? JamPresentationPalette::Ivory() : JamPresentationPalette::MutedIvory(0.92f);
 			Lbl->SetColorAndOpacity(FSlateColor(TextColor));
 		}
 	}

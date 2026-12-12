@@ -26,14 +26,20 @@ void UJamContextualPromptWidget::SetPromptContent(const FString& KeyText, const 
 	if (Border_PromptKey)
 	{
 		Border_PromptKey->SetVisibility(bHasKeyBadge ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+		if (ResolvedIcon)
+		{
+			Border_PromptKey->SetBrushColor(FLinearColor::Transparent);
+			Border_PromptKey->SetPadding(FMargin(0.0f));
+		}
 	}
 
-	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_PromptKeyIcon, ResolvedIcon, FVector2D(18.0f, 18.0f), FLinearColor::White);
+	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_PromptKeyIcon, ResolvedIcon, FVector2D(22.0f, 22.0f), FLinearColor(0.91f, 0.87f, 0.79f, 1.0f));
 
 	if (Txt_PromptKey)
 	{
 		Txt_PromptKey->SetText(FText::FromString(KeyText));
-		Txt_PromptKey->SetVisibility(KeyText.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+		// Never draw redundant text next to a Kenney keycap icon.
+		Txt_PromptKey->SetVisibility((KeyText.IsEmpty() || ResolvedIcon != nullptr) ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	}
 
 	if (Txt_PromptAction)
@@ -56,11 +62,19 @@ void UJamContextualPromptWidget::ApplyPresentationDefaults()
 		PanelOpacity,
 		ContentPadding);
 
-	if (Border_PromptKey && KeycapBrushAsset)
+	if (Border_PromptKey)
 	{
-		Border_PromptKey->SetBrush(KeycapBrushAsset->Brush);
+		if (KeyPromptTexture)
+		{
+			Border_PromptKey->SetBrushColor(FLinearColor::Transparent);
+			Border_PromptKey->SetPadding(FMargin(0.0f));
+		}
+		else if (KeycapBrushAsset)
+		{
+			Border_PromptKey->SetBrush(KeycapBrushAsset->Brush);
+		}
 	}
 
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PromptKey, BodyFont, PrimaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PromptAction, HeadingFont, PrimaryTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PromptKey, BodyFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PromptAction, HeadingFont, PrimaryTextColor, true);
 }

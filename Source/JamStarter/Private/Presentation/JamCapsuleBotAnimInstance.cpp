@@ -17,6 +17,8 @@ void FJamCapsuleBotAnimInstanceProxy::Initialize(UAnimInstance* InAnimInstance)
 	AirTime = 0.0f;
 	DeathTime = 0.0f;
 	AirBlendAlpha = 0.0f;
+	HoldBlendAlpha = 0.0f;
+	AimBlendAlpha = 0.0f;
 	LandSquashTime = 0.0f;
 	bWasInAir = false;
 	CachedTriangulationIndex = INDEX_NONE;
@@ -38,25 +40,41 @@ void FJamCapsuleBotAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, f
 		DeathAnim = BotAnim->DeathSequence;
 
 		HorizontalSpeed = BotAnim->HorizontalSpeed;
+		SignedVelocityX = BotAnim->SignedVelocityX;
+		VerticalVelocityZ = BotAnim->VerticalVelocityZ;
 		bIsInAir = BotAnim->bIsInAir;
 		bIsFailedOrDead = BotAnim->bIsFailedOrDead;
-		bIsPushingOrPulling = BotAnim->bIsPushingBlock || BotAnim->bIsPullingBlock;
+		bIsHoldingBlock = BotAnim->bIsHoldingBlock;
+		bIsPushingBlock = BotAnim->bIsPushingBlock;
+		bIsPullingBlock = BotAnim->bIsPullingBlock;
+		bIsTraversingWallStairwell = BotAnim->bIsTraversingWallStairwell;
+		bIsLaserActive = BotAnim->bIsLaserActive;
+		AimPitchDegrees = BotAnim->AimPitchDegrees;
 		CosmeticLeanDegrees = BotAnim->CosmeticLeanDegrees;
 	}
 
 	const float ClampedDt = FMath::Clamp(DeltaSeconds, 0.0f, 0.1f);
 
+	// Stride rate matching to minimize foot sliding across walk/run speeds
+	float RateScale = 1.0f;
+	if (HorizontalSpeed > 15.0f)
+	{
+		RateScale = (HorizontalSpeed > 320.0f)
+			? FMath::Clamp(HorizontalSpeed / 400.0f, 0.80f, 1.35f)
+			: FMath::Clamp(HorizontalSpeed / 220.0f, 0.65f, 1.40f);
+	}
+
 	// Advance locomotion time
 	if (LocomotionBlendSpace && LocomotionBlendSpace->GetSamplesFromBlendInput(FVector(HorizontalSpeed, 0.0f, 0.0f), BlendSampleCache, CachedTriangulationIndex, true))
 	{
 		const float CycleLen = FMath::Max(0.1f, LocomotionBlendSpace->GetAnimationLengthFromSampleData(BlendSampleCache));
-		LocomotionTime = FMath::Fmod(LocomotionTime + ClampedDt, CycleLen);
+		LocomotionTime = FMath::Fmod(LocomotionTime + ClampedDt * RateScale, CycleLen);
 	}
 	else if (IdleAnim)
 	{
 		const float CycleLen = FMath::Max(0.1f, (HorizontalSpeed > 320.0f && RunAnim) ? RunAnim->GetPlayLength()
 			: ((HorizontalSpeed > 15.0f && WalkAnim) ? WalkAnim->GetPlayLength() : IdleAnim->GetPlayLength()));
-		LocomotionTime = FMath::Fmod(LocomotionTime + ClampedDt, CycleLen);
+		LocomotionTime = FMath::Fmod(LocomotionTime + ClampedDt * RateScale, CycleLen);
 	}
 
 	// Track jump & landing transitions
@@ -66,7 +84,7 @@ void FJamCapsuleBotAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, f
 	}
 	if (!bIsInAir && bWasInAir)
 	{
-		LandSquashTime = 0.18f;
+		LandSquashTime = 0.20f;
 	}
 	bWasInAir = bIsInAir;
 
@@ -74,7 +92,9 @@ void FJamCapsuleBotAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, f
 	{
 		const UAnimSequence* ActiveJump = (HorizontalSpeed > 120.0f && WalkJumpAnim) ? WalkJumpAnim.Get() : JumpAnim.Get();
 		const float JumpLen = ActiveJump ? FMath::Max(0.1f, ActiveJump->GetPlayLength()) : 0.73f;
-		AirTime = FMath::Min(AirTime + ClampedDt, JumpLen);
+		// Hold mid-air falling pose smoothly rather than clamping at static ground-touch frame
+		const float MaxAirSample = (VerticalVelocityZ < -35.0f) ? JumpLen * 0.78f : JumpLen * 0.58f;
+		AirTime = FMath::Min(AirTime + ClampedDt, MaxAirSample);
 	}
 	if (LandSquashTime > 0.0f)
 	{
@@ -82,6 +102,8 @@ void FJamCapsuleBotAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, f
 	}
 
 	AirBlendAlpha = FMath::FInterpTo(AirBlendAlpha, bIsInAir ? 1.0f : 0.0f, FMath::Max(ClampedDt, 0.001f), 14.0f);
+	HoldBlendAlpha = FMath::FInterpTo(HoldBlendAlpha, bIsHoldingBlock ? 1.0f : 0.0f, FMath::Max(ClampedDt, 0.001f), 12.0f);
+	AimBlendAlpha = FMath::FInterpTo(AimBlendAlpha, (bIsLaserActive && !bIsHoldingBlock && !bIsFailedOrDead) ? 1.0f : 0.0f, FMath::Max(ClampedDt, 0.001f), 12.0f);
 
 	if (bIsFailedOrDead)
 	{
@@ -144,26 +166,74 @@ bool FJamCapsuleBotAnimInstanceProxy::Evaluate(FPoseContext& Output)
 		Output.Curve.CopyFrom(BlendedPose.Curve);
 	}
 
-	// 3. Apply subtle cosmetic forward/back lean & landing dip on root bone without affecting physics capsule
-	if (Output.Pose.GetNumBones() > 0)
+	// 3. Apply clean component-space procedural layers (landing dip, push/pull brace, right-hand laser aim)
+	const FBoneContainer& BC = Output.Pose.GetBoneContainer();
+	const FReferenceSkeleton& RefSkel = BC.GetReferenceSkeleton();
+	auto FindBone = [&BC, &RefSkel](const FName BoneName) -> FCompactPoseBoneIndex
 	{
-		const FCompactPoseBoneIndex RootIdx(0);
-		FTransform RootXf = Output.Pose[RootIdx];
-		float PitchDeg = CosmeticLeanDegrees;
-		if (LandSquashTime > 0.0f)
+		const int32 RawIdx = RefSkel.FindBoneIndex(BoneName);
+		return (RawIdx != INDEX_NONE) ? BC.MakeCompactPoseIndex(FMeshPoseBoneIndex(RawIdx)) : FCompactPoseBoneIndex(INDEX_NONE);
+	};
+	auto ComputeCSRot = [&Output, &BC](const FCompactPoseBoneIndex StartIdx) -> FQuat
+	{
+		FQuat Acc = FQuat::Identity;
+		FCompactPoseBoneIndex Cur = StartIdx;
+		while (Cur.IsValid())
 		{
-			const float DipAlpha = FMath::Sin((LandSquashTime / 0.18f) * PI);
-			PitchDeg += DipAlpha * 5.0f;
-			FVector Scale = RootXf.GetScale3D();
-			Scale.Z *= (1.0f - DipAlpha * 0.06f);
-			RootXf.SetScale3D(Scale);
+			Acc = Output.Pose[Cur].GetRotation() * Acc;
+			Cur = BC.GetParentBoneIndex(Cur);
 		}
-		if (!FMath::IsNearlyZero(PitchDeg, 0.05f))
+		return Acc.GetNormalized();
+	};
+	auto ApplyMeshPitch = [&Output, &BC, &FindBone, &ComputeCSRot](const FName BoneName, float DegAroundMeshX)
+	{
+		if (FMath::IsNearlyZero(DegAroundMeshX, 0.05f))
 		{
-			const FQuat LeanQuat(FRotator(0.0f, 0.0f, PitchDeg));
-			RootXf.SetRotation(RootXf.GetRotation() * LeanQuat);
+			return;
 		}
-		Output.Pose[RootIdx] = RootXf;
+		const FCompactPoseBoneIndex CIdx = FindBone(BoneName);
+		if (!CIdx.IsValid())
+		{
+			return;
+		}
+		const FCompactPoseBoneIndex PIdx = BC.GetParentBoneIndex(CIdx);
+		const FQuat ParentRot = PIdx.IsValid() ? ComputeCSRot(PIdx) : FQuat::Identity;
+		const FQuat CurRot = ComputeCSRot(CIdx);
+		const FQuat DeltaQ(FVector::XAxisVector, FMath::DegreesToRadians(DegAroundMeshX));
+		const FQuat NewLocal = (ParentRot.Inverse() * DeltaQ * CurRot).GetNormalized();
+		Output.Pose[CIdx].SetRotation(NewLocal);
+	};
+
+	if (LandSquashTime > 0.0f)
+	{
+		const float DipAlpha = FMath::Sin((LandSquashTime / 0.20f) * PI);
+		const FCompactPoseBoneIndex BodyIdx = FindBone(TEXT("Body"));
+		if (BodyIdx.IsValid())
+		{
+			FVector Loc = Output.Pose[BodyIdx].GetTranslation();
+			Loc.Z -= DipAlpha * 5.5f;
+			Output.Pose[BodyIdx].SetTranslation(Loc);
+		}
+	}
+
+	if (!FMath::IsNearlyZero(CosmeticLeanDegrees, 0.05f))
+	{
+		ApplyMeshPitch(TEXT("Abdomen"), -CosmeticLeanDegrees * 0.45f);
+		ApplyMeshPitch(TEXT("Torso"), -CosmeticLeanDegrees * 0.55f);
+	}
+
+	if (HoldBlendAlpha > 0.01f)
+	{
+		ApplyMeshPitch(TEXT("UpperArm_L"), 58.0f * HoldBlendAlpha);
+		ApplyMeshPitch(TEXT("LowerArm_L"), 14.0f * HoldBlendAlpha);
+		ApplyMeshPitch(TEXT("UpperArm_R"), 58.0f * HoldBlendAlpha);
+		ApplyMeshPitch(TEXT("LowerArm_R"), 14.0f * HoldBlendAlpha);
+	}
+	else if (AimBlendAlpha > 0.01f)
+	{
+		ApplyMeshPitch(TEXT("UpperArm_R"), AimBlendAlpha * (26.0f + AimPitchDegrees * 0.55f));
+		ApplyMeshPitch(TEXT("LowerArm_R"), AimBlendAlpha * (8.0f + AimPitchDegrees * 0.20f));
+		ApplyMeshPitch(TEXT("Head"), AimBlendAlpha * FMath::Clamp(AimPitchDegrees * 0.25f, -10.0f, 14.0f));
 	}
 
 	return true;
@@ -224,10 +294,10 @@ void UJamCapsuleBotAnimInstance::NativeInitializeAnimation()
 	bIsHoldingBlock = false;
 	bIsPushingBlock = false;
 	bIsPullingBlock = false;
-	bIsTraversingWallStairwell = false;
-	bIsFailedOrDead = false;
+	bIsLaserActive = false;
+	AimPitchDegrees = 0.0f;
 	CosmeticLeanDegrees = 0.0f;
-	TargetFacingYaw = 0.0f;
+	TargetFacingYaw = -90.0f;
 }
 
 void UJamCapsuleBotAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
@@ -242,12 +312,12 @@ void UJamCapsuleBotAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 
 	const FVector Vel = PuzzleChar->GetVelocity();
 	SignedVelocityX = Vel.X;
-	HorizontalSpeed = FMath::Abs(Vel.X);
 	VerticalVelocityZ = Vel.Z;
-	bIsMoving = HorizontalSpeed > 12.0f;
 
 	const UCharacterMovementComponent* MoveComp = PuzzleChar->GetCharacterMovement();
 	bIsTraversingWallStairwell = PuzzleChar->IsTraversingWallStairwell();
+	HorizontalSpeed = bIsTraversingWallStairwell ? Vel.Size() : FMath::Abs(Vel.X);
+	bIsMoving = HorizontalSpeed > 12.0f;
 	bIsInAir = MoveComp && MoveComp->IsFalling() && !bIsTraversingWallStairwell;
 
 	if (const UWorld* World = PuzzleChar->GetWorld())
@@ -264,6 +334,8 @@ void UJamCapsuleBotAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	bIsHoldingBlock = false;
 	bIsPushingBlock = false;
 	bIsPullingBlock = false;
+	bIsLaserActive = false;
+	float DesiredAimPitch = 0.0f;
 
 	if (const UManipulationComponent* Manip = PuzzleChar->GetManipulationComponent())
 	{
@@ -273,7 +345,7 @@ void UJamCapsuleBotAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 			const float DeltaX = Held->GetActorLocation().X - PuzzleChar->GetActorLocation().X;
 			if (FMath::Abs(DeltaX) > 1.0f)
 			{
-				TargetFacingYaw = (DeltaX >= 0.0f) ? 0.0f : 180.0f;
+				TargetFacingYaw = (DeltaX >= 0.0f) ? -90.0f : 90.0f;
 				if (FMath::Abs(SignedVelocityX) > 8.0f)
 				{
 					const bool bMovingTowardBlock = (SignedVelocityX * DeltaX) > 0.0f;
@@ -282,12 +354,30 @@ void UJamCapsuleBotAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 				}
 			}
 		}
+		else if (!Manip->IsManipulationLocked() && !bIsFailedOrDead && !bIsTraversingWallStairwell && Manip->GetTargetBlock() != nullptr)
+		{
+			const FVector EndPt = Manip->GetLastLaserEndPoint();
+			const FVector Delta = EndPt - Manip->GetManipulationOrigin();
+			if (Delta.SizeSquared() > 25.0f)
+			{
+				const float FacingSignX = (TargetFacingYaw < 0.0f) ? 1.0f : -1.0f;
+				if (Delta.X * FacingSignX >= -12.0f)
+				{
+					bIsLaserActive = true;
+					const float Horiz = FMath::Max(18.0f, FMath::Abs(Delta.X));
+					DesiredAimPitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Delta.Z, Horiz)), -45.0f, 55.0f);
+				}
+			}
+		}
 	}
 
 	if (!bIsHoldingBlock && FMath::Abs(SignedVelocityX) > 15.0f)
 	{
-		TargetFacingYaw = (SignedVelocityX >= 0.0f) ? 0.0f : 180.0f;
+		TargetFacingYaw = (SignedVelocityX >= 0.0f) ? -90.0f : 90.0f;
 	}
+
+	const float SafeDt = FMath::Max(DeltaSeconds, 0.001f);
+	AimPitchDegrees = FMath::FInterpTo(AimPitchDegrees, DesiredAimPitch, SafeDt, 14.0f);
 
 	float DesiredLean = 0.0f;
 	if (bIsPushingBlock)
@@ -302,5 +392,5 @@ void UJamCapsuleBotAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	{
 		DesiredLean = FMath::Clamp((HorizontalSpeed / 600.0f) * 5.0f, 0.0f, 5.0f);
 	}
-	CosmeticLeanDegrees = FMath::FInterpTo(CosmeticLeanDegrees, DesiredLean, FMath::Max(DeltaSeconds, 0.001f), 10.0f);
+	CosmeticLeanDegrees = FMath::FInterpTo(CosmeticLeanDegrees, DesiredLean, SafeDt, 10.0f);
 }

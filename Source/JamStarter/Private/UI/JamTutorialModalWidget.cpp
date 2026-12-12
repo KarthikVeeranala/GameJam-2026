@@ -63,11 +63,11 @@ void UJamTutorialModalWidget::ApplyPresentationDefaults()
 		PanelOuterBrushAsset, PanelInnerBrushAsset,
 		CustomPanelTexture, PanelNineSliceMargin, bUseOverridePanelBrush, OverridePanelBrush, PanelOpacity, ContentPadding);
 
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TutorialBadge, HeadingFont, AccentColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TutorialTitle, HeadingFont, PrimaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TutorialBody, BodyFont, SecondaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TutorialInputs, BodyFont, AccentColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_MediaPlaceholder, BodyFont, SecondaryTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TutorialBadge, HeadingFont, AccentColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TutorialTitle, HeadingFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TutorialBody, BodyFont, SecondaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TutorialInputs, BodyFont, AccentColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_MediaPlaceholder, BodyFont, SecondaryTextColor, true);
 
 	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_TutorialIcon, DefaultTutorialIcon, FVector2D(24.0f, 24.0f), AccentColor);
 

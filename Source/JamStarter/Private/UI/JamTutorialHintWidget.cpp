@@ -53,18 +53,7 @@ void UJamTutorialHintWidget::ShowTutorial(FName MessageId, const FText& MessageT
 	}
 
 	UTexture2D* IconToUse = OptionalIcon ? OptionalIcon : TutorialIconTexture.Get();
-	if (Img_TutorialInputIcon)
-	{
-		if (IconToUse)
-		{
-			Img_TutorialInputIcon->SetBrushFromTexture(IconToUse, true);
-			Img_TutorialInputIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
-		}
-		else
-		{
-			Img_TutorialInputIcon->SetVisibility(ESlateVisibility::Collapsed);
-		}
-	}
+	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_TutorialInputIcon, IconToUse, FVector2D(20.0f, 20.0f), FLinearColor(0.76f, 0.67f, 0.49f, 1.0f));
 
 	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 
@@ -103,20 +92,9 @@ void UJamTutorialHintWidget::ApplyPresentationDefaults()
 		PanelOpacity,
 		ContentPadding);
 
-	if (Img_TutorialInputIcon)
-	{
-		if (TutorialIconTexture)
-		{
-			Img_TutorialInputIcon->SetBrushFromTexture(TutorialIconTexture, true);
-			Img_TutorialInputIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
-		}
-		else
-		{
-			Img_TutorialInputIcon->SetVisibility(ESlateVisibility::Collapsed);
-		}
-	}
+	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_TutorialInputIcon, TutorialIconTexture, FVector2D(20.0f, 20.0f), FLinearColor(0.76f, 0.67f, 0.49f, 1.0f));
 
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TutorialMessage, HeadingFont, PrimaryTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TutorialMessage, HeadingFont, PrimaryTextColor, true);
 }
 
 void UJamTutorialHintWidget::HandleAutoExpire()

@@ -52,9 +52,11 @@ void UJamGroupStatusWidget::SetGroupIdentity(EPuzzleGroup InGroup, UTexture2D* I
 	if (Txt_GroupSymbol)
 	{
 		Txt_GroupSymbol->SetText(FText::FromString(JamUIPresentationHelpers::GetGroupGlyphUpper(CurrentGroup)));
+		// Prefer crisp Lucide geometric vector texture to avoid missing SpaceGrotesk Unicode glyphs (U+25B3/25CB).
+		Txt_GroupSymbol->SetVisibility(GroupIconTexture ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	}
 
-	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_GroupIcon, GroupIconTexture, FVector2D(16.0f, 16.0f), PrimaryTextColor);
+	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_GroupIcon, GroupIconTexture, FVector2D(17.0f, 17.0f), PrimaryTextColor);
 }
 
 void UJamGroupStatusWidget::SetGroupProperty(EPuzzleProperty InProperty, bool bPlayPulseAnimation)
@@ -70,7 +72,7 @@ void UJamGroupStatusWidget::SetGroupProperty(EPuzzleProperty InProperty, bool bP
 	{
 		const FLinearColor PillColor = JamUIPresentationHelpers::ResolvePropertyColor(
 			CurrentProperty, NeutralColor, RedColor, BlueColor, GreenColor);
-		Border_PropertyPill->SetBrushColor(PillColor);
+		Border_PropertyPill->SetBrushColor(FLinearColor(PillColor.R, PillColor.G, PillColor.B, 0.88f));
 	}
 
 	if (bPlayPulseAnimation && PulseAnimationDuration > 0.0f)

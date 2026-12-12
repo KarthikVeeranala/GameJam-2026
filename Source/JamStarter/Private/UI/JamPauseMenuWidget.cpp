@@ -122,9 +122,9 @@ void UJamPauseMenuWidget::ApplyPresentationDefaults()
 		PanelOuterBrushAsset, PanelInnerBrushAsset,
 		CustomPanelTexture, PanelNineSliceMargin, bUseOverridePanelBrush, OverridePanelBrush, PanelOpacity, ContentPadding);
 
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PauseHeading, HeadingFont, PrimaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PauseSummary, BodyFont, SecondaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_ConfirmAbandonPrompt, BodyFont, DangerTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PauseHeading, HeadingFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PauseSummary, BodyFont, SecondaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_ConfirmAbandonPrompt, BodyFont, DangerTextColor, true);
 
 	JamUIPresentationHelpers::ApplyButtonPresentation(
 		Btn_Resume, Txt_ResumeLabel, HeadingFont, PrimaryTextColor,

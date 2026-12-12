@@ -63,12 +63,12 @@ void UJamRoomCompleteScreenWidget::ApplyPresentationDefaults()
 	{
 		Txt_RoomCompleteHeading->SetText(RoomCompleteHeadingText);
 	}
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomCompleteHeading, HeadingFont, PrimaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_CompletedRoomInfo, BodyFont, JamPresentationPalette::AntiqueGold());
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_EntryEnergyValue, BodyFont, SecondaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PointsSpentValue, BodyFont, SecondaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PointsRemainingValue, BodyFont, PrimaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RewardEarned, BodyFont, RewardAccentColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomCompleteHeading, HeadingFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_CompletedRoomInfo, BodyFont, JamPresentationPalette::AntiqueGold(), true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_EntryEnergyValue, BodyFont, SecondaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PointsSpentValue, BodyFont, SecondaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PointsRemainingValue, BodyFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RewardEarned, BodyFont, RewardAccentColor, true);
 
 	JamUIPresentationHelpers::ApplyButtonPresentation(
 		Btn_Continue, Txt_ContinueLabel, HeadingFont, PrimaryTextColor,

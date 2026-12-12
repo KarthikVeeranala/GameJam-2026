@@ -69,7 +69,7 @@ namespace JamUIPresentationHelpers
 		}
 	}
 
-	inline void ApplyFontIfValid(UTextBlock* TextWidget, const FSlateFontInfo& FontInfo, const FLinearColor& Color)
+	inline void ApplyFontIfValid(UTextBlock* TextWidget, const FSlateFontInfo& FontInfo, const FLinearColor& Color, bool bPreserveWidgetSize = false)
 	{
 		if (!TextWidget)
 		{
@@ -77,7 +77,16 @@ namespace JamUIPresentationHelpers
 		}
 		if (FontInfo.HasValidFont() && FontInfo.Size > 0)
 		{
-			TextWidget->SetFont(FontInfo);
+			FSlateFontInfo EffectiveFont = FontInfo;
+			if (bPreserveWidgetSize)
+			{
+				const float ExistingSize = TextWidget->GetFont().Size;
+				if (ExistingSize > 0.0f)
+				{
+					EffectiveFont.Size = ExistingSize;
+				}
+			}
+			TextWidget->SetFont(EffectiveFont);
 		}
 		TextWidget->SetColorAndOpacity(FSlateColor(Color));
 	}

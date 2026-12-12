@@ -59,11 +59,11 @@ void UJamSettingsWidget::ApplyPresentationDefaults()
 		PanelOuterBrushAsset, PanelInnerBrushAsset,
 		nullptr, FMargin(0.25f), false, FSlateBrush(), 0.96f, FMargin(28.0f, 22.0f, 28.0f, 22.0f));
 
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_Heading, HeadingFont, JamPresentationPalette::Ivory());
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_MusicValue, BodyFont, JamPresentationPalette::AntiqueGold());
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_SFXValue, BodyFont, JamPresentationPalette::AntiqueGold());
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_AmbienceValue, BodyFont, JamPresentationPalette::AntiqueGold());
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_UIValue, BodyFont, JamPresentationPalette::AntiqueGold());
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_Heading, HeadingFont, JamPresentationPalette::Ivory(), true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_MusicValue, BodyFont, JamPresentationPalette::AntiqueGold(), true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_SFXValue, BodyFont, JamPresentationPalette::AntiqueGold(), true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_AmbienceValue, BodyFont, JamPresentationPalette::AntiqueGold(), true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_UIValue, BodyFont, JamPresentationPalette::AntiqueGold(), true);
 
 	for (TPair<UButton*, UTextBlock*> Pair : {
 		TPair<UButton*, UTextBlock*>(Btn_DisplayMode, Txt_DisplayModeLabel),

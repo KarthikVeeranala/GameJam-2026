@@ -38,8 +38,8 @@ void UJamCreditsWidget::ApplyPresentationDefaults()
 		PanelOuterBrushAsset, PanelInnerBrushAsset,
 		nullptr, FMargin(0.25f), false, FSlateBrush(), 0.96f, FMargin(28.0f, 22.0f, 28.0f, 22.0f));
 
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_Heading, HeadingFont, JamPresentationPalette::Ivory());
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_CreditsBody, BodyFont, JamPresentationPalette::MutedIvory());
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_Heading, HeadingFont, JamPresentationPalette::Ivory(), true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_CreditsBody, BodyFont, JamPresentationPalette::MutedIvory(), true);
 
 	JamUIPresentationHelpers::ApplyButtonPresentation(
 		Btn_Back, Txt_BackLabel, BodyFont, JamPresentationPalette::Ivory(),
@@ -70,9 +70,10 @@ void UJamCreditsWidget::PopulateDefaultCredits()
 			"  Cormorant Garamond — Christian Thalmann / Catharsis Fonts (SIL OFL 1.1)\n"
 			"  Space Grotesk — Florian Karsten (SIL OFL 1.1)\n"
 			"  Inter — Rasmus Andersson (SIL OFL 1.1)\n\n"
-			"CHARACTER, MATERIALS, ICONS & SFX (CC0 1.0 Universal)\n"
+			"CHARACTER, MATERIALS, ICONS & SFX (CC0 1.0 & ISC)\n"
 			"  RobotExpressive (SK_CapsuleBot) — Tomas Laulhe / Quaternius (CC0 1.0)\n"
 			"  Input Prompts & Interface/Impact/Sci-Fi Audio — Kenney (CC0 1.0)\n"
+			"  UI Geometric Icons — Lucide Icons & Contributors (ISC License)\n"
 			"  Limestone & Masonry PBR Textures — ambientCG (CC0 1.0)"
 		);
 		Txt_CreditsBody->SetText(FText::FromString(Body));

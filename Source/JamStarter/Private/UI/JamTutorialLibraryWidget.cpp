@@ -73,9 +73,9 @@ void UJamTutorialLibraryWidget::ApplyPresentationDefaults()
 		PanelOuterBrushAsset, PanelInnerBrushAsset,
 		CustomBackgroundTexture, PanelNineSliceMargin, bUseOverridePanelBrush, OverridePanelBrush, PanelOpacity, ContentPadding);
 
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_LibraryHeading, HeadingFont, PrimaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_LibrarySubtitle, BodyFont, SecondaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_EmptyLibraryNotice, BodyFont, SecondaryTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_LibraryHeading, HeadingFont, PrimaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_LibrarySubtitle, BodyFont, SecondaryTextColor, true);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_EmptyLibraryNotice, BodyFont, SecondaryTextColor, true);
 
 	JamUIPresentationHelpers::ApplyButtonPresentation(
 		Btn_Back, Txt_BackLabel, HeadingFont, PrimaryTextColor,

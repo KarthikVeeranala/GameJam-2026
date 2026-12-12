@@ -30,4 +30,14 @@
 | Slot / Status | Source Pack / Author | Direct URL | License | Notes |
 |---|---|---|---|---|
 | 20 Existing Project SFX & Ambience (`SFX_*`, `A_Ambient_ChamberLoop`) *(routed in repo)* | Kenney (`Interface Sounds`, `Sci-Fi Sounds`, `RPG Audio`) & Dev2 | https://kenney.nl/assets | **CC0 1.0 Universal** | Wired to `SC_SFX`, `SC_UI`, and `SC_Ambience` in `Content/Audio/Mix/`. |
-| Remaining 6 Optional Slots (`SFX_PropertyUnlock`, `SFX_PropertyLock`, `SFX_TutorialOpen`, `SFX_TutorialDismiss`, `SFX_Awakening`, `SFX_PlateDeactivate`) *(not yet imported)* | Kenney (`Interface Sounds`, `Sci-Fi Sounds`, `RPG Audio`) *(recommended)* | https://kenney.nl/assets | **CC0 1.0 Universal** *(target)* | `kenney.nl` CDN returned HTTP 403 to non-browser download requests; left unfilled cleanly in `UJamPresentationWorldSubsystem` until manually downloaded via browser or integrated with fallback CC0 cues. |
+| Remaining 6 Optional Slots (`SFX_PropertyUnlock`, `SFX_PropertyLock`, `SFX_TutorialOpen`, `SFX_TutorialDismiss`, `SFX_Awakening`, `SFX_PlateDeactivate`) *(not yet imported)* | Kenney (`Interface Sounds`, `Sci-Fi Sounds`, `RPG Audio`) *(recommended)* | https://kenney.nl/assets | **CC0 1.0 Universal** *(target)* | Left unfilled cleanly in `UJamPresentationWorldSubsystem` until optional additional cues are added. |
+
+---
+
+## 4. UI Iconography, Key Prompts & Stage B Materials (CC0 1.0 / ISC)
+
+| Asset / Pack Name | Category | Creator / Source | Direct URL | License | Notes |
+|---|---|---|---|---|---|
+| **Kenney Input Prompts 1.5A (`Double/*_outline.png`)** | Keyboard & Mouse Keycaps (`T_Key_1/2/3/W/A/S/D/E/R/Tab/Esc/Space/Scroll/LMB`) | Kenney | https://kenney.nl/assets/input-prompts (`https://github.com/Maaack/Kenney-Input-Prompts`) | **CC0 1.0 Universal** | Outline style imported at `64×64` for HUD & contextual prompts. |
+| **Lucide Icons** (`book-open`, `compass`, `coins`, `lock`, `pause`, `triangle-alert`, `volume-2`, `rotate-ccw`, `log-out`, `chevron-right`) | Architectural UI Icons | Lucide Icons & Contributors | https://lucide.dev/ (`https://github.com/lucide-icons/lucide`, `https://github.com/lucide-icons/lucide/blob/main/LICENSE`) | **ISC License** | Rendered crisply in Ivory / Antique Gold at `64×64` PNG and imported to `/Game/UI/Assets/Icons/`. |
+| **Original Stage D UI Vector Emblems & Stage B Laser/VFX Materials** | Group Shapes (`X/△/○`), Property Icons, Scrims, Ornaments, `M_CapsuleLaserCore/Halo`, `M_StoneDebris`, `M_ResonancePulse` | Project Presentation Authoring | In-repo (`Content/UI/Assets/Icons/`, `Content/Art/Character/Materials/`) | **Project Original / CC0-compatible** | Procedural vector & Unreal materials with zero third-party restrictions. |

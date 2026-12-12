@@ -48,16 +48,25 @@ public:
 	TObjectPtr<UAnimSequence> DeathAnim;
 
 	float HorizontalSpeed = 0.0f;
+	float SignedVelocityX = 0.0f;
+	float VerticalVelocityZ = 0.0f;
 	bool bIsInAir = false;
 	bool bWasInAir = false;
 	bool bIsFailedOrDead = false;
-	bool bIsPushingOrPulling = false;
+	bool bIsHoldingBlock = false;
+	bool bIsPushingBlock = false;
+	bool bIsPullingBlock = false;
+	bool bIsTraversingWallStairwell = false;
+	bool bIsLaserActive = false;
+	float AimPitchDegrees = 0.0f;
 	float CosmeticLeanDegrees = 0.0f;
 
 	float LocomotionTime = 0.0f;
 	float AirTime = 0.0f;
 	float DeathTime = 0.0f;
 	float AirBlendAlpha = 0.0f;
+	float HoldBlendAlpha = 0.0f;
+	float AimBlendAlpha = 0.0f;
 	float LandSquashTime = 0.0f;
 
 	TArray<FBlendSampleData> BlendSampleCache;
@@ -133,9 +142,17 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Procedural")
 	float CosmeticLeanDegrees = 0.0f;
 
-	/** Smoothly interpolated character mesh facing yaw (+0 = +X right, 180 = -X left). */
+	/** True when non-grabbing laser aiming is active. */
 	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Procedural")
-	float TargetFacingYaw = 0.0f;
+	bool bIsLaserActive = false;
+
+	/** Target elevation angle in degrees (-45..+55) when aiming laser in facing hemisphere. */
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Procedural")
+	float AimPitchDegrees = 0.0f;
+
+	/** Smoothly interpolated character mesh facing yaw (-90 = +X right, +90 = -X left). */
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Procedural")
+	float TargetFacingYaw = -90.0f;
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
