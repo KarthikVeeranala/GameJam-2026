@@ -1,0 +1,565 @@
+{
+  "schema_version": 1,
+  "level_id": "L_Level07",
+  "map_path": "/Game/Maps/L_Level07",
+  "title": "Level 07 — The Irreversible",
+  "bounds": {
+    "min_x": -3500.0,
+    "max_x": 1500.0,
+    "min_z": -560.0,
+    "max_z": 1000.0
+  },
+  "room_manager": {
+    "label": "L07_RoomManager",
+    "position": [-3200.0, 0.0, 100.0],
+    "room_id": "L07_TheIrreversible",
+    "room_display_name": "Level 07: The Irreversible",
+    "room_objective": "Your first X transformation permanently locks the central bridge. Lock X Blue remotely before breaking barriers to cross directly, or recover via Circle and Stair B.",
+    "enable_kill_z_failure": true,
+    "kill_z_threshold": -500.0,
+    "override_allowed_properties": true,
+    "allowed_properties": ["Red", "Blue", "Green"]
+  },
+  "player_start": {
+    "label": "L07_PlayerStart",
+    "position": [-3300.0, 0.0, -8.0]
+  },
+  "camera": {
+    "label": "L07_RoomCamera",
+    "position": [-1000.0, 1400.0, 260.0],
+    "room_min_x": -2900.0,
+    "room_max_x": 900.0,
+    "room_min_z": 80.0,
+    "room_max_z": 660.0,
+    "follow_distance_y": 1400.0,
+    "follow_offset_z": 110.0,
+    "overview_distance_y": 5600.0,
+    "overview_offset_z": 260.0,
+    "overview_min_x": -1200.0,
+    "overview_max_x": -600.0
+  },
+  "lighting": {
+    "sun_pitch": -44.0,
+    "sun_yaw": -72.0,
+    "sun_intensity": 4.5,
+    "sky_intensity": 2.0
+  },
+  "regions": [
+    {
+      "region_id": "L07_Reg_Start",
+      "kind": "floor",
+      "min_x": -3500.0,
+      "max_x": -3000.0,
+      "surface_z": -100.0
+    },
+    {
+      "region_id": "L07_Reg_Entrance",
+      "kind": "floor",
+      "min_x": -2800.0,
+      "max_x": -2452.0,
+      "surface_z": 0.0
+    },
+    {
+      "region_id": "L07_Reg_XPocket",
+      "kind": "pocket",
+      "min_x": -2452.0,
+      "max_x": -2348.0,
+      "surface_z": -120.0,
+      "blocked_by_block_id": "L07_X_01"
+    },
+    {
+      "region_id": "L07_Reg_CentralGallery",
+      "kind": "floor",
+      "min_x": -2348.0,
+      "max_x": -1252.0,
+      "surface_z": 0.0
+    },
+    {
+      "region_id": "L07_Reg_CPocket",
+      "kind": "pocket",
+      "min_x": -1252.0,
+      "max_x": -1148.0,
+      "surface_z": -120.0,
+      "blocked_by_block_id": "L07_C_01"
+    },
+    {
+      "region_id": "L07_Reg_WorkshopWest",
+      "kind": "floor",
+      "min_x": -1148.0,
+      "max_x": -600.0,
+      "surface_z": 0.0
+    },
+    {
+      "region_id": "L07_Reg_WorkshopMid",
+      "kind": "floor",
+      "min_x": -600.0,
+      "max_x": -470.0,
+      "surface_z": 0.0
+    },
+    {
+      "region_id": "L07_Reg_WorkshopEast",
+      "kind": "floor",
+      "min_x": -470.0,
+      "max_x": 0.0,
+      "surface_z": 0.0
+    },
+    {
+      "region_id": "L07_Reg_UpperLeft",
+      "kind": "floor",
+      "min_x": -2200.0,
+      "max_x": -550.0,
+      "surface_z": 440.0
+    },
+    {
+      "region_id": "L07_Reg_XBridge",
+      "kind": "bridge",
+      "min_x": -550.0,
+      "max_x": 550.0,
+      "surface_z": 440.0,
+      "requires_block_id": "L07_X_02",
+      "required_property": "Blue"
+    },
+    {
+      "region_id": "L07_Reg_UpperRight",
+      "kind": "floor",
+      "min_x": 550.0,
+      "max_x": 1500.0,
+      "surface_z": 440.0
+    }
+  ],
+  "floors": [
+    {
+      "label": "L07_Floor_Start",
+      "min_x": -3500.0,
+      "max_x": -3000.0,
+      "min_z": -560.0,
+      "max_z": -100.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L07_Floor_StartSlopeFill",
+      "min_x": -3000.0,
+      "max_x": -2800.0,
+      "min_z": -560.0,
+      "max_z": -100.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "wall"
+    },
+    {
+      "label": "L07_Floor_Entrance",
+      "min_x": -2800.0,
+      "max_x": -2452.0,
+      "min_z": -560.0,
+      "max_z": 0.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L07_PocketFloor_X",
+      "min_x": -2452.0,
+      "max_x": -2348.0,
+      "min_z": -560.0,
+      "max_z": -120.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "trim"
+    },
+    {
+      "label": "L07_Floor_CentralGallery",
+      "min_x": -2348.0,
+      "max_x": -1252.0,
+      "min_z": -560.0,
+      "max_z": 0.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L07_PocketFloor_C",
+      "min_x": -1252.0,
+      "max_x": -1148.0,
+      "min_z": -560.0,
+      "max_z": -120.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "trim"
+    },
+    {
+      "label": "L07_Floor_Workshop_L",
+      "min_x": -1148.0,
+      "max_x": -430.0,
+      "min_z": -560.0,
+      "max_z": 0.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L07_PocketFloor_Hold",
+      "min_x": -430.0,
+      "max_x": -310.0,
+      "min_z": -40.0,
+      "max_z": -16.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "trim"
+    },
+    {
+      "label": "L07_Floor_Workshop_R",
+      "min_x": -310.0,
+      "max_x": 0.0,
+      "min_z": -40.0,
+      "max_z": 0.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L07_Pier_Workshop",
+      "min_x": -430.0,
+      "max_x": 0.0,
+      "min_z": -560.0,
+      "max_z": -40.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "wall"
+    },
+    {
+      "label": "L07_Floor_UpperLeft",
+      "min_x": -2200.0,
+      "max_x": -550.0,
+      "min_z": 400.0,
+      "max_z": 440.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L07_Shoulder_BridgeLeft",
+      "min_x": -550.0,
+      "max_x": -470.0,
+      "min_z": 300.0,
+      "max_z": 340.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "trim"
+    },
+    {
+      "label": "L07_Shoulder_BridgeRight",
+      "min_x": 470.0,
+      "max_x": 550.0,
+      "min_z": 300.0,
+      "max_z": 340.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "trim"
+    },
+    {
+      "label": "L07_Floor_UpperRight",
+      "min_x": 550.0,
+      "max_x": 1500.0,
+      "min_z": 400.0,
+      "max_z": 440.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L07_Pier_UpperRight",
+      "min_x": 550.0,
+      "max_x": 1500.0,
+      "min_z": -560.0,
+      "max_z": 400.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "wall"
+    }
+  ],
+  "walls": [
+    {
+      "label": "L07_Wall_Left",
+      "min_x": -3640.0,
+      "max_x": -3500.0,
+      "min_z": -560.0,
+      "max_z": 1000.0,
+      "min_y": -120.0,
+      "max_y": 120.0,
+      "material": "wall"
+    },
+    {
+      "label": "L07_Wall_Right",
+      "min_x": 1500.0,
+      "max_x": 1640.0,
+      "min_z": -560.0,
+      "max_z": 1000.0,
+      "min_y": -120.0,
+      "max_y": 120.0,
+      "material": "wall"
+    },
+    {
+      "label": "L07_Wall_XBarrierLintel",
+      "min_x": -2452.0,
+      "max_x": -2348.0,
+      "min_z": 200.0,
+      "max_z": 940.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "wall"
+    },
+    {
+      "label": "L07_Wall_CBarrierLintel",
+      "min_x": -1252.0,
+      "max_x": -1148.0,
+      "min_z": 200.0,
+      "max_z": 400.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "wall"
+    }
+  ],
+  "staircases": [
+    {
+      "label": "L07_Stair_EntryHalf",
+      "x_start": -3000.0,
+      "z_start": -100.0,
+      "x_end": -2800.0,
+      "z_end": 0.0,
+      "steps": 5,
+      "from_region": "L07_Reg_Start",
+      "to_region": "L07_Reg_Entrance"
+    }
+  ],
+  "wall_stairwells": [
+    {
+      "label": "L07_WallStairwell_A",
+      "bottom_threshold": [-1950.0, 0.0, 0.0],
+      "top_threshold": [-1500.0, 0.0, 440.0],
+      "from_region": "L07_Reg_CentralGallery",
+      "to_region": "L07_Reg_UpperLeft",
+      "interior_depth_y": -120.0,
+      "allow_descend_from_top": true,
+      "input_plate_ids": [],
+      "condition_mode": "AllActive"
+    },
+    {
+      "label": "L07_WallStairwell_B",
+      "bottom_threshold": [-200.0, 0.0, 0.0],
+      "top_threshold": [850.0, 0.0, 440.0],
+      "from_region": "L07_Reg_WorkshopEast",
+      "to_region": "L07_Reg_UpperRight",
+      "interior_depth_y": -120.0,
+      "allow_descend_from_top": true,
+      "input_plate_ids": ["L07_P_HOLD"],
+      "condition_mode": "AllActive"
+    }
+  ],
+  "blocks": [
+    {
+      "block_id": "L07_X_01",
+      "label": "L07_X_01",
+      "group": "X",
+      "center": [-2400.0, 0.0, 40.0],
+      "dimensions": [100.0, 180.0, 320.0],
+      "can_lock": false,
+      "allowed_lock_properties": [],
+      "has_floor_support": true
+    },
+    {
+      "block_id": "L07_X_02",
+      "label": "L07_X_02",
+      "group": "X",
+      "center": [0.0, 0.0, 390.0],
+      "dimensions": [1100.0, 180.0, 100.0],
+      "can_lock": true,
+      "allowed_lock_properties": ["Red", "Blue"],
+      "has_floor_support": true
+    },
+    {
+      "block_id": "L07_C_01",
+      "label": "L07_C_01",
+      "group": "Circle",
+      "center": [-1200.0, 0.0, 40.0],
+      "dimensions": [100.0, 180.0, 320.0],
+      "can_lock": false,
+      "allowed_lock_properties": [],
+      "has_floor_support": true
+    },
+    {
+      "block_id": "L07_C_02",
+      "label": "L07_C_02",
+      "group": "Circle",
+      "center": [-900.0, 0.0, 50.0],
+      "dimensions": [100.0, 100.0, 100.0],
+      "can_lock": false,
+      "allowed_lock_properties": [],
+      "has_floor_support": true
+    }
+  ],
+  "plates": [
+    {
+      "plate_id": "L07_P_HOLD",
+      "label": "L07_P_HOLD",
+      "mode": "Hold",
+      "surface_pos": [-370.0, 0.0, 0.0],
+      "dimensions": [120.0, 100.0, 16.0],
+      "timed_duration_seconds": 5.0
+    }
+  ],
+  "gates": [],
+  "drop_zones": [],
+  "hazards": [
+    {
+      "label": "L07_Hazard_ChasmCenter",
+      "center": [275.0, 0.0, -420.0],
+      "extent": [275.0, 140.0, 40.0],
+      "show_visual": false
+    }
+  ],
+  "tutorials": [],
+  "exit": {
+    "label": "L07_Exit",
+    "position": [1300.0, 0.0, 440.0],
+    "next_map_name": "",
+    "require_grounded": true,
+    "completion_bonus_points": 0
+  },
+  "architecture_decor": [
+    {
+      "type": "back_wall",
+      "label": "L07_Decor_BackWall",
+      "min_x": -3540.0,
+      "max_x": 1540.0,
+      "min_z": -600.0,
+      "max_z": 1000.0,
+      "min_y": -320.0,
+      "max_y": -280.0,
+      "material": "wall"
+    },
+    {
+      "type": "chasm_abyss_floor",
+      "label": "L07_Decor_ChasmBottom",
+      "min_x": -3540.0,
+      "max_x": 1540.0,
+      "min_z": -600.0,
+      "max_z": -560.0,
+      "min_y": -280.0,
+      "max_y": 100.0,
+      "material": "trim"
+    },
+    {
+      "type": "recess_bay",
+      "label": "L07_Decor_Recess_Ent",
+      "min_x": -2760.0,
+      "max_x": -2480.0,
+      "min_z": 20.0,
+      "max_z": 780.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "recess_bay",
+      "label": "L07_Decor_Recess_UpperL",
+      "min_x": -2140.0,
+      "max_x": -620.0,
+      "min_z": 460.0,
+      "max_z": 900.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "recess_bay",
+      "label": "L07_Decor_Recess_Workshop",
+      "min_x": -1100.0,
+      "max_x": -40.0,
+      "min_z": 20.0,
+      "max_z": 280.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "recess_bay",
+      "label": "L07_Decor_Recess_Exit",
+      "min_x": 620.0,
+      "max_x": 1440.0,
+      "min_z": 460.0,
+      "max_z": 900.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "pillar_column",
+      "label": "L07_Decor_Pillar_1",
+      "position": [-2100.0, -90.0, 0.0],
+      "max_z": 400.0
+    },
+    {
+      "type": "pillar_column",
+      "label": "L07_Decor_Pillar_2",
+      "position": [-1550.0, -90.0, 0.0],
+      "max_z": 400.0
+    },
+    {
+      "type": "pillar_column",
+      "label": "L07_Decor_Pillar_3",
+      "position": [-700.0, -90.0, 0.0],
+      "max_z": 400.0
+    },
+    {
+      "type": "archway",
+      "label": "L07_Decor_ExitArch",
+      "position": [1300.0, -110.0, 590.0],
+      "scale": [1.0, 1.0, 1.0]
+    }
+  ],
+  "walkthroughs": [
+    {
+      "name": "optimized_blue_lock",
+      "category": "Optimized",
+      "entry_tuple": ["Green", "Blue", "Green"],
+      "expected_exit_tuple": ["Red", "Blue", "Green"],
+      "expected_cost": 2,
+      "steps": [
+        {"action": "walk_to", "region_id": "L07_Reg_Entrance", "x": -2550.0, "z": 92.0},
+        {"action": "aim_and_transform", "target_block_id": "L07_X_01", "target_property": "Blue"},
+        {"action": "aim_and_transform", "target_block_id": "L07_X_01", "target_property": "Red"},
+        {"action": "interact_red", "target_block_id": "L07_X_01"},
+        {"action": "walk_to", "region_id": "L07_Reg_XPocket", "x": -2400.0, "z": -28.0},
+        {"action": "walk_to", "region_id": "L07_Reg_CentralGallery", "x": -1950.0, "z": 92.0},
+        {"action": "stairwell_traverse", "stairwell_id": "L07_WallStairwell_A", "target_region": "L07_Reg_UpperLeft", "x": -1500.0, "z": 532.0},
+        {"action": "walk_to", "region_id": "L07_Reg_XBridge", "x": 0.0, "z": 532.0},
+        {"action": "walk_to", "region_id": "L07_Reg_UpperRight", "x": 1300.0, "z": 532.0},
+        {"action": "enter_exit"}
+      ]
+    },
+    {
+      "name": "intended_direct_recovery",
+      "category": "Intended",
+      "entry_tuple": ["Green", "Blue", "Green"],
+      "expected_exit_tuple": ["Red", "Blue", "Green"],
+      "expected_cost": 3,
+      "steps": [
+        {"action": "walk_to", "region_id": "L07_Reg_Entrance", "x": -2550.0, "z": 92.0},
+        {"action": "aim_and_transform", "target_block_id": "L07_X_01", "target_property": "Red"},
+        {"action": "interact_red", "target_block_id": "L07_X_01"},
+        {"action": "walk_to", "region_id": "L07_Reg_XPocket", "x": -2400.0, "z": -28.0},
+        {"action": "walk_to", "region_id": "L07_Reg_CentralGallery", "x": -1350.0, "z": 92.0},
+        {"action": "aim_and_transform", "target_block_id": "L07_C_01", "target_property": "Red"},
+        {"action": "interact_red", "target_block_id": "L07_C_01"},
+        {"action": "walk_to", "region_id": "L07_Reg_CPocket", "x": -1200.0, "z": -28.0},
+        {"action": "walk_to", "region_id": "L07_Reg_WorkshopWest", "x": -1020.0, "z": 92.0},
+        {"action": "aim_and_transform", "target_block_id": "L07_C_02", "target_property": "Green"},
+        {"action": "grab_green", "target_block_id": "L07_C_02", "player_x": -994.0, "player_z": 92.0},
+        {"action": "push_pull_to", "target_block_id": "L07_C_02", "target_x": -370.0, "target_z": 50.0, "target_region": "L07_Reg_WorkshopEast"},
+        {"action": "release_green", "target_block_id": "L07_C_02"},
+        {"action": "jump_over_block", "target_block_id": "L07_C_02", "landing_x": -200.0, "landing_z": 92.0},
+        {"action": "stairwell_traverse", "stairwell_id": "L07_WallStairwell_B", "target_region": "L07_Reg_UpperRight", "x": 850.0, "z": 532.0},
+        {"action": "walk_to", "region_id": "L07_Reg_UpperRight", "x": 1300.0, "z": 532.0},
+        {"action": "enter_exit"}
+      ]
+    }
+  ]
+}

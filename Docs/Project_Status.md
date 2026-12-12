@@ -125,3 +125,53 @@ Audited `main` at `2f197fe` (add GDD and architecture PDFs), preceded by `aa4cb7
      - Wired 21 verified `Content/Audio/` assets across HUD/menus (`SFX_UI_Click/Hover`, `SFX_SelectProperty`, `SFX_Confirm_Red/Blue/Green`, `SFX_ActionRejected`, `SFX_InteractPrompt`, `SFX_RoomClear`, `SFX_RoomFail`), player/manipulation (`SFX_Jump`, `SFX_Land`, `SFX_Footstep_Stone_01/02`, `SFX_WallStairwell`, `SFX_Green_Grab/Release/Slide`, `SFX_LaserHum`), and world actors (`SFX_Red_Destroy`, `A_Ambient_ChamberLoop`). Intentional temporary reuses (`OpenSound`/`CloseSound` → `SFX_Green_Slide`, `ActivationSound` → `SFX_InteractPrompt`, `LockedStairwellSound` → `SFX_ActionRejected`, `SFX_CampaignClear` → `SFX_RoomClear`) and optional `None` slots (`SFX_PropertyUnlock`, `SFX_PropertyLock` / `LockConfirmSound`, `SFX_TutorialOpen`/`Dismiss`, `DeactivationSound`) remain configurable via Blueprint defaults.
 - **Deferred to UI.5B Final Polish:** Final typography/fonts, custom art/panel backgrounds, final icons & keycap replacements, prerecorded tutorial media/videos, final audio mixing/attenuation tuning, character/environment visual integration, and packaged `L_MainMenu` startup build verification.
 - **Next Action:** Primary workspace `C:\GAMEJAM_2026\Projects\JamStarter` released on `main` for **Sprint 2B / 2C** campaign level construction and subsequent UI.5B polish.
+
+---
+
+## Sprint 2B.1 Status (Branch `dev1/sprint2b-level-builder`)
+
+- **Pipeline Implemented:** `Campaign/campaign_manifest.json`, `Campaign/L_Level00.json`, pure-Python mathematical & geometric validator (`Scripts/validate_campaign.py`), deterministic limestone architectural Level Builder (`Scripts/build_campaign_levels.py`), and UE5 PIE verification suite (`Source/JamStarter/Private/Tests/JamCampaignVerificationTests.cpp`).
+- **Level 00 (`/Game/Maps/L_Level00`) Status: `Human-Playtested`**
+  - Milestone commit `fa74f3b` manually playtested and approved by Karthik; duplicate exit doorframe overlap removed (`L00_Decor_ExitArchway` retained cleanly), `NextMapName` wired to `L_Level01`.
+  - **Math Validation (`validate_campaign.py`):** `PASS` (`ModeledMinCost = 1`, `Walkthroughs = [('intended_direct', True, 1)]`, `PostRoomReachable = { ('Blue', 'Neutral', 'Neutral'): 10pt }`, `Errors = 0`).
+  - **Unreal Physical Verification:** `JamStarter.Sprint2B.L00_TheBeginningVerification` passed.
+
+---
+
+## Sprint 2B.2 Status (Branch `dev1/sprint2b-level-builder`)
+
+- **Reusable Pipeline Extended (`validate_campaign.py` & `build_campaign_levels.py`):**
+  - Removed redundant `ensure_stairwell_inputs` Blueprint re-save so repeated level builds never dirty `BP_JamPuzzleCharacter.uasset`.
+  - Extended `validate_campaign.py` for `blocked_by_block_id`, mechanism-gated `wall_stairwells`, `Hold`/`Latch`/`Timed` pressure plates (`>= 40%` overlap, `<= 8 cm` Z), `AND`/`OR` gates, Red interaction, proximity-only Green grabbing (`<= 25 cm`), Green platform pushing & jump-over, and cross-room entry propagation.
+  - Extended `build_campaign_levels.py` with flush recessed pockets, wall stairwell recessed doorway frames + inner treads (`Y < -95`, zero gameplay blocking), mechanical gates, and `AmbientFill_L/R` bounce lights.
+- **Levels 01–02 Built & Verified (`/Game/Maps/L_Level01`, `/Game/Maps/L_Level02`):**
+  - **Math Validation (`validate_campaign.py`):** `0` errors across `L00 -> L01 -> L02` (`L01` `ModeledMinCost = 1` -> `B/R/N 10pt` or `R/R/N 9pt`; `L02` `ModeledMinCost = 1` -> `B/R/G 10pt` or `R/R/G 9pt`).
+  - **Unreal Physical Verification (`34 / 34` `JamStarter.*` passed, `FAILS = 0`):** Added and passed `JamStarter.Sprint2B.L00ToL02_CampaignFlowVerification`, testing actual PIE transitions `L00 -> L01 -> L02`, inherited `X = Blue` & `T = Red`, per-room `+1` rewards, property mask locks, remote `Green` grab rejection, proximity push onto `L02_P_HOLD`, `L02` Retry restoration, jump-over Green crate, `[W]` stairwell traversal, `L02_P_LATCH` gate opening, and final `10` pt completion.
+  - **Rendered Screenshots Inspected:** Verified Gameplay + Overview renders for `L_Level00`, `L_Level01`, and `L_Level02`.
+
+---
+
+## Sprint 2B.3 Status (Branch `dev1/sprint2b-level-builder`)
+
+- **Pipeline Extended (`validate_campaign.py` & `build_campaign_levels.py`):**
+  - Added Property Locking state tracking, `MIN_JUMP_HEADROOM (320 cm)` checks over jump-over blocks, inclined staircase transport, `Timed` countdown path-budget validation, suspended `Green` drops, and `L05` counterweight `drop_zones` to `validate_campaign.py` (`< 2s` across `L00–L05`, `0` errors).
+  - Fixed `AMechanicalGateActor` bottom-pivot spawn Z (`pos.Z - dims.Z * 0.5`) and widened vertical stairwell chimney treads in `build_campaign_levels.py`.
+- **Levels 03–05 Built & Verified (`/Game/Maps/L_Level03`, `/Game/Maps/L_Level04`, `/Game/Maps/L_Level05`):**
+  - **Math Validation (`validate_campaign.py`):** `Errors = 0` across `L00–L05`; modeled `MinCost = 2` on `L03`, `L04`, `L05`, exiting `L05` with best reachable balance `('Green', 'Blue', 'Green'): 7pt`.
+  - **Unreal Physical Verification (`35 / 35` `JamStarter.*` passed, `FAILS = 0`):** Added and passed `JamStarter.Sprint2B.L03ToL05_AdvancedFlowVerification`, covering `L03` Hold+2-step Triangle contradiction, `L04` permanent `Blue` bridge locking + `3`-flight `1500 cm` inclined carry + `12s` `Timed` sprint across flush gate, and `L05` inclined carry + cross-group chain push + real `400 cm` UE gravity drop into `Hold B` + `AND` vertical stairwell.
+
+---
+
+## Sprint 2B.4 + Sprint 2C Status (Branch `dev1/sprint2b-level-builder`)
+
+- **Levels 06–07 Built & Verified (`/Game/Maps/L_Level06`, `/Game/Maps/L_Level07`):**
+  - Extended `Scripts/validate_campaign.py` for block stacking (`stack_drop_to_stack`, `pull_stack_to`, `climb_stack_to`, `push_targets`, `stack_ascents`) and authored `Campaign/L_Level06.json`, `Campaign/L_Level07.json`, and updated `Campaign/campaign_manifest.json` (`L00–L07`).
+  - **Math Validation (`validate_campaign.py`):** `VALIDATION_SUMMARY: Errors=0` across all 8 chapters (`L06` Optimized Cost `0` / Direct Cost `2`; `L07` Optimized Cost `2` / Direct Recovery Cost `3`).
+  - **Unreal Physical Verification (`JamStarter.Sprint2B.L06ToL07_DualRouteVerification`):** Verified `L06` gravity-drop stacking (`BaseX -1700`, `RiderC -1700.1`), `StackedRiders` right-pull (`-750`), real physics jumps `StoneStep -> Stack -> ExitTerrace`, retry restore, and `Direct` route into `L_Level07`; verified `L07` initial `Green` shoulder support, Direct `X->Red` lock + recovery via `C_02 -> Hold -> Stair B`, Retry reset, and Optimized `X->Blue` remote lock + `X->Red` barrier break across locked `Blue` bridge to `CampaignCompleted`.
+- **Full 8-Room Campaign Wiring & Windows Shipping Package (Sprint 2C):**
+  - Updated `UJamRunSubsystem::ResetCampaignRoomsToDefault()` with all 8 production chapters (`L_Level00`–`L_Level07`) and fixed `UJamRunSubsystem::ResetRunState()` so resetting while paused on a tutorial modal unpauses `UWorld` cleanly.
+  - Updated `Config/DefaultEngine.ini` (`GameDefaultMap=/Game/Maps/L_MainMenu.L_MainMenu`) and `Config/DefaultGame.ini` (`+MapsToCook` for `L_MainMenu` + `L_Level00..L_Level07`).
+  - **Full Regression Suite:** **`36 / 36` `JamStarter.*` passed (`FAILS = 0`)**.
+  - **Shipping Build & Windows Packaging:** `JamStarter Win64 Shipping` compiled cleanly; `RunUAT BuildCookRun -platform=Win64 -clientconfig=Shipping` succeeded (`549` cooked packages including `L_MainMenu` + `L_Level00..L_Level07`, `211.70 MiB` IoStore) and `JamStarter.exe` passed startup smoke launch. Preserved externally outside Git.
+  - **Human Playtest Status:** `L_Level00` was previously Human-Playtested; **full 8-chamber interactive human playtesting (`L_Level00`–`L_Level07`) remains PENDING** and has not yet been completed.
+  - **Integration & Workspace Handoff:** `dev1/sprint2b-level-builder` merged into `main`; primary `JamStarter` workspace clean (`.vsconfig` preserved) and released for Presentation integration, environmental polish, cinematics, human playtesting, and final release packaging. Levels `08–10` remain deferred.

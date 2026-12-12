@@ -190,21 +190,78 @@ void UJamRunSubsystem::ResetCampaignRoomsToDefault()
 {
 	CampaignRooms.Reset();
 
-	FRoomCampaignEntry Room1;
-	Room1.MapName = TEXT("L_ArchitecturePrototype");
-	Room1.RoomId = TEXT("Room_01_Chamber");
-	Room1.RoomDisplayName = FText::FromString(TEXT("Chamber 1: Architectural Slice"));
-	Room1.RoomObjective = FText::FromString(TEXT("Manipulate linked blocks and reach the upper exit doorway."));
-	Room1.CompletionRewardPoints = 0;
-	CampaignRooms.Add(Room1);
+	FRoomCampaignEntry L00;
+	L00.MapName = TEXT("L_Level00");
+	L00.RoomId = TEXT("L00_TheBeginning");
+	L00.RoomDisplayName = FText::FromString(TEXT("Level 00: The Beginning"));
+	L00.RoomObjective = FText::FromString(TEXT("Transform the X bridge to Blue [2 + LMB] and cross the chasm to the exit."));
+	L00.AllowedPropertiesMask = JamPuzzleUtils::PropertyToMaskBit(EPuzzleProperty::Blue);
+	L00.CompletionRewardPoints = 1;
+	L00.EntryTutorialId = TEXT("Tut_BlueSupport");
+	CampaignRooms.Add(L00);
 
-	FRoomCampaignEntry Room2;
-	Room2.MapName = TEXT("L_PersistenceTest");
-	Room2.RoomId = TEXT("Room_02_Persistence");
-	Room2.RoomDisplayName = FText::FromString(TEXT("Chamber 2: Persistence Verification"));
-	Room2.RoomObjective = FText::FromString(TEXT("Use persisted group states and reach the final chamber exit."));
-	Room2.CompletionRewardPoints = 0;
-	CampaignRooms.Add(Room2);
+	FRoomCampaignEntry L01;
+	L01.MapName = TEXT("L_Level01");
+	L01.RoomId = TEXT("L01_SealedPassage");
+	L01.RoomDisplayName = FText::FromString(TEXT("Level 01: The Sealed Passage"));
+	L01.RoomObjective = FText::FromString(TEXT("Turn Triangle barriers Red [1 + LMB], shatter both [E], climb the wall stairs [W], and cross X."));
+	L01.AllowedPropertiesMask = JamPuzzleUtils::PropertyToMaskBit(EPuzzleProperty::Red) | JamPuzzleUtils::PropertyToMaskBit(EPuzzleProperty::Blue);
+	L01.CompletionRewardPoints = 1;
+	CampaignRooms.Add(L01);
+
+	FRoomCampaignEntry L02;
+	L02.MapName = TEXT("L_Level02");
+	L02.RoomId = TEXT("L02_TheMechanism");
+	L02.RoomDisplayName = FText::FromString(TEXT("Level 02: The Mechanism"));
+	L02.RoomObjective = FText::FromString(TEXT("Make Circle Green [3 + LMB], grab [E] & push onto Hold plate, climb wall stairs [W], trigger Latch plate, and exit."));
+	L02.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
+	L02.CompletionRewardPoints = 1;
+	CampaignRooms.Add(L02);
+
+	FRoomCampaignEntry L03;
+	L03.MapName = TEXT("L_Level03");
+	L03.RoomId = TEXT("L03_TheContradiction");
+	L03.RoomDisplayName = FText::FromString(TEXT("Level 03: The Contradiction"));
+	L03.RoomObjective = FText::FromString(TEXT("Open Stair A [Circle->Hold], cross Triangle Blue, flip Triangle Red on the terrace, descend Stair B [S], shatter Barrier, cross X."));
+	L03.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
+	L03.CompletionRewardPoints = 1;
+	CampaignRooms.Add(L03);
+
+	FRoomCampaignEntry L04;
+	L04.MapName = TEXT("L_Level04");
+	L04.RoomId = TEXT("L04_PointOfNoReturn");
+	L04.RoomDisplayName = FText::FromString(TEXT("Level 04: Point of No Return"));
+	L04.RoomObjective = FText::FromString(TEXT("Lock Triangle Bridge Blue, flip Triangle Red on the terrace, descend Stair B, clear the Workshop stairs, push Circle onto Timed Plate, and sprint back through the Exit Gate."));
+	L04.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
+	L04.CompletionRewardPoints = 1;
+	CampaignRooms.Add(L04);
+
+	FRoomCampaignEntry L05;
+	L05.MapName = TEXT("L_Level05");
+	L05.RoomId = TEXT("L05_TheCounterweight");
+	L05.RoomDisplayName = FText::FromString(TEXT("Level 05: The Counterweight"));
+	L05.RoomObjective = FText::FromString(TEXT("Carry Circle up the stone flights, turn X Green, drop X onto lower Hold B while placing Circle on Hold A, climb the unlocked stairwell, and cross Triangle Blue."));
+	L05.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
+	L05.CompletionRewardPoints = 1;
+	CampaignRooms.Add(L05);
+
+	FRoomCampaignEntry L06;
+	L06.MapName = TEXT("L_Level06");
+	L06.RoomId = TEXT("L06_TheFork");
+	L06.RoomDisplayName = FText::FromString(TEXT("Level 06: The Fork"));
+	L06.RoomObjective = FText::FromString(TEXT("Ascend to the upper terrace via the Triangle Hold mechanism on the right, or stack Circle onto X to scale the central stone step."));
+	L06.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
+	L06.CompletionRewardPoints = 1;
+	CampaignRooms.Add(L06);
+
+	FRoomCampaignEntry L07;
+	L07.MapName = TEXT("L_Level07");
+	L07.RoomId = TEXT("L07_TheIrreversible");
+	L07.RoomDisplayName = FText::FromString(TEXT("Level 07: The Irreversible"));
+	L07.RoomObjective = FText::FromString(TEXT("Your first X transformation permanently locks the central bridge. Lock X Blue remotely before breaking barriers to cross directly, or recover via Circle and Stair B."));
+	L07.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
+	L07.CompletionRewardPoints = 0;
+	CampaignRooms.Add(L07);
 }
 
 void UJamRunSubsystem::SetMainMenuMapName(FName InMainMenuMapName)
@@ -263,7 +320,14 @@ void UJamRunSubsystem::ResetRunState()
 	SetCurrentAllowedPropertiesMask(RoomEntryAllowedPropertiesMask);
 
 	ClearTutorialMessage(NAME_None);
-	ClearActiveTutorialModalInternal(false, false);
+	ClearActiveTutorialModalInternal(true, false);
+	if (UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr)
+	{
+		if (UGameplayStatics::IsGamePaused(World))
+		{
+			UGameplayStatics::SetGamePaused(World, false);
+		}
+	}
 	IntroducedTutorialIds.Reset();
 
 	if (OldBalance != ManipulationPoints)
