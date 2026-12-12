@@ -314,13 +314,14 @@ def build_level_from_recipe(recipe_path, manifest_room=None):
         num_steps = max(6, int(round(abs(tpos[2] - bpos[2]) / 24.0)))
         step_dx = (tpos[0] - bpos[0]) / float(num_steps)
         step_dz = (tpos[2] - bpos[2]) / float(num_steps)
+        tread_pad_x = 22.0 if abs(step_dx) < 5.0 else 6.0
         for i in range(num_steps):
             x0 = bpos[0] + i * step_dx
             x1 = x0 + step_dx
             sz = bpos[2] + (i + 1) * step_dz
             arch.spawn_box_bounds(
                 actor_sub, cube_mesh, f"{lbl}_InnerStep_{i + 1}",
-                min(x0, x1) - 6.0, max(x0, x1) + 6.0, -138.0, -106.0, sz - 18.0, sz,
+                min(x0, x1) - tread_pad_x, max(x0, x1) + tread_pad_x, -138.0, -106.0, sz - 18.0, sz,
                 mats["tread"], "02_Staircases", collidable=False,
             )
 
@@ -393,9 +394,10 @@ def build_level_from_recipe(recipe_path, manifest_room=None):
     for gt in recipe.get("gates", []):
         pos = gt["leaf_center"]
         dims = gt.get("dimensions", [40.0, 180.0, 240.0])
+        # AMechanicalGateActor pivots at the bottom of its closed leaf (QueryCenter = Z + dims.Z * 0.5)
         gate = actor_sub.spawn_actor_from_class(
             unreal.MechanicalGateActor,
-            unreal.Vector(float(pos[0]), float(pos[1]), float(pos[2])),
+            unreal.Vector(float(pos[0]), float(pos[1]), float(pos[2]) - float(dims[2]) * 0.5),
             unreal.Rotator(0.0, 0.0, 0.0),
         )
         gate.set_actor_label(gt.get("label", gt["gate_id"]))

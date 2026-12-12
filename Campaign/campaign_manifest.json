@@ -45,6 +45,48 @@
       "recipe_file": "Campaign/L_Level02.json",
       "planned_entry_tuple": ["Blue", "Red", "Neutral"],
       "planned_exit_tuple": ["Blue", "Red", "Green"]
+    },
+    {
+      "level_index": 3,
+      "map_name": "L_Level03",
+      "map_path": "/Game/Maps/L_Level03",
+      "room_id": "L03_TheContradiction",
+      "room_display_name": "Level 03: The Contradiction",
+      "room_objective": "Open Stair A [Circle->Hold], cross Triangle Blue, flip Triangle Red on the terrace, descend Stair B [S], shatter Barrier, cross X.",
+      "allowed_properties": ["Red", "Blue", "Green"],
+      "completion_reward_points": 1,
+      "entry_tutorial_id": "",
+      "recipe_file": "Campaign/L_Level03.json",
+      "planned_entry_tuple": ["Blue", "Red", "Green"],
+      "planned_exit_tuple": ["Blue", "Red", "Green"]
+    },
+    {
+      "level_index": 4,
+      "map_name": "L_Level04",
+      "map_path": "/Game/Maps/L_Level04",
+      "room_id": "L04_PointOfNoReturn",
+      "room_display_name": "Level 04: Point of No Return",
+      "room_objective": "Lock Triangle Bridge Blue, flip Triangle Red on the terrace, descend Stair B, clear the Workshop stairs, push Circle onto Timed Plate, and sprint back through the Exit Gate.",
+      "allowed_properties": ["Red", "Blue", "Green"],
+      "completion_reward_points": 1,
+      "entry_tutorial_id": "",
+      "recipe_file": "Campaign/L_Level04.json",
+      "planned_entry_tuple": ["Blue", "Red", "Green"],
+      "planned_exit_tuple": ["Blue", "Red", "Green"]
+    },
+    {
+      "level_index": 5,
+      "map_name": "L_Level05",
+      "map_path": "/Game/Maps/L_Level05",
+      "room_id": "L05_TheCounterweight",
+      "room_display_name": "Level 05: The Counterweight",
+      "room_objective": "Carry Circle up the stone flights, turn X Green, drop X onto lower Hold B while placing Circle on Hold A, climb the unlocked stairwell, and cross Triangle Blue.",
+      "allowed_properties": ["Red", "Blue", "Green"],
+      "completion_reward_points": 1,
+      "entry_tutorial_id": "",
+      "recipe_file": "Campaign/L_Level05.json",
+      "planned_entry_tuple": ["Blue", "Red", "Green"],
+      "planned_exit_tuple": ["Green", "Blue", "Green"]
     }
   ]
 }

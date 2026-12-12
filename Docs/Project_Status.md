@@ -148,3 +148,14 @@ Audited `main` at `2f197fe` (add GDD and architecture PDFs), preceded by `aa4cb7
   - **Math Validation (`validate_campaign.py`):** `0` errors across `L00 -> L01 -> L02` (`L01` `ModeledMinCost = 1` -> `B/R/N 10pt` or `R/R/N 9pt`; `L02` `ModeledMinCost = 1` -> `B/R/G 10pt` or `R/R/G 9pt`).
   - **Unreal Physical Verification (`34 / 34` `JamStarter.*` passed, `FAILS = 0`):** Added and passed `JamStarter.Sprint2B.L00ToL02_CampaignFlowVerification`, testing actual PIE transitions `L00 -> L01 -> L02`, inherited `X = Blue` & `T = Red`, per-room `+1` rewards, property mask locks, remote `Green` grab rejection, proximity push onto `L02_P_HOLD`, `L02` Retry restoration, jump-over Green crate, `[W]` stairwell traversal, `L02_P_LATCH` gate opening, and final `10` pt completion.
   - **Rendered Screenshots Inspected:** Verified Gameplay + Overview renders for `L_Level00`, `L_Level01`, and `L_Level02`.
+
+---
+
+## Sprint 2B.3 Status (Branch `dev1/sprint2b-level-builder`)
+
+- **Pipeline Extended (`validate_campaign.py` & `build_campaign_levels.py`):**
+  - Added Property Locking state tracking, `MIN_JUMP_HEADROOM (320 cm)` checks over jump-over blocks, inclined staircase transport, `Timed` countdown path-budget validation, suspended `Green` drops, and `L05` counterweight `drop_zones` to `validate_campaign.py` (`< 2s` across `L00–L05`, `0` errors).
+  - Fixed `AMechanicalGateActor` bottom-pivot spawn Z (`pos.Z - dims.Z * 0.5`) and widened vertical stairwell chimney treads in `build_campaign_levels.py`.
+- **Levels 03–05 Built & Verified (`/Game/Maps/L_Level03`, `/Game/Maps/L_Level04`, `/Game/Maps/L_Level05`):**
+  - **Math Validation (`validate_campaign.py`):** `Errors = 0` across `L00–L05`; modeled `MinCost = 2` on `L03`, `L04`, `L05`, exiting `L05` with best reachable balance `('Green', 'Blue', 'Green'): 7pt`.
+  - **Unreal Physical Verification (`35 / 35` `JamStarter.*` passed, `FAILS = 0`):** Added and passed `JamStarter.Sprint2B.L03ToL05_AdvancedFlowVerification`, covering `L03` Hold+2-step Triangle contradiction, `L04` permanent `Blue` bridge locking + `3`-flight `1500 cm` inclined carry + `12s` `Timed` sprint across flush gate, and `L05` inclined carry + cross-group chain push + real `400 cm` UE gravity drop into `Hold B` + `AND` vertical stairwell.

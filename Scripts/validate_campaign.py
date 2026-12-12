@@ -149,20 +149,35 @@ def _plate_occupied_by_block(plate: Dict[str, Any], block: Dict[str, Any], block
     return abs(block_bottom_z - pz) <= 8.0
 
 
+def _effective_prop(
+    block_id: str,
+    group_props: Dict[str, str],
+    locked_props: Dict[str, str],
+    blocks_by_id: Dict[str, Dict[str, Any]],
+) -> str:
+    if block_id in locked_props:
+        return locked_props[block_id]
+    return group_props[blocks_by_id[block_id]["group"]]
+
+
 def _evaluate_mechanisms(
     recipe: Dict[str, Any],
     group_props: Dict[str, str],
+    locked_props: Dict[str, str],
     alive_ids: set,
     block_positions: Dict[str, Tuple[float, float]],
     latched_plates: set,
+    active_timed: Optional[set] = None,
 ) -> Tuple[set, set]:
     blocks_by_id = {b["block_id"]: b for b in recipe.get("blocks", [])}
     active_plates = set(latched_plates)
+    if active_timed:
+        active_plates |= set(active_timed)
     for pl in recipe.get("plates", []):
-        if pl["mode"] == "Hold":
+        if pl["mode"] in ("Hold", "Latch"):
             for bid in alive_ids:
                 blk = blocks_by_id[bid]
-                if group_props[blk["group"]] == "Green" and _plate_occupied_by_block(pl, blk, block_positions[bid]):
+                if _effective_prop(bid, group_props, locked_props, blocks_by_id) == "Green" and _plate_occupied_by_block(pl, blk, block_positions[bid]):
                     active_plates.add(pl["plate_id"])
                     break
 
@@ -187,9 +202,11 @@ def _evaluate_mechanisms(
 def _is_region_traversable(
     reg: Dict[str, Any],
     group_props: Dict[str, str],
+    locked_props: Dict[str, str],
     blocks_by_id: Dict[str, Dict[str, Any]],
     alive_ids: set,
     open_gates: set,
+    block_positions: Optional[Dict[str, Tuple[float, float]]] = None,
 ) -> bool:
     blk_blocker = reg.get("blocked_by_block_id")
     if blk_blocker and blk_blocker in alive_ids:
@@ -198,17 +215,128 @@ def _is_region_traversable(
     if req_bid:
         if req_bid not in alive_ids or req_bid not in blocks_by_id:
             return False
-        grp = blocks_by_id[req_bid]["group"]
+        eff = _effective_prop(req_bid, group_props, locked_props, blocks_by_id)
+        if block_positions is not None:
+            blk = blocks_by_id[req_bid]
+            # Suspended Green bridges without underlying support drop cleanly and cannot span a chasm
+            if eff == "Green" and reg.get("kind") == "bridge":
+                if abs(block_positions[req_bid][1] - blk["center"][2]) > 5.0 or not blk.get("has_floor_support", False):
+                    return False
         req_prop = reg.get("required_property", "Blue")
         if req_prop == "BlueOrGreen":
-            if group_props[grp] not in ("Blue", "Green"):
+            if eff not in ("Blue", "Green"):
                 return False
-        elif group_props[grp] != req_prop:
+        elif eff != req_prop:
             return False
     req_gate = reg.get("requires_gate_id")
     if req_gate and req_gate not in open_gates:
         return False
     return True
+
+
+def _regions_touch_or_stair(r_from: Dict[str, Any], r_to: Dict[str, Any], recipe: Dict[str, Any]) -> bool:
+    rid0, rid1 = r_from["region_id"], r_to["region_id"]
+    if rid0 == rid1:
+        return True
+    if abs(r_from["surface_z"] - r_to["surface_z"]) <= 1.0 and not (r_from["max_x"] < r_to["min_x"] - 1.0 or r_to["max_x"] < r_from["min_x"] - 1.0):
+        return True
+    for st in recipe.get("staircases", []):
+        if {st.get("from_region"), st.get("to_region")} == {rid0, rid1}:
+            return True
+    return False
+
+
+def _reachable_floor_component(
+    start_reg_id: str,
+    regions_by_id: Dict[str, Dict[str, Any]],
+    recipe: Dict[str, Any],
+    group_props: Dict[str, str],
+    locked_props: Dict[str, str],
+    blocks_by_id: Dict[str, Dict[str, Any]],
+    alive_ids: set,
+    open_gates: set,
+    block_positions: Dict[str, Tuple[float, float]],
+) -> set:
+    visited = {start_reg_id}
+    queue = [start_reg_id]
+    while queue:
+        cur = queue.pop(0)
+        rc = regions_by_id[cur]
+        for nxt_id, rn in regions_by_id.items():
+            if nxt_id in visited:
+                continue
+            if _regions_touch_or_stair(rc, rn, recipe) and _is_region_traversable(
+                rn, group_props, locked_props, blocks_by_id, alive_ids, open_gates, block_positions
+            ):
+                visited.add(nxt_id)
+                queue.append(nxt_id)
+    return visited
+
+
+def _compute_min_travel_time(
+    start_xz: Tuple[float, float],
+    start_reg: str,
+    target_reg: str,
+    target_x: float,
+    recipe: Dict[str, Any],
+    regions_by_id: Dict[str, Dict[str, Any]],
+    group_props: Dict[str, str],
+    locked_props: Dict[str, str],
+    blocks_by_id: Dict[str, Dict[str, Any]],
+    alive_ids: set,
+    open_gates: set,
+    active_plates: set,
+    block_positions: Dict[str, Tuple[float, float]],
+) -> Optional[float]:
+    """Shortest travel time (s) from start to target_x in target_reg at 520 cm/s walk and 320 cm/s stairwell."""
+    WALK_SPEED = 520.0
+    STAIR_SPEED = 320.0
+    pq: List[Tuple[float, str, float]] = [(0.0, start_reg, start_xz[0])]
+    best: Dict[Tuple[str, int], float] = {}
+    while pq:
+        t_cur, rid, x_cur = heapq.heappop(pq)
+        key = (rid, int(round(x_cur / 20.0)))
+        if t_cur >= best.get(key, 1e9) - 1e-6:
+            continue
+        best[key] = t_cur
+        if rid == target_reg:
+            return t_cur + abs(target_x - x_cur) / WALK_SPEED
+        rc = regions_by_id[rid]
+        for rn_id, rn in regions_by_id.items():
+            if rn_id != rid and _regions_touch_or_stair(rc, rn, recipe) and _is_region_traversable(
+                rn, group_props, locked_props, blocks_by_id, alive_ids, open_gates, block_positions
+            ):
+                if abs(rc["surface_z"] - rn["surface_z"]) <= 1.0:
+                    seam_x = max(rc["min_x"], rn["min_x"]) if rn["min_x"] >= rc["max_x"] - 2.0 else min(rc["max_x"], rn["max_x"])
+                    dt = abs(seam_x - x_cur) / WALK_SPEED
+                    heapq.heappush(pq, (t_cur + dt, rn_id, seam_x))
+                else:
+                    # Inclined staircase connection
+                    for st in recipe.get("staircases", []):
+                        if {st.get("from_region"), st.get("to_region")} == {rid, rn_id}:
+                            if st.get("from_region") == rid:
+                                entry_x, exit_x = float(st["x_start"]), float(st["x_end"])
+                            else:
+                                entry_x, exit_x = float(st["x_end"]), float(st["x_start"])
+                            slope_len = math.hypot(st["x_end"] - st["x_start"], st["z_end"] - st["z_start"])
+                            dt = abs(entry_x - x_cur) / WALK_SPEED + slope_len / WALK_SPEED
+                            heapq.heappush(pq, (t_cur + dt, rn_id, exit_x))
+        for sw in recipe.get("wall_stairwells", []):
+            req_plates = sw.get("input_plate_ids", [])
+            cond = sw.get("condition_mode", "AllActive")
+            ok_sw = True if not req_plates else (any(p in active_plates for p in req_plates) if cond == "AnyActive" else all(p in active_plates for p in req_plates))
+            if not ok_sw:
+                continue
+            bx, _, bz = sw["bottom_threshold"]
+            tx, _, tz = sw["top_threshold"]
+            path_len = 240.0 + math.hypot(tx - bx, tz - bz)
+            if rid == sw["from_region"]:
+                dt = abs(bx - x_cur) / WALK_SPEED + path_len / STAIR_SPEED + 0.35
+                heapq.heappush(pq, (t_cur + dt, sw["to_region"], tx))
+            elif sw.get("allow_descend_from_top", True) and rid == sw["to_region"]:
+                dt = abs(tx - x_cur) / WALK_SPEED + path_len / STAIR_SPEED + 0.35
+                heapq.heappush(pq, (t_cur + dt, sw["from_region"], bx))
+    return None
 
 
 def _player_region_at_xz(regions: List[Dict[str, Any]], x: float, foot_z: float) -> Optional[str]:
@@ -267,21 +395,28 @@ def validate_static_geometry(recipe: Dict[str, Any]) -> Tuple[List[str], List[st
     if not supported_exit:
         errors.append(f"Exit ({ex_x}, {ex_y}, {ex_z}) is not aligned on a Y=0 floor top surface")
 
-    # Verify wall headroom >= 200 cm above every walkable region (lintels atop barriers/gates checked separately)
+    # Verify wall headroom >= 200 cm above every walkable region (>= 320 cm when a jump-over 100 cm cube sits on it)
     y0_walls = [w for w in walls if w.get("min_y", -90.0) <= 0.0 <= w.get("max_y", 90.0)]
     for reg in recipe["regions"]:
         rx0, rx1, rz = reg["min_x"], reg["max_x"], reg["surface_z"]
+        has_jump_cube = any(
+            rx0 <= b["center"][0] <= rx1
+            and abs((b["center"][2] - b["dimensions"][2] * 0.5) - rz) <= 5.0
+            and b["dimensions"][2] <= MAX_JUMP_OVER_CUBE_HEIGHT + 5.0
+            for b in recipe.get("blocks", [])
+        )
+        req_headroom = MIN_JUMP_HEADROOM if has_jump_cube else MIN_WALK_HEADROOM
         for w in y0_walls:
             if w["max_x"] > rx0 + 1.0 and w["min_x"] < rx1 - 1.0 and w["max_z"] > rz and w["min_z"] >= rz:
                 gap = w["min_z"] - rz
-                if gap < MIN_WALK_HEADROOM:
-                    errors.append(f"Overhead wall '{w['label']}' leaves only {gap:.1f} cm headroom above {reg['region_id']} (< {MIN_WALK_HEADROOM:.0f} cm)")
-        # Also verify multi-story floors overhead leave >= 200 cm clearance
+                if gap < req_headroom:
+                    errors.append(f"Overhead wall '{w['label']}' leaves only {gap:.1f} cm headroom above {reg['region_id']} (< {req_headroom:.0f} cm)")
+        # Also verify multi-story floors overhead leave required clearance
         for f in y0_floors:
             if f["max_x"] > rx0 + 1.0 and f["min_x"] < rx1 - 1.0 and f["min_z"] >= rz + 10.0:
                 gap = f["min_z"] - rz
-                if gap < MIN_WALK_HEADROOM:
-                    errors.append(f"Upper floor '{f['label']}' leaves only {gap:.1f} cm headroom above {reg['region_id']}")
+                if gap < req_headroom:
+                    errors.append(f"Upper floor '{f['label']}' leaves only {gap:.1f} cm headroom above {reg['region_id']} (< {req_headroom:.0f} cm)")
 
     # Verify non-jumpable bridged chasms on same surface Z
     regions_sorted = sorted(recipe["regions"], key=lambda r: (r["surface_z"], r["min_x"]))
@@ -312,6 +447,26 @@ def validate_static_geometry(recipe: Dict[str, Any]) -> Tuple[List[str], List[st
         if not has_pocket:
             errors.append(f"Plate '{pl['plate_id']}' lacks a flush recessed floor pocket (expected top Z={pz - pdz:.1f})")
 
+    # Check staircases connect cleanly and stay within <= 35 deg ramp inclination
+    regions_by_id_static = {r["region_id"]: r for r in recipe.get("regions", [])}
+    for st in recipe.get("staircases", []):
+        dx_s = abs(float(st["x_end"]) - float(st["x_start"]))
+        dz_s = abs(float(st["z_end"]) - float(st["z_start"]))
+        if dx_s < 1.0:
+            errors.append(f"Staircase '{st['label']}' has zero horizontal run")
+        else:
+            ang = math.degrees(math.atan2(dz_s, dx_s))
+            if ang > 35.0:
+                errors.append(f"Staircase '{st['label']}' inclination {ang:.1f} deg exceeds safe 35 deg ramp limit")
+        for key_r in ("from_region", "to_region"):
+            if st.get(key_r) not in regions_by_id_static:
+                errors.append(f"Staircase '{st['label']}' references unknown {key_r}='{st.get(key_r)}'")
+
+    # Check Property Locking configuration
+    for blk in recipe.get("blocks", []):
+        if blk.get("can_lock") and not blk.get("allowed_lock_properties"):
+            errors.append(f"Block '{blk['block_id']}' sets can_lock=True without allowed_lock_properties")
+
     for d in recipe.get("architecture_decor", []):
         if d.get("collidable", False):
             errors.append(f"Decorative item '{d.get('label')}' must not set collidable=True")
@@ -319,7 +474,13 @@ def validate_static_geometry(recipe: Dict[str, Any]) -> Tuple[List[str], List[st
     return errors, warnings
 
 
-def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], entry_tuples: List[Tuple[str, str, str]], starting_points: int) -> Tuple[List[str], Dict[str, Any]]:
+def validate_room_model(
+    recipe: Dict[str, Any],
+    allowed_properties: List[str],
+    entry_tuples: List[Tuple[str, str, str]],
+    starting_points: int,
+    entry_balances: Optional[Dict[Tuple[str, str, str], int]] = None,
+) -> Tuple[List[str], Dict[str, Any]]:
     errors: List[str] = []
     report: Dict[str, Any] = {
         "level_id": recipe["level_id"],
@@ -347,7 +508,9 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
         spent = 0
         alive_ids = set(blocks_by_id.keys())
         block_positions = {bid: (b["center"][0], b["center"][2]) for bid, b in blocks_by_id.items()}
+        locked_props: Dict[str, str] = {}
         latched_plates: set = set()
+        active_timed: Dict[str, float] = {}
         held_block_id: Optional[str] = None
         ps_x, _, ps_z = recipe["player_start"]["position"]
         cur_region = _player_region_at_xz(recipe["regions"], ps_x, ps_z - 92.0)
@@ -355,9 +518,21 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
         wt_ok = True
         wt_errs: List[str] = []
 
+        def apply_gravity_drops() -> None:
+            for bid in list(alive_ids):
+                blk = blocks_by_id[bid]
+                eff = _effective_prop(bid, g_props, locked_props, blocks_by_id)
+                bx, bz = block_positions[bid]
+                hz = blk["dimensions"][2] * 0.5
+                if eff == "Green" and not blk.get("has_floor_support", True):
+                    # Suspended bridge/block drops if turned Green without floor support beneath
+                    block_positions[bid] = (bx, -450.0)
+
         for step_idx, step in enumerate(wt["steps"]):
             act = step["action"]
-            active_plates, open_gates = _evaluate_mechanisms(recipe, g_props, alive_ids, block_positions, latched_plates)
+            active_plates, open_gates = _evaluate_mechanisms(
+                recipe, g_props, locked_props, alive_ids, block_positions, latched_plates, set(active_timed.keys())
+            )
             closed_gates = [g for g in recipe.get("gates", []) if g["gate_id"] not in open_gates]
             living_blocks = [blocks_by_id[i] for i in alive_ids]
 
@@ -367,21 +542,23 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
                     wt_ok = False
                     wt_errs.append(f"Step {step_idx}: unknown region {target_reg}")
                     break
-                if not _is_region_traversable(regions_by_id[target_reg], g_props, blocks_by_id, alive_ids, open_gates):
+                if not _is_region_traversable(regions_by_id[target_reg], g_props, locked_props, blocks_by_id, alive_ids, open_gates, block_positions):
                     wt_ok = False
                     wt_errs.append(f"Step {step_idx}: region {target_reg} is blocked ({g_props}, open_gates={sorted(open_gates)})")
                     break
                 r_from, r_to = regions_by_id[cur_region], regions_by_id[target_reg]
-                touching = (r_from["region_id"] == r_to["region_id"]) or (
-                    abs(r_from["surface_z"] - r_to["surface_z"]) <= 1.0
-                    and not (r_from["max_x"] < r_to["min_x"] - 1.0 or r_to["max_x"] < r_from["min_x"] - 1.0)
-                )
-                if not touching:
+                if not _regions_touch_or_stair(r_from, r_to, recipe):
                     wt_ok = False
                     wt_errs.append(f"Step {step_idx}: cannot walk directly from {cur_region} to {target_reg}")
                     break
+                nx, nz = float(step["x"]), float(step["z"])
+                dt = math.hypot(nx - cur_xz[0], nz - cur_xz[1]) / 520.0
+                for pid in list(active_timed.keys()):
+                    active_timed[pid] -= dt
+                    if active_timed[pid] <= 0.0:
+                        del active_timed[pid]
                 cur_region = target_reg
-                cur_xz = (float(step["x"]), float(step["z"]))
+                cur_xz = (nx, nz)
 
             elif act == "aim_and_transform":
                 bid = step["target_block_id"]
@@ -410,7 +587,14 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
                         break
                     points -= 1
                     spent += 1
+                    # Apply Property Locking on unlocked can_lock blocks when changing into an allowed lock property
+                    old_effs = {b_id: _effective_prop(b_id, g_props, locked_props, blocks_by_id) for b_id in alive_ids if blocks_by_id[b_id]["group"] == grp}
                     g_props[grp] = new_prop
+                    for b_id, old_e in old_effs.items():
+                        b_cfg = blocks_by_id[b_id]
+                        if b_id not in locked_props and b_cfg.get("can_lock") and old_e != new_prop and new_prop in b_cfg.get("allowed_lock_properties", []):
+                            locked_props[b_id] = new_prop
+                    apply_gravity_drops()
 
             elif act == "interact_red":
                 bid = step["target_block_id"]
@@ -418,7 +602,7 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
                     wt_ok = False
                     wt_errs.append(f"Step {step_idx}: target {bid} already destroyed")
                     break
-                if g_props[blocks_by_id[bid]["group"]] != "Red":
+                if _effective_prop(bid, g_props, locked_props, blocks_by_id) != "Red":
                     wt_ok = False
                     wt_errs.append(f"Step {step_idx}: {bid} is not Red")
                     break
@@ -434,7 +618,7 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
 
             elif act == "grab_green":
                 bid = step["target_block_id"]
-                if bid not in alive_ids or g_props[blocks_by_id[bid]["group"]] != "Green":
+                if bid not in alive_ids or _effective_prop(bid, g_props, locked_props, blocks_by_id) != "Green":
                     wt_ok = False
                     wt_errs.append(f"Step {step_idx}: {bid} not alive/Green")
                     break
@@ -461,6 +645,26 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
                 new_px = tx + side_sign * (hx + CAPSULE_RADIUS + 2.0)
                 block_positions[bid] = (tx, tz)
                 cur_xz = (new_px, tz + 42.0)
+                if "target_region" in step:
+                    cur_region = step["target_region"]
+                # Trigger any Timed plate newly occupied by this block
+                for pl in recipe.get("plates", []):
+                    if pl["mode"] == "Timed" and pl["plate_id"] not in active_timed:
+                        if _plate_occupied_by_block(pl, blocks_by_id[bid], (tx, tz)):
+                            active_timed[pl["plate_id"]] = float(pl.get("timed_duration_seconds", 5.0))
+
+            elif act == "push_drop":
+                bid = step["target_block_id"]
+                if bid not in alive_ids or _effective_prop(bid, g_props, locked_props, blocks_by_id) != "Green":
+                    wt_ok = False
+                    wt_errs.append(f"Step {step_idx}: {bid} not alive/Green for push_drop")
+                    break
+                tx, tz = float(step["target_x"]), float(step["target_z"])
+                block_positions[bid] = (tx, tz)
+                if held_block_id == bid:
+                    held_block_id = None
+                if "player_x" in step and "player_z" in step:
+                    cur_xz = (float(step["player_x"]), float(step["player_z"]))
 
             elif act == "release_green":
                 if held_block_id != step["target_block_id"]:
@@ -471,7 +675,7 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
 
             elif act == "jump_over_block":
                 bid = step["target_block_id"]
-                if bid in alive_ids and g_props[blocks_by_id[bid]["group"]] != "Green":
+                if bid in alive_ids and _effective_prop(bid, g_props, locked_props, blocks_by_id) != "Green":
                     wt_ok = False
                     wt_errs.append(f"Step {step_idx}: jump-over only unrestricted on Green blocks")
                     break
@@ -479,7 +683,13 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
                     wt_ok = False
                     wt_errs.append(f"Step {step_idx}: block height {blocks_by_id[bid]['dimensions'][2]} exceeds jump-over height {MAX_JUMP_OVER_CUBE_HEIGHT}")
                     break
-                cur_xz = (float(step["landing_x"]), float(step["landing_z"]))
+                lx, lz = float(step["landing_x"]), float(step["landing_z"])
+                dt = math.hypot(lx - cur_xz[0], lz - cur_xz[1]) / 520.0 + 0.35
+                for pid in list(active_timed.keys()):
+                    active_timed[pid] -= dt
+                    if active_timed[pid] <= 0.0:
+                        del active_timed[pid]
+                cur_xz = (lx, lz)
 
             elif act == "walk_over_plate":
                 pid = step["plate_id"]
@@ -489,6 +699,8 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
                     break
                 if plates_by_id[pid]["mode"] == "Latch":
                     latched_plates.add(pid)
+                elif plates_by_id[pid]["mode"] == "Timed":
+                    active_timed[pid] = float(plates_by_id[pid].get("timed_duration_seconds", 5.0))
                 cur_xz = (float(step["x"]), float(step["z"]))
 
             elif act == "stairwell_traverse":
@@ -504,11 +716,18 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
                     wt_ok = False
                     wt_errs.append(f"Step {step_idx}: stairwell {sw['label']} mechanism inactive (active_plates={sorted(active_plates)})")
                     break
+                bx, _, bz = sw["bottom_threshold"]
+                tx, _, tz = sw["top_threshold"]
+                dt = (240.0 + math.hypot(tx - bx, tz - bz)) / 320.0 + 0.35
+                for pid in list(active_timed.keys()):
+                    active_timed[pid] -= dt
+                    if active_timed[pid] <= 0.0:
+                        del active_timed[pid]
                 cur_region = step["target_region"]
                 cur_xz = (float(step["x"]), float(step["z"]))
 
             elif act == "enter_exit":
-                if not _is_region_traversable(regions_by_id[exit_region], g_props, blocks_by_id, alive_ids, open_gates) or cur_region != exit_region:
+                if not _is_region_traversable(regions_by_id[exit_region], g_props, locked_props, blocks_by_id, alive_ids, open_gates, block_positions) or cur_region != exit_region:
                     wt_ok = False
                     wt_errs.append(f"Step {step_idx}: player cannot reach exit region {exit_region} (cur={cur_region}, open_gates={sorted(open_gates)})")
                     break
@@ -539,18 +758,17 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
 
     # 2. Discrete Dijkstra minimum-cost search from each reachable campaign entry_tuple
     block_ids_sorted = sorted(blocks_by_id.keys())
-    plate_ids_sorted = sorted(plates_by_id.keys())
     ps_x, _, ps_z = recipe["player_start"]["position"]
     start_reg = _player_region_at_xz(recipe["regions"], ps_x, ps_z - 92.0)
 
-    # Precompute semantic X positions per block (initial center + any same-surface plate X for Hold/Latch)
-    y0_floors = [f for f in floors if f.get("min_y", -100.0) <= 0.0 <= f.get("max_y", 100.0)]
-
     for entry_tup in entry_tuples:
+        max_entry_cost = entry_balances.get(entry_tup, starting_points) if entry_balances else starting_points
         init_alive = frozenset(block_ids_sorted)
         init_pos = tuple((bid, (blocks_by_id[bid]["center"][0], blocks_by_id[bid]["center"][2])) for bid in block_ids_sorted)
+        init_locked: FrozenSet[Tuple[str, str]] = frozenset()
         init_latched: FrozenSet[str] = frozenset()
-        init_state = (start_reg, entry_tup, init_alive, init_pos, init_latched)
+        init_timed: FrozenSet[str] = frozenset()
+        init_state = (start_reg, entry_tup, init_alive, init_pos, init_locked, init_latched, init_timed)
         pq: List[Tuple[int, Any]] = [(0, init_state)]
         best_cost: Dict[Any, int] = {init_state: 0}
         reachable_exits: Dict[Tuple[str, str, str], int] = {}
@@ -559,17 +777,22 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
             cost, state = heapq.heappop(pq)
             if cost > best_cost.get(state, 10**9):
                 continue
-            reg_id, g_tup, alive_fs, pos_tup, latched_fs = state
+            reg_id, g_tup, alive_fs, pos_tup, locked_fs, latched_fs, timed_fs = state
             g_props = dict(zip(GROUPS, g_tup))
             pos_dict = dict(pos_tup)
+            locked_dict = dict(locked_fs)
             alive_set = set(alive_fs)
-            active_plates, open_gates = _evaluate_mechanisms(recipe, g_props, alive_set, pos_dict, set(latched_fs))
+            active_plates, open_gates = _evaluate_mechanisms(
+                recipe, g_props, locked_dict, alive_set, pos_dict, set(latched_fs), set(timed_fs)
+            )
 
-            if reg_id == exit_region and _is_region_traversable(regions_by_id[exit_region], g_props, blocks_by_id, alive_set, open_gates):
+            if reg_id == exit_region and _is_region_traversable(regions_by_id[exit_region], g_props, locked_dict, blocks_by_id, alive_set, open_gates, pos_dict):
                 if g_tup not in reachable_exits or cost < reachable_exits[g_tup]:
                     reachable_exits[g_tup] = cost
 
             def push_next(next_state: Any, next_cost: int) -> None:
+                if next_cost > max_entry_cost:
+                    return
                 if next_cost < best_cost.get(next_state, 10**9):
                     best_cost[next_state] = next_cost
                     heapq.heappush(pq, (next_cost, next_state))
@@ -578,15 +801,14 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
             living_blocks = [blocks_by_id[i] for i in alive_set]
             closed_gates = [g for g in recipe.get("gates", []) if g["gate_id"] not in open_gates]
 
-            # 0-cost adjacent region walks
+            # 0-cost adjacent region walks & inclined staircase traversals
             for r_next_id, r_next in regions_by_id.items():
                 if r_next_id == reg_id:
                     continue
-                touching = abs(r_cur["surface_z"] - r_next["surface_z"]) <= 1.0 and not (
-                    r_cur["max_x"] < r_next["min_x"] - 1.0 or r_next["max_x"] < r_cur["min_x"] - 1.0
-                )
-                if touching and _is_region_traversable(r_next, g_props, blocks_by_id, alive_set, open_gates):
-                    push_next((r_next_id, g_tup, alive_fs, pos_tup, latched_fs), cost)
+                if _regions_touch_or_stair(r_cur, r_next, recipe) and _is_region_traversable(
+                    r_next, g_props, locked_dict, blocks_by_id, alive_set, open_gates, pos_dict
+                ):
+                    push_next((r_next_id, g_tup, alive_fs, pos_tup, locked_fs, latched_fs, timed_fs), cost)
 
             # 0-cost wall stairwell transitions
             for sw in recipe.get("wall_stairwells", []):
@@ -595,16 +817,16 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
                 ok_sw = True if not req_plates else (any(p in active_plates for p in req_plates) if cond == "AnyActive" else all(p in active_plates for p in req_plates))
                 if ok_sw:
                     if reg_id == sw["from_region"]:
-                        push_next((sw["to_region"], g_tup, alive_fs, pos_tup, latched_fs), cost)
+                        push_next((sw["to_region"], g_tup, alive_fs, pos_tup, locked_fs, latched_fs, timed_fs), cost)
                     elif sw.get("allow_descend_from_top", True) and reg_id == sw["to_region"]:
-                        push_next((sw["from_region"], g_tup, alive_fs, pos_tup, latched_fs), cost)
+                        push_next((sw["from_region"], g_tup, alive_fs, pos_tup, locked_fs, latched_fs, timed_fs), cost)
 
             # 0-cost Latch plate presses inside current region
             for pl in recipe.get("plates", []):
                 if pl["mode"] == "Latch" and pl["plate_id"] not in latched_fs:
                     px, _, pz = pl["surface_pos"]
                     if r_cur["min_x"] <= px <= r_cur["max_x"] and abs(r_cur["surface_z"] - pz) <= 5.0:
-                        push_next((reg_id, g_tup, alive_fs, pos_tup, frozenset(set(latched_fs) | {pl["plate_id"]})), cost)
+                        push_next((reg_id, g_tup, alive_fs, pos_tup, locked_fs, frozenset(set(latched_fs) | {pl["plate_id"]}), timed_fs), cost)
 
             # Sample player positions in r_cur for laser checks
             rx0 = r_cur["min_x"] + CAPSULE_RADIUS
@@ -612,23 +834,63 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
             sample_xs = [rx0 + (rx1 - rx0) * (k / 8.0) for k in range(9)] if rx0 <= rx1 else []
             pz_cur = r_cur["surface_z"] + 92.0
 
-            # Living block interactions (Break Red = 0, Push/Pull Green = 0, Transform = 1)
+            walk_comp = _reachable_floor_component(
+                reg_id, regions_by_id, recipe, g_props, locked_dict, blocks_by_id, alive_set, open_gates, pos_dict
+            )
+
+            # Living block interactions (Break Red = 0, Push/Pull Green = 0, Push-Drop Green = 0, Transform = 1)
             for bid in alive_fs:
                 blk = blocks_by_id[bid]
                 bx, bz = pos_dict[bid]
                 b_grp = blk["group"]
-                b_prop = g_props[b_grp]
+                b_prop = _effective_prop(bid, g_props, locked_dict, blocks_by_id)
 
-                # Green side-contact push/pull to same-surface plates
-                if b_prop == "Green" and abs((bz - blk["dimensions"][2] * 0.5) - r_cur["surface_z"]) <= 8.0:
-                    if r_cur["min_x"] <= bx <= r_cur["max_x"]:
+                # Green push/pull along connected floor/inclined staircase component onto Hold/Latch/Timed plates or declared drop zones
+                if b_prop == "Green" and blk["dimensions"][0] <= 120.0:
+                    blk_reg_id = _player_region_at_xz(recipe["regions"], bx, bz - blk["dimensions"][2] * 0.5)
+                    if blk_reg_id in walk_comp:
                         for pl in recipe.get("plates", []):
                             pl_x, _, pl_z = pl["surface_pos"]
-                            if abs(pl_z - r_cur["surface_z"]) <= 5.0 and r_cur["min_x"] <= pl_x <= r_cur["max_x"] and abs(pl_x - bx) > 1.0:
+                            pl_reg_id = _player_region_at_xz(recipe["regions"], pl_x, pl_z)
+                            if pl_reg_id in walk_comp:
                                 new_pos_dict = dict(pos_dict)
-                                new_pos_dict[bid] = (pl_x, r_cur["surface_z"] + blk["dimensions"][2] * 0.5)
+                                new_pos_dict[bid] = (pl_x, pl_z + blk["dimensions"][2] * 0.5)
                                 new_pos_tup = tuple((k, new_pos_dict[k]) for k in block_ids_sorted)
-                                push_next((reg_id, g_tup, alive_fs, new_pos_tup, latched_fs), cost)
+                                next_timed_fs = timed_fs
+                                if pl["mode"] == "Timed" and pl["plate_id"] not in timed_fs:
+                                    # Verify return travel time <= timed_duration_seconds to at least one gated gate region
+                                    dur = float(pl.get("timed_duration_seconds", 5.0))
+                                    cand_act = set(active_plates) | {pl["plate_id"]}
+                                    cand_open = set(open_gates)
+                                    for gt in recipe.get("gates", []):
+                                        pids = gt.get("input_plate_ids", [])
+                                        if pids:
+                                            cond_g = gt.get("condition_mode", "AllActive")
+                                            ok_g = any(p in cand_act for p in pids) if cond_g == "AnyActive" else all(p in cand_act for p in pids)
+                                            if ok_g:
+                                                cand_open.add(gt["gate_id"])
+                                    ok_time = False
+                                    for gt in recipe.get("gates", []):
+                                        if gt["gate_id"] in cand_open and gt["gate_id"] not in open_gates:
+                                            gx = gt["leaf_center"][0]
+                                            for gr in recipe["regions"]:
+                                                if gr.get("requires_gate_id") == gt["gate_id"]:
+                                                    t_min = _compute_min_travel_time(
+                                                        (pl_x, pl_z + 92.0), pl_reg_id, gr["region_id"], gx,
+                                                        recipe, regions_by_id, g_props, locked_dict, blocks_by_id, alive_set, cand_open, cand_act, new_pos_dict
+                                                    )
+                                                    if t_min is not None and t_min <= dur:
+                                                        ok_time = True
+                                    if ok_time:
+                                        next_timed_fs = frozenset(set(timed_fs) | {pl["plate_id"]})
+                                push_next((reg_id, g_tup, alive_fs, new_pos_tup, locked_fs, latched_fs, next_timed_fs), cost)
+
+                        for dz in recipe.get("drop_zones", []):
+                            if dz.get("from_region") in walk_comp:
+                                new_pos_dict = dict(pos_dict)
+                                new_pos_dict[bid] = (float(dz["target_x"]), float(dz["target_z"]))
+                                new_pos_tup = tuple((k, new_pos_dict[k]) for k in block_ids_sorted)
+                                push_next((reg_id, g_tup, alive_fs, new_pos_tup, locked_fs, latched_fs, timed_fs), cost)
 
                 # Laser accessibility check from sample stances inside current region
                 can_laser = any(
@@ -639,15 +901,30 @@ def validate_room_model(recipe: Dict[str, Any], allowed_properties: List[str], e
                     continue
 
                 if b_prop == "Red":
-                    push_next((reg_id, g_tup, frozenset(alive_set - {bid}), pos_tup, latched_fs), cost)
+                    push_next((reg_id, g_tup, frozenset(alive_set - {bid}), pos_tup, locked_fs, latched_fs, timed_fs), cost)
 
                 g_idx = GROUPS.index(b_grp)
                 for prop in allowed_properties:
-                    if b_prop == prop:
+                    if g_props[b_grp] == prop:
                         continue
                     nxt_tup_list = list(g_tup)
                     nxt_tup_list[g_idx] = prop
-                    push_next((reg_id, tuple(nxt_tup_list), alive_fs, pos_tup, latched_fs), cost + 1)
+                    nxt_g_props = dict(zip(GROUPS, nxt_tup_list))
+                    nxt_locked = dict(locked_dict)
+                    nxt_pos = dict(pos_dict)
+                    for b_id in alive_set:
+                        b_cfg = blocks_by_id[b_id]
+                        if b_cfg["group"] == b_grp and b_id not in nxt_locked:
+                            old_e = _effective_prop(b_id, g_props, locked_dict, blocks_by_id)
+                            if b_cfg.get("can_lock") and old_e != prop and prop in b_cfg.get("allowed_lock_properties", []):
+                                nxt_locked[b_id] = prop
+                    for b_id in alive_set:
+                        b_cfg = blocks_by_id[b_id]
+                        if _effective_prop(b_id, nxt_g_props, nxt_locked, blocks_by_id) == "Green" and not b_cfg.get("has_floor_support", True):
+                            nxt_pos[b_id] = (nxt_pos[b_id][0], -450.0)
+                    nxt_pos_tup = tuple((k, nxt_pos[k]) for k in block_ids_sorted)
+                    nxt_locked_fs = frozenset(sorted(nxt_locked.items()))
+                    push_next((reg_id, tuple(nxt_tup_list), alive_fs, nxt_pos_tup, nxt_locked_fs, latched_fs, timed_fs), cost + 1)
 
         report["exit_outcomes_by_entry"][entry_tup] = reachable_exits
 
@@ -687,6 +964,7 @@ def validate_manifest(manifest_path: str) -> int:
             room.get("allowed_properties", ["Red", "Blue", "Green"]),
             entry_tuples,
             starting_points,
+            entry_balances=reachable_states,
         )
 
         reward = int(room.get("completion_reward_points", 0))
@@ -709,7 +987,8 @@ def validate_manifest(manifest_path: str) -> int:
             f"[{status}] {room['map_name']} ({room['room_id']}): "
             f"Allowed={room['allowed_properties']} | "
             f"Walkthroughs={[ (w['name'], w['model_verified'], w['cost']) for w in model_rep['walkthrough_results'] ]} | "
-            f"PostRoomBestBalances={{ {', '.join(f'{k}:{v}pt' for k, v in sorted(reachable_states.items()))} }}"
+            f"PostRoomBestBalances={{ {', '.join(f'{k}:{v}pt' for k, v in sorted(reachable_states.items()))} }}",
+            flush=True,
         )
         for w in static_warns:
             print(f"  WARN: {w}")

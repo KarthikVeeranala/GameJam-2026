@@ -274,7 +274,7 @@
   "exit": {
     "label": "L02_Exit",
     "position": [1050.0, 0.0, 400.0],
-    "next_map_name": "",
+    "next_map_name": "L_Level03",
     "require_grounded": true,
     "completion_bonus_points": 1
   },
