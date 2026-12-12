@@ -93,7 +93,10 @@ void UManipulationComponent::SetManipulationLockReason(EManipulationLockReason R
 	const bool bNowLocked = IsManipulationLocked();
 	if (bNowLocked)
 	{
-		ReleaseHeldBlock();
+		if (!bHoldingInWallStairwell)
+		{
+			ReleaseHeldBlock();
+		}
 		ClearTargetingState(true);
 		LastFeedbackMessage = GetActiveLockFeedbackMessage();
 		if (!bWasLocked)
@@ -258,6 +261,10 @@ void UManipulationComponent::EvaluateTargetingFromWorldRay(const FVector& RayOri
 	// If currently holding an attached Green block, validate its reach/platform support and lock beam onto it.
 	if (APropertyBlock* ActiveHeld = HeldBlock.Get())
 	{
+		if (bHoldingInWallStairwell)
+		{
+			return;
+		}
 		if (!ActiveHeld->IsAlive() || !ActiveHeld->CanGrab() || !ValidateHeldBlockStillReachable())
 		{
 			ReleaseHeldBlock();
@@ -587,29 +594,35 @@ bool UManipulationComponent::TryGrabBlock(APropertyBlock* Block)
 		return false;
 	}
 
-	if (DoesBlockOverlapPlayerCapsule(Block, Block->GetActorLocation()))
+	if (MoveComp->CurrentFloor.HitResult.GetActor() == Block || DoesBlockOverlapPlayerCapsule(Block, Block->GetActorLocation()))
 	{
 		LastFeedbackMessage = TEXT("Step Clear Before Grabbing");
 		OnManipulationFeedback.Broadcast(false, EManipulationRejectionReason::InvalidForAction, LastFeedbackMessage);
 		return false;
 	}
 
-	if (!IsBlockSupportedOnPlatform(Block, Block->GetActorLocation()))
+	if (Block->IsFallingUnderGravity() || !IsBlockSupportedOnPlatform(Block, Block->GetActorLocation()))
 	{
-		LastFeedbackMessage = TEXT("Block Must Rest on a Platform");
+		LastFeedbackMessage = TEXT("Block Must Rest on Ground or Stairs");
 		OnManipulationFeedback.Broadcast(false, EManipulationRejectionReason::InvalidForAction, LastFeedbackMessage);
 		return false;
 	}
 
 	HeldBlock = Block;
-	HeldLockedZ = Block->GetActorLocation().Z;
+	bHoldingInWallStairwell = false;
+	Block->SetHeldByPlayer(true);
 	Block->OnBlockDestroyed.AddUniqueDynamic(this, &UManipulationComponent::HandleHeldBlockDestroyed);
 
-	LastFeedbackMessage = FString::Printf(TEXT("Attached %s ([A/D] Push/Pull, [E] Release)"), *Block->GetBlockId().ToString());
+	LastFeedbackMessage = FString::Printf(TEXT("Holding %s — [A/D] Push/Pull (Stairs & Ledges) | [W/S] Wall Stairs | [E] Drop"), *Block->GetBlockId().ToString());
 	OnHeldBlockChanged.Broadcast(Block);
 	OnManipulationFeedback.Broadcast(true, EManipulationRejectionReason::None, LastFeedbackMessage);
 	RefreshPreviewState(true);
 	return true;
+}
+
+void UManipulationComponent::SetHoldingInWallStairwell(bool bInStairwell)
+{
+	bHoldingInWallStairwell = bInStairwell;
 }
 
 void UManipulationComponent::ReleaseHeldBlock()
@@ -617,12 +630,16 @@ void UManipulationComponent::ReleaseHeldBlock()
 	APropertyBlock* PrevHeld = HeldBlock.Get();
 	if (!PrevHeld && !HeldBlock.IsStale())
 	{
+		bHoldingInWallStairwell = false;
 		return;
 	}
 
+	bHoldingInWallStairwell = false;
 	if (PrevHeld)
 	{
 		PrevHeld->OnBlockDestroyed.RemoveDynamic(this, &UManipulationComponent::HandleHeldBlockDestroyed);
+		PrevHeld->SetCarriedInWallStairwell(false);
+		PrevHeld->SetHeldByPlayer(false);
 		LastFeedbackMessage = FString::Printf(TEXT("Released %s"), *PrevHeld->GetBlockId().ToString());
 	}
 	else
@@ -631,7 +648,6 @@ void UManipulationComponent::ReleaseHeldBlock()
 	}
 
 	HeldBlock = nullptr;
-	HeldLockedZ = 0.0f;
 	OnHeldBlockChanged.Broadcast(nullptr);
 	OnManipulationFeedback.Broadcast(true, EManipulationRejectionReason::None, LastFeedbackMessage);
 	RefreshPreviewState(true);
@@ -647,56 +663,9 @@ void UManipulationComponent::HandleHeldBlockDestroyed(APropertyBlock* DestroyedB
 
 bool UManipulationComponent::IsBlockSupportedOnPlatform(const APropertyBlock* Block, const FVector& CandidateLocation) const
 {
-	const UWorld* World = GetWorld();
-	if (!IsValid(Block) || !World)
-	{
-		return false;
-	}
-
-	const FVector Dims = Block->GetBlockDimensions();
-	const float HalfX = Dims.X * 0.5f;
-	const float HalfZ = Dims.Z * 0.5f;
-	const float BottomZ = CandidateLocation.Z - HalfZ;
-	const float FootInset = FMath::Min(6.0f, FMath::Max(1.0f, HalfX - 2.0f));
-	const float ProbeXOffsets[2] = { -(HalfX - FootInset), +(HalfX - FootInset) };
-
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(GreenPlatformSupportCheck), false, Block);
-	if (const AActor* Owner = GetOwner())
-	{
-		Params.AddIgnoredActor(Owner);
-	}
-
-	for (int32 i = 0; i < 2; ++i)
-	{
-		const FVector Start(CandidateLocation.X + ProbeXOffsets[i], PlaneY, BottomZ + 2.0f);
-		const FVector End(CandidateLocation.X + ProbeXOffsets[i], PlaneY, BottomZ - 8.0f);
-
-		TArray<FHitResult> Hits;
-		World->LineTraceMultiByChannel(Hits, Start, End, ECC_WorldStatic, Params);
-		bool bFootSupported = false;
-		for (const FHitResult& H : Hits)
-		{
-			if (!H.bBlockingHit)
-			{
-				continue;
-			}
-			const UPrimitiveComponent* HitComp = H.GetComponent();
-			if (!HitComp || HitComp->ComponentHasTag(UJamCharacterMovementComponent::NonBlueBodyTag))
-			{
-				continue;
-			}
-			// Permanent geometry or living Blue TopSupportCollider provides valid support beneath the block corner.
-			bFootSupported = true;
-			break;
-		}
-
-		if (!bFootSupported)
-		{
-			return false;
-		}
-	}
-
-	return true;
+	float ResolvedZ = CandidateLocation.Z;
+	bool bTipOver = false;
+	return ResolveBlockSurfaceZ(Block, CandidateLocation, 8.0f, 16.0f, ResolvedZ, bTipOver) && !bTipOver;
 }
 
 bool UManipulationComponent::ValidateHeldBlockStillReachable() const
@@ -705,12 +674,22 @@ bool UManipulationComponent::ValidateHeldBlockStillReachable() const
 	const UWorld* World = GetWorld();
 	const ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
 	const UCharacterMovementComponent* MoveComp = OwnerChar ? OwnerChar->GetCharacterMovement() : nullptr;
-	if (!IsValid(Block) || !Block->IsAlive() || !Block->CanGrab() || !World || !MoveComp || !MoveComp->IsMovingOnGround())
+	if (!IsValid(Block) || !Block->IsAlive() || !Block->CanGrab() || !World)
 	{
 		return false;
 	}
 
-	if (!IsBlockSupportedOnPlatform(Block, Block->GetActorLocation()))
+	if (bHoldingInWallStairwell)
+	{
+		return true;
+	}
+
+	if (!MoveComp || !MoveComp->IsMovingOnGround() || MoveComp->CurrentFloor.HitResult.GetActor() == Block)
+	{
+		return false;
+	}
+
+	if (Block->IsFallingUnderGravity() || !IsBlockSupportedOnPlatform(Block, Block->GetActorLocation()))
 	{
 		return false;
 	}
@@ -723,7 +702,7 @@ bool UManipulationComponent::ValidateHeldBlockStillReachable() const
 		PlaneY,
 		FMath::Clamp(PlayerOrigin.Z, BlockCenter.Z - HalfExt.Z, BlockCenter.Z + HalfExt.Z));
 
-	if (FVector::Dist(PlayerOrigin, ClampedClosest) > MaxGrabRadius + 15.0f)
+	if (FVector::Dist(PlayerOrigin, ClampedClosest) > MaxGrabRadius + 25.0f)
 	{
 		return false;
 	}
@@ -749,7 +728,7 @@ bool UManipulationComponent::DoesBlockOverlapPlayerCapsule(const APropertyBlock*
 	return Capsule->ComponentOverlapComponent(BodyBox, CandidateLocation, Block->GetActorQuat(), Params);
 }
 
-bool UManipulationComponent::IsPlayerSupportedAtLocation(const FVector& CandidatePlayerLoc, const APropertyBlock* IgnoredBlock) const
+bool UManipulationComponent::IsPlayerSupportedAtLocation(const FVector& CandidatePlayerLoc, const APropertyBlock* IgnoredBlock, float MaxDropDistance) const
 {
 	const UWorld* World = GetWorld();
 	const ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
@@ -761,8 +740,8 @@ bool UManipulationComponent::IsPlayerSupportedAtLocation(const FVector& Candidat
 
 	const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
 	const float BottomZ = CandidatePlayerLoc.Z - HalfHeight;
-	const FVector Start(CandidatePlayerLoc.X, PlaneY, BottomZ + 4.0f);
-	const FVector End(CandidatePlayerLoc.X, PlaneY, BottomZ - 20.0f);
+	const FVector Start(CandidatePlayerLoc.X, PlaneY, BottomZ + 8.0f);
+	const FVector End(CandidatePlayerLoc.X, PlaneY, BottomZ - FMath::Max(16.0f, MaxDropDistance));
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PushPullPlayerFloorCheck), false, OwnerChar);
 	if (IgnoredBlock)
@@ -774,7 +753,7 @@ bool UManipulationComponent::IsPlayerSupportedAtLocation(const FVector& Candidat
 	World->LineTraceMultiByChannel(Hits, Start, End, ECC_Pawn, Params);
 	for (const FHitResult& H : Hits)
 	{
-		if (!H.bBlockingHit)
+		if (!H.bBlockingHit || H.ImpactNormal.Z <= 0.5f)
 		{
 			continue;
 		}
@@ -783,6 +762,280 @@ bool UManipulationComponent::IsPlayerSupportedAtLocation(const FVector& Candidat
 		{
 			return true;
 		}
+	}
+	return false;
+}
+
+bool UManipulationComponent::ResolveBlockSurfaceZ(const APropertyBlock* Block, const FVector& CandidateLocation, float MaxStepUp, float MaxStepDown, float& OutResolvedCenterZ, bool& OutShouldTipOverEdge) const
+{
+	OutResolvedCenterZ = CandidateLocation.Z;
+	OutShouldTipOverEdge = false;
+
+	const UWorld* World = GetWorld();
+	if (!World || !IsValid(Block))
+	{
+		return false;
+	}
+
+	const FVector Dims = Block->GetBlockDimensions();
+	const float HalfX = Dims.X * 0.5f;
+	const float HalfY = Dims.Y * 0.5f;
+	const float HalfZ = Dims.Z * 0.5f;
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ResolveBlockSurfaceZ), false, Block);
+	if (const AActor* Owner = GetOwner())
+	{
+		Params.AddIgnoredActor(Owner);
+	}
+
+	const FVector SweepExt(FMath::Max(4.0f, HalfX - 1.5f), FMath::Max(4.0f, HalfY - 2.0f), FMath::Max(4.0f, HalfZ - 0.5f));
+	const FVector Start(CandidateLocation.X, PlaneY, CandidateLocation.Z + MaxStepUp);
+	const FVector End(CandidateLocation.X, PlaneY, CandidateLocation.Z - MaxStepDown);
+
+	TArray<FHitResult> Hits;
+	World->SweepMultiByChannel(Hits, Start, End, Block->GetActorQuat(), ECC_WorldStatic, FCollisionShape::MakeBox(SweepExt), Params);
+
+	float BestTime = 2.0f;
+	FHitResult BestHit;
+	for (const FHitResult& Hit : Hits)
+	{
+		if (!Hit.bBlockingHit || Hit.bStartPenetrating || Hit.ImpactNormal.Z <= 0.5f)
+		{
+			continue;
+		}
+		const UPrimitiveComponent* HitComp = Hit.GetComponent();
+		if (HitComp && HitComp->ComponentHasTag(UJamCharacterMovementComponent::NonBlueBodyTag))
+		{
+			continue;
+		}
+		if (Hit.Time < BestTime)
+		{
+			BestTime = Hit.Time;
+			BestHit = Hit;
+		}
+	}
+
+	if (BestTime > 1.0f)
+	{
+		OutShouldTipOverEdge = true;
+		return false;
+	}
+
+	OutResolvedCenterZ = BestHit.Location.Z + 0.5f;
+	const float ResolvedBottomZ = OutResolvedCenterZ - HalfZ;
+
+	// Determine whether the cube's center core still rests over ground/stairs or both feet bridge a gap.
+	auto HasSurfaceAtX = [&](float TestX, float MaxDownDist) -> bool
+	{
+		const FVector LineStart(TestX, PlaneY, ResolvedBottomZ + 8.0f);
+		const FVector LineEnd(TestX, PlaneY, ResolvedBottomZ - MaxDownDist);
+		TArray<FHitResult> LineHits;
+		World->LineTraceMultiByChannel(LineHits, LineStart, LineEnd, ECC_WorldStatic, Params);
+		for (const FHitResult& H : LineHits)
+		{
+			if (!H.bBlockingHit || H.ImpactNormal.Z <= 0.5f)
+			{
+				continue;
+			}
+			const UPrimitiveComponent* HitComp = H.GetComponent();
+			if (!HitComp || !HitComp->ComponentHasTag(UJamCharacterMovementComponent::NonBlueBodyTag))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+
+	const float CoreHalf = FMath::Min(10.0f, HalfX * 0.25f);
+	const bool bCenterSupported =
+		HasSurfaceAtX(CandidateLocation.X, 32.0f) ||
+		HasSurfaceAtX(CandidateLocation.X - CoreHalf, 32.0f) ||
+		HasSurfaceAtX(CandidateLocation.X + CoreHalf, 32.0f);
+
+	const float FootInset = FMath::Min(6.0f, FMath::Max(1.0f, HalfX - 2.0f));
+	const bool bBothFeet =
+		HasSurfaceAtX(CandidateLocation.X - (HalfX - FootInset), 12.0f) &&
+		HasSurfaceAtX(CandidateLocation.X + (HalfX - FootInset), 12.0f);
+
+	OutShouldTipOverEdge = (!bCenterSupported && !bBothFeet);
+	return true;
+}
+
+bool UManipulationComponent::StepPlayerHorizontallyWithStairs(const FVector& StartPos, float StepX, const APropertyBlock* IgnoredBlock, FVector& OutNextPos) const
+{
+	OutNextPos = StartPos;
+	UWorld* World = GetWorld();
+	const ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
+	const UCapsuleComponent* Capsule = OwnerChar ? OwnerChar->GetCapsuleComponent() : nullptr;
+	if (!World || !Capsule || FMath::IsNearlyZero(StepX))
+	{
+		return false;
+	}
+
+	const float FlatFrac = ComputeMaxHorizontalStepFractionForPlayer(StartPos, StepX, IgnoredBlock);
+	const float StepUpHeight = 36.0f;
+
+	float Radius = 0.0f;
+	float HalfHeight = 0.0f;
+	Capsule->GetScaledCapsuleSize(Radius, HalfHeight);
+	const FCollisionShape CapsuleShape = FCollisionShape::MakeCapsule(Radius, FMath::Max(Radius + 1.0f, HalfHeight - 1.5f));
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PushPullPlayerStairSweep), false, OwnerChar);
+	if (IgnoredBlock)
+	{
+		Params.AddIgnoredActor(IgnoredBlock);
+	}
+
+	FVector CandidatePos = StartPos + FVector(StepX * FlatFrac, 0.0f, 0.0f);
+	bool bTriedStepUp = false;
+
+	if (FlatFrac < 0.99f)
+	{
+		// Check if an upward staircase ramp or low step <= StepUpHeight clears the obstruction.
+		const FVector RaisedPos = StartPos + FVector(0.0f, 0.0f, StepUpHeight);
+		TArray<FHitResult> UpHits;
+		World->SweepMultiByChannel(UpHits, StartPos, RaisedPos, FQuat::Identity, ECC_Pawn, CapsuleShape, Params);
+		bool bHeadClear = true;
+		for (const FHitResult& H : UpHits)
+		{
+			if (H.bBlockingHit && H.ImpactNormal.Z < -0.25f)
+			{
+				bHeadClear = false;
+				break;
+			}
+		}
+
+		if (bHeadClear)
+		{
+			const float RaisedFrac = ComputeMaxHorizontalStepFractionForPlayer(RaisedPos, StepX, IgnoredBlock);
+			if (RaisedFrac > FlatFrac + 0.05f)
+			{
+				CandidatePos = RaisedPos + FVector(StepX * RaisedFrac, 0.0f, 0.0f);
+				bTriedStepUp = true;
+			}
+		}
+	}
+
+	if (!bTriedStepUp && FlatFrac <= 0.005f)
+	{
+		return false;
+	}
+
+	// Settle vertically onto floor or staircase ramp below CandidatePos.
+	const FVector DownStart = CandidatePos + FVector(0.0f, 0.0f, bTriedStepUp ? 0.0f : 6.0f);
+	const FVector DownEnd = CandidatePos - FVector(0.0f, 0.0f, bTriedStepUp ? (StepUpHeight + 6.0f) : 42.0f);
+	TArray<FHitResult> DownHits;
+	World->SweepMultiByChannel(DownHits, DownStart, DownEnd, FQuat::Identity, ECC_Pawn, CapsuleShape, Params);
+
+	float BestTime = 2.0f;
+	FHitResult BestHit;
+	for (const FHitResult& H : DownHits)
+	{
+		if (!H.bBlockingHit || H.bStartPenetrating || H.ImpactNormal.Z <= 0.65f)
+		{
+			continue;
+		}
+		const UPrimitiveComponent* Comp = H.GetComponent();
+		if (Comp && Comp->ComponentHasTag(UJamCharacterMovementComponent::NonBlueBodyTag))
+		{
+			continue;
+		}
+		if (H.Time < BestTime)
+		{
+			BestTime = H.Time;
+			BestHit = H;
+		}
+	}
+
+	if (BestTime <= 1.0f)
+	{
+		const float DeltaZ = BestHit.Location.Z - StartPos.Z;
+		if (bTriedStepUp && (DeltaZ < -2.0f || DeltaZ > StepUpHeight + 1.0f))
+		{
+			return false;
+		}
+		OutNextPos = FVector(CandidatePos.X, PlaneY, BestHit.Location.Z + 1.5f);
+		return true;
+	}
+
+	if (!bTriedStepUp)
+	{
+		OutNextPos = CandidatePos;
+		return true;
+	}
+	return false;
+}
+
+bool UManipulationComponent::StepBlockHorizontallyWithStairs(const APropertyBlock* Block, const FVector& StartPos, float StepX, FVector& OutNextPos) const
+{
+	OutNextPos = StartPos;
+	UWorld* World = GetWorld();
+	if (!World || !IsValid(Block) || FMath::IsNearlyZero(StepX))
+	{
+		return false;
+	}
+
+	const float FlatFrac = ComputeMaxHorizontalStepFractionForBlock(StartPos, StepX, Block);
+	const float StepUpHeight = 36.0f;
+
+	const FVector HalfExt = Block->GetBlockDimensions() * 0.5f;
+	const FVector BoxShapeExt(HalfExt.X, FMath::Max(2.0f, HalfExt.Y - 1.5f), FMath::Max(2.0f, HalfExt.Z - 2.0f));
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PushPullBlockStairSweep), false, Block);
+	if (const AActor* Owner = GetOwner())
+	{
+		Params.AddIgnoredActor(Owner);
+	}
+
+	FVector CandidatePos = StartPos + FVector(StepX * FlatFrac, 0.0f, 0.0f);
+	bool bTriedStepUp = false;
+
+	if (FlatFrac < 0.99f)
+	{
+		const FVector RaisedPos = StartPos + FVector(0.0f, 0.0f, StepUpHeight);
+		TArray<FHitResult> UpHits;
+		World->SweepMultiByChannel(UpHits, StartPos, RaisedPos, Block->GetActorQuat(), ECC_WorldDynamic, FCollisionShape::MakeBox(BoxShapeExt), Params);
+		bool bTopClear = true;
+		for (const FHitResult& H : UpHits)
+		{
+			if (H.bBlockingHit && H.ImpactNormal.Z < -0.25f)
+			{
+				bTopClear = false;
+				break;
+			}
+		}
+
+		if (bTopClear)
+		{
+			const float RaisedFrac = ComputeMaxHorizontalStepFractionForBlock(RaisedPos, StepX, Block);
+			if (RaisedFrac > FlatFrac + 0.05f)
+			{
+				CandidatePos = RaisedPos + FVector(StepX * RaisedFrac, 0.0f, 0.0f);
+				bTriedStepUp = true;
+			}
+		}
+	}
+
+	if (!bTriedStepUp && FlatFrac <= 0.005f)
+	{
+		return false;
+	}
+
+	float ResolvedZ = CandidatePos.Z;
+	bool bTipOver = false;
+	const bool bHasSurface = ResolveBlockSurfaceZ(Block, CandidatePos, bTriedStepUp ? 2.0f : 6.0f, bTriedStepUp ? (StepUpHeight + 6.0f) : 34.0f, ResolvedZ, bTipOver);
+	if (bHasSurface)
+	{
+		if (bTriedStepUp && (ResolvedZ - StartPos.Z > StepUpHeight + 1.0f || bTipOver))
+		{
+			return false;
+		}
+		OutNextPos = FVector(CandidatePos.X, PlaneY, ResolvedZ);
+		return true;
+	}
+
+	if (!bTriedStepUp)
+	{
+		OutNextPos = FVector(CandidatePos.X, PlaneY, StartPos.Z);
+		return true;
 	}
 	return false;
 }
@@ -841,8 +1094,8 @@ float UManipulationComponent::ComputeMaxHorizontalStepFractionForBlock(const FVe
 
 	const FVector FullHalfExtents = Block->GetBlockDimensions() * 0.5f;
 	FVector SweepExtent = FullHalfExtents;
-	SweepExtent.Y = FMath::Max(2.0f, FullHalfExtents.Y - 0.25f);
-	SweepExtent.Z = FMath::Max(2.0f, FullHalfExtents.Z - 0.25f);
+	SweepExtent.Y = FMath::Max(2.0f, FullHalfExtents.Y - 1.0f);
+	SweepExtent.Z = FMath::Max(2.0f, FullHalfExtents.Z - 2.0f);
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PushPullBlockSweep), false, Block);
 	if (const AActor* Owner = GetOwner())
@@ -930,53 +1183,75 @@ bool UManipulationComponent::MovePlayerAndHeldBlockByDeltaX(float DesiredDeltaX)
 	WorkingPlayerPos.Y = PlaneY;
 	FVector WorkingBlockPos = Block->GetActorLocation();
 	WorkingBlockPos.Y = PlaneY;
-	WorkingBlockPos.Z = HeldLockedZ;
 
 	const float AbsDelta = FMath::Abs(DesiredDeltaX);
 	const int32 NumSteps = FMath::Clamp(FMath::CeilToInt(AbsDelta / 15.0f), 1, 32);
 	const float StepX = DesiredDeltaX / static_cast<float>(NumSteps);
 
 	bool bMovedAny = false;
+	bool bDroppedOverLedge = false;
+
 	for (int32 Step = 0; Step < NumSteps; ++Step)
 	{
-		const float PlayerFrac = ComputeMaxHorizontalStepFractionForPlayer(WorkingPlayerPos, StepX, Block);
-		const float BlockFrac = ComputeMaxHorizontalStepFractionForBlock(WorkingBlockPos, StepX, Block);
-		float SafeStepX = StepX * FMath::Min(PlayerFrac, BlockFrac);
+		FVector CandidatePlayer = WorkingPlayerPos;
+		FVector CandidateBlock = WorkingBlockPos;
 
-		if (FMath::IsNearlyZero(SafeStepX, 0.005f))
+		const bool bPlayerOk = StepPlayerHorizontallyWithStairs(WorkingPlayerPos, StepX, Block, CandidatePlayer);
+		const bool bBlockOk = StepBlockHorizontallyWithStairs(Block, WorkingBlockPos, StepX, CandidateBlock);
+
+		if (!bPlayerOk && !bBlockOk)
 		{
 			break;
 		}
 
-		// Ensure the block stays strictly supported on the platform it rests on (clamped right up to any ledge/pit edge).
-		if (!IsBlockSupportedOnPlatform(Block, WorkingBlockPos + FVector(SafeStepX, 0.0f, 0.0f)))
+		// Keep synchronized horizontal advance to whichever actor could travel less horizontally.
+		const float PlayerAdvanceX = CandidatePlayer.X - WorkingPlayerPos.X;
+		const float BlockAdvanceX = CandidateBlock.X - WorkingBlockPos.X;
+		const float MinAbsX = FMath::Min(FMath::Abs(PlayerAdvanceX), FMath::Abs(BlockAdvanceX));
+		const float SignedDeltaX = (StepX >= 0.0f ? 1.0f : -1.0f) * MinAbsX;
+
+		if (FMath::IsNearlyZero(SignedDeltaX, 0.005f))
 		{
-			float Low = 0.0f;
-			float High = 1.0f;
-			for (int32 Iter = 0; Iter < 7; ++Iter)
-			{
-				const float Mid = 0.5f * (Low + High);
-				if (IsBlockSupportedOnPlatform(Block, WorkingBlockPos + FVector(SafeStepX * Mid, 0.0f, 0.0f)))
-				{
-					Low = Mid;
-				}
-				else
-				{
-					High = Mid;
-				}
-			}
-			SafeStepX *= Low;
+			break;
+		}
+
+		if (!bPlayerOk || FMath::Abs(PlayerAdvanceX) > MinAbsX + 0.01f)
+		{
+			StepPlayerHorizontallyWithStairs(WorkingPlayerPos, SignedDeltaX, Block, CandidatePlayer);
+		}
+		if (!bBlockOk || FMath::Abs(BlockAdvanceX) > MinAbsX + 0.01f)
+		{
+			StepBlockHorizontallyWithStairs(Block, WorkingBlockPos, SignedDeltaX, CandidateBlock);
 		}
 
 		// Prevent pulling player backward off a cliff edge while attached.
-		if (!IsPlayerSupportedAtLocation(WorkingPlayerPos + FVector(SafeStepX, 0.0f, 0.0f), Block))
+		const bool bPlayerSupported = IsPlayerSupportedAtLocation(CandidatePlayer, Block, 45.0f);
+		float DummyResolvedZ = CandidateBlock.Z;
+		bool bShouldTipOff = false;
+		const bool bHasSurface = ResolveBlockSurfaceZ(Block, CandidateBlock, 8.0f, 34.0f, DummyResolvedZ, bShouldTipOff);
+
+		if (!bHasSurface || bShouldTipOff)
+		{
+			// Block pushed over an upper platform ledge: let block tip forward off edge & drop under gravity while player stays safe!
+			if (bPlayerSupported && FMath::Abs(CandidateBlock.X - WorkingBlockPos.X) > 0.01f)
+			{
+				WorkingBlockPos = CandidateBlock;
+				bMovedAny = true;
+			}
+			bDroppedOverLedge = true;
+			break;
+		}
+
+		if (!bPlayerSupported)
 		{
 			float Low = 0.0f;
 			float High = 1.0f;
 			for (int32 Iter = 0; Iter < 7; ++Iter)
 			{
 				const float Mid = 0.5f * (Low + High);
-				if (IsPlayerSupportedAtLocation(WorkingPlayerPos + FVector(SafeStepX * Mid, 0.0f, 0.0f), Block))
+				FVector TestPlayer = WorkingPlayerPos;
+				if (StepPlayerHorizontallyWithStairs(WorkingPlayerPos, SignedDeltaX * Mid, Block, TestPlayer) &&
+					IsPlayerSupportedAtLocation(TestPlayer, Block, 45.0f))
 				{
 					Low = Mid;
 				}
@@ -985,18 +1260,15 @@ bool UManipulationComponent::MovePlayerAndHeldBlockByDeltaX(float DesiredDeltaX)
 					High = Mid;
 				}
 			}
-			SafeStepX *= Low;
+			if (Low <= 0.01f)
+			{
+				break;
+			}
+			StepPlayerHorizontallyWithStairs(WorkingPlayerPos, SignedDeltaX * Low, Block, CandidatePlayer);
+			StepBlockHorizontallyWithStairs(Block, WorkingBlockPos, SignedDeltaX * Low, CandidateBlock);
 		}
 
-		if (FMath::IsNearlyZero(SafeStepX, 0.005f))
-		{
-			break;
-		}
-
-		const FVector CandidatePlayer = WorkingPlayerPos + FVector(SafeStepX, 0.0f, 0.0f);
-		const FVector CandidateBlock = WorkingBlockPos + FVector(SafeStepX, 0.0f, 0.0f);
-		// Test relative separation against Capsule's current unmoved transform rather than comparing
-		// CandidateBlock against stale Owner->GetActorLocation() before Owner is moved at loop end.
+		// Maintain safe separation so held cube does not overlap capsule on steep transitions.
 		const FVector RelativeBlockAtOwnerOrigin = Owner->GetActorLocation() + (CandidateBlock - CandidatePlayer);
 		if (DoesBlockOverlapPlayerCapsule(Block, RelativeBlockAtOwnerOrigin))
 		{
@@ -1012,7 +1284,16 @@ bool UManipulationComponent::MovePlayerAndHeldBlockByDeltaX(float DesiredDeltaX)
 	{
 		Owner->SetActorLocation(WorkingPlayerPos, false, nullptr, ETeleportType::TeleportPhysics);
 		Block->SetActorLocation(WorkingBlockPos, false, nullptr, ETeleportType::TeleportPhysics);
+		if (ARoomManager* RoomMgr = ARoomManager::FindForWorld(GetWorld()))
+		{
+			RoomMgr->WakeAllGreenBlocksGravity();
+		}
 		UpdateTargetingFromPlayerCursor();
+	}
+
+	if (bDroppedOverLedge)
+	{
+		ReleaseHeldBlock();
 	}
 
 	return bMovedAny;

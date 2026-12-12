@@ -70,3 +70,4 @@ Production chambers using Sprint 1D mechanisms require explicit schema support f
    - `AWallStairwellActor`: Optional `bRequireMechanismActivation = true` + `MechanismReceiver` wiring; active climbs always complete to `Y = 0` safely.
 5. **Environmental Tutorial Triggers (`ATutorialTriggerVolume`):** `TutorialId` matching `UJamRunSubsystem::TutorialCatalog` + `TriggerExtent`.
 6. **Technical Reference Gym:** Generated deterministically via `Scripts/setup_sprint1d_test_gym.py` -> `/Game/Maps/L_AdvancedMechanismsTest`.
+7. **Green Gravity & Multi-Elevation Carry Rules:** Grounded `Green` cubes may be carried up/down ordinary `26.57 deg` staircases, carried through `[W]`/`[S]` wall stairwells, pushed off upper ledges onto lower floors or pressure plates, and jumped over directly.

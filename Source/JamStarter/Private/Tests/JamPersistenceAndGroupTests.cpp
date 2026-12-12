@@ -262,14 +262,14 @@ bool FJamMilestoneA3BlockCollisionIntegrationTest::RunTest(const FString& Parame
 	TestEqual(TEXT("Still walking cleanly across Blue seam onto BridgeB"), Char->GetCharacterMovement()->MovementMode.GetValue(), MOVE_Walking);
 	TestTrue(TEXT("Crossed seam past X=220"), Char->GetActorLocation().X > 220.0f);
 
-	// Switch X -> Green while standing on BridgeB -> immediate fall through to floor
-	RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Green);
-	TestEqual(TEXT("Immediate MOVE_Falling on Blue->Green"), Char->GetCharacterMovement()->MovementMode.GetValue(), MOVE_Falling);
+	// Switch X -> Neutral while standing on BridgeB -> immediate static fall-through to floor
+	RunSub->DebugSetGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Neutral, true);
+	TestEqual(TEXT("Immediate MOVE_Falling on Blue->Neutral"), Char->GetCharacterMovement()->MovementMode.GetValue(), MOVE_Falling);
 	for (int32 i = 0; i < 120; ++i)
 	{
 		WorldWrapper.TickTestWorld(1.0f / 60.0f);
 	}
-	TestTrue(TEXT("Fell cleanly through suspended Green bridge to floor"), Char->GetActorLocation().Z < 105.0f);
+	TestTrue(TEXT("Fell cleanly through suspended Neutral bridge to floor"), Char->GetActorLocation().Z < 105.0f);
 	TestEqual(TEXT("Landed on floor"), Char->GetCharacterMovement()->MovementMode.GetValue(), MOVE_Walking);
 
 	// Red top-contact destruction: set Triangle -> Red, drop onto RedPad (X=900, Top=350)
@@ -334,8 +334,8 @@ bool FJamMilestoneA3EdgeCasesAndDiagnosticsTest::RunTest(const FString& Paramete
 	UJamRunSubsystem* RunSub = World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>();
 	RunSub->TryChangeGroupProperty(EPuzzleGroup::Circle, EPuzzleProperty::Blue);
 
-	// 3) Mid-overlap Green -> Blue switch while falling through narrow 60cm suspended block
-	RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Green);
+	// 3) Mid-overlap Neutral -> Blue switch while falling through narrow 60cm suspended block
+	RunSub->DebugSetGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Neutral, true);
 
 	for (int32 i = 0; i < 24; ++i)
 	{
@@ -348,7 +348,7 @@ bool FJamMilestoneA3EdgeCasesAndDiagnosticsTest::RunTest(const FString& Paramete
 	{
 		WorldWrapper.TickTestWorld(1.0f / 60.0f);
 	}
-	TestTrue(TEXT("Mid-overlap Green->Blue did not trap or crush character"), Char->GetActorLocation().Z < 105.0f);
+	TestTrue(TEXT("Mid-overlap Neutral->Blue did not trap or crush character"), Char->GetActorLocation().Z < 105.0f);
 	TestEqual(TEXT("Landed cleanly on floor after mid-overlap Blue switch"), Char->GetCharacterMovement()->MovementMode.GetValue(), MOVE_Walking);
 
 	// 4) Capsule edge contact on Blue block (center at X=600, halfX=50 -> right edge X=650; land at X=645)
@@ -363,7 +363,7 @@ bool FJamMilestoneA3EdgeCasesAndDiagnosticsTest::RunTest(const FString& Paramete
 	TestEqual(TEXT("Capsule edge supported on Blue block"), Char->GetCharacterMovement()->MovementMode.GetValue(), MOVE_Walking);
 
 	// 5) Destruction during overlap (NarrowBlock destroyed while falling through)
-	RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Green);
+	RunSub->DebugSetGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Neutral, true);
 	Char->SetActorLocation(FVector(0.0f, 0.0f, 455.0f), false, nullptr, ETeleportType::TeleportPhysics);
 	Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
 	for (int32 i = 0; i < 12; ++i)

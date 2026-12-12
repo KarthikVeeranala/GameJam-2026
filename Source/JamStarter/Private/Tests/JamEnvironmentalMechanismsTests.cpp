@@ -627,4 +627,135 @@ bool FJamD5TutorialLifecycleAndModalReplayTest::RunTest(const FString& Parameter
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamD6CubeGravityStairCarryJumpOverAndLedgeDropTest,
+	"JamStarter.Sprint1D.D6_CubeGravityStairCarryJumpOverAndLedgeDrop",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamD6CubeGravityStairCarryJumpOverAndLedgeDropTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper WorldWrapper;
+	TestTrue(TEXT("CreateTestWorld"), WorldWrapper.CreateTestWorld(EWorldType::Game));
+	UWorld* World = WorldWrapper.GetTestWorld();
+	UJamRunSubsystem* RunSub = World ? World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (!World || !RunSub) { return false; }
+
+	RunSub->ResetCampaignRoomsToDefault();
+	RunSub->ResetRunState();
+
+	// Lower floor (-900..+600, top Z=0 with flush Hold plate pocket at X=480) + 26.57 deg staircase (X=0..240, Z=0..120) + Upper Terrace (X=240..420, top Z=120)
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(-450.0f, 0.0f, -40.0f), FVector(450.0f, 140.0f, 40.0f)); // -900..0, top Z=0
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(210.0f, 0.0f, -40.0f), FVector(210.0f, 140.0f, 40.0f));  // 0..420, top Z=0
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(480.0f, 0.0f, -48.0f), FVector(60.0f, 140.0f, 32.0f));   // pocket 420..540
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(700.0f, 0.0f, -40.0f), FVector(160.0f, 140.0f, 40.0f));  // 540..860, top Z=0
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(330.0f, 0.0f, 100.0f), FVector(90.0f, 140.0f, 20.0f));   // Upper shelf 240..420, top Z=120
+
+	// 26.57 deg ramp connecting (0, 0) -> (240, 120)
+	{
+		const FVector Dir(240.0f, 0.0f, 120.0f);
+		const float SlopeLen = Dir.Size();
+		const FVector DirN = Dir / SlopeLen;
+		const FVector NormN(-DirN.Z, 0.0f, DirN.X);
+		const FRotator RampRot = FRotationMatrix::MakeFromXZ(DirN, NormN).Rotator();
+		const FVector RampCenter = FVector(120.0f, 0.0f, 60.0f) - NormN * 20.0f;
+
+		AActor* RampActor = World->SpawnActor<AActor>(AActor::StaticClass(), RampCenter, RampRot);
+		UBoxComponent* RampBox = NewObject<UBoxComponent>(RampActor, TEXT("RampBox"));
+		RampBox->SetBoxExtent(FVector(SlopeLen * 0.5f, 120.0f, 20.0f));
+		RampBox->SetCollisionProfileName(TEXT("BlockAll"));
+		RampBox->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		RampActor->SetRootComponent(RampBox);
+		RampBox->RegisterComponent();
+		RampBox->SetWorldLocationAndRotation(RampCenter, RampRot);
+	}
+
+	ARoomManager* RoomMgr = World->SpawnActor<ARoomManager>(ARoomManager::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	APuzzlePressurePlate* LowerHoldPlate = Jam1DTestHelpers::SpawnPlate(World, FVector(480.0f, 0.0f, 0.0f), TEXT("D6_LowerHold"), EPressurePlateMode::Hold);
+	AWallStairwellActor* WallStair = World->SpawnActor<AWallStairwellActor>(AWallStairwellActor::StaticClass(), FVector(-480.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	WallStair->TopExitLocalOffset = FVector(780.0f, 0.0f, 120.0f); // Exits onto Upper shelf (X=300, Z=120)
+	WallStair->bRequireMechanismActivation = false;
+
+	APropertyBlock* CubeX = Jam1DTestHelpers::SpawnBlock(World, FVector(-280.0f, 0.0f, 50.0f), EPuzzleGroup::X, TEXT("D6_Cube"));
+	AJamPuzzlePlayerController* PC = World->SpawnActor<AJamPuzzlePlayerController>(AJamPuzzlePlayerController::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	AJamPuzzleCharacter* Char = World->SpawnActor<AJamPuzzleCharacter>(AJamPuzzleCharacter::StaticClass(), FVector(-460.0f, 0.0f, 92.0f), FRotator::ZeroRotator);
+	PC->Possess(Char);
+
+	TestTrue(TEXT("BeginPlayInTestWorld"), WorldWrapper.BeginPlayInTestWorld());
+	UManipulationComponent* Manip = Char->GetManipulationComponent();
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.1f);
+
+	// 1) Turn X -> Green and jump OVER grounded Green cube from running start -> right side (> -210)
+	TestTrue(TEXT("Turn X Green"), RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Green));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("Grounded Green cube enabled TopSupportCollider for jump-over"), CubeX->GetTopSupportCollider()->IsCollisionEnabled());
+
+	// Unpossess headless PlayerController (no ULocalPlayer in TestWorld) during simulated AddMovementInput/Jump so CharacterMovementComponent consumes input like A1
+	PC->UnPossess();
+	Char->GetCharacterMovement()->bRunPhysicsWithNoController = true;
+	// Run up from X=-820 so full walk speed (~555 cm/s) + Jump near X ~ -560 puts jump apex (127.5 cm) right over 100 cm CubeX (-330..-230)!
+	Char->SetActorLocation(FVector(-820.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	for (int32 i = 0; i < 36; ++i)
+	{
+		Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
+		WorldWrapper.TickTestWorld(1.0f / 60.0f);
+	}
+	const FVector JumpTakeoffLoc = Char->GetActorLocation();
+	Char->Jump();
+	float PeakZ = JumpTakeoffLoc.Z;
+	for (int32 i = 0; i < 90; ++i)
+	{
+		Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
+		WorldWrapper.TickTestWorld(1.0f / 60.0f);
+		PeakZ = FMath::Max(PeakZ, Char->GetActorLocation().Z);
+	}
+	Char->StopJumping();
+	AddInfo(FString::Printf(TEXT("D6 JumpOver: Takeoff=(%.1f, %.1f) PeakZ=%.1f Final=(%.1f, %.1f)"),
+		JumpTakeoffLoc.X, JumpTakeoffLoc.Z, PeakZ, Char->GetActorLocation().X, Char->GetActorLocation().Z));
+	TestTrue(TEXT("Jumped cleanly over Green cube to right side (X > -210)"), Char->GetActorLocation().X > -210.0f);
+	TestFalse(TEXT("No EdgeSlide restriction applied to Green cube"), Char->GetJamMovementComponent()->IsPerformingFloorRestingEdgeSlide());
+	PC->Possess(Char);
+
+	// 2) Grab Green CubeX and carry UP & DOWN ordinary ramp stairs (X=0..240, Z=0..120)
+	Char->SetActorLocation(FVector(-385.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.15f);
+	Jam1DTestHelpers::AimAtLocation(Manip, CubeX->GetActorLocation());
+	TestTrue(TEXT("Grab Green CubeX"), Manip->Interact());
+	TestTrue(TEXT("Carry CubeX up 26.57 deg staircase (+600 cm)"), Manip->MovePlayerAndHeldBlockByDeltaX(600.0f));
+	TestTrue(TEXT("CubeX climbed onto upper ramp/shelf (Z > 120)"), CubeX->GetActorLocation().Z > 120.0f);
+
+	// Push CubeX off right ledge of upper shelf (X=420) onto LowerHoldPlate (X=480, Z=0)!
+	TestTrue(TEXT("Push CubeX off upper shelf edge X=420"), Manip->MovePlayerAndHeldBlockByDeltaX(220.0f));
+	TestFalse(TEXT("Auto-released CubeX over sheer ledge"), Manip->IsHoldingBlock());
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 1.2f);
+	TestTrue(TEXT("CubeX fell under gravity down to lower floor Z ~ 50"), CubeX->GetActorLocation().Z < 65.0f && CubeX->GetActorLocation().Z > 40.0f);
+	TestTrue(TEXT("Landed CubeX still alive and settled"), !CubeX->IsFallingUnderGravity());
+
+	// 3) Carry a held Green cube THROUGH [W] wall stairwell!
+	Manip->ReleaseHeldBlock();
+	CubeX->RestoreFromEntrySnapshot(FTransform(FRotator::ZeroRotator, FVector(-380.0f, 0.0f, 50.0f)), EPuzzleProperty::Green);
+	Char->SetActorLocation(FVector(-490.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.15f);
+	Jam1DTestHelpers::AimAtLocation(Manip, CubeX->GetActorLocation());
+	TestTrue(TEXT("Grab CubeX near WallStairwell entrance"), Manip->Interact());
+	TestTrue(TEXT("Enter WallStairwell while STILL holding Green cube"), Char->TryEnterWallStairwell(true));
+	TestTrue(TEXT("Still holding CubeX inside wall stairwell"), Manip->IsHoldingBlock());
+
+	for (int32 i = 0; i < 120 && Char->IsTraversingWallStairwell(); ++i)
+	{
+		WorldWrapper.TickTestWorld(0.05f);
+	}
+	TestFalse(TEXT("Finished ascending wall stairwell"), Char->IsTraversingWallStairwell());
+	TestTrue(TEXT("Player arrived on upper shelf (Z > 180)"), Char->GetActorLocation().Z > 180.0f);
+	TestTrue(TEXT("Carried CubeX arrived on upper shelf (Z > 140)"), CubeX->GetActorLocation().Z > 140.0f);
+	TestTrue(TEXT("Still holding carried CubeX after exiting stairwell"), Manip->IsHoldingBlock());
+	Manip->ReleaseHeldBlock();
+
+	WorldWrapper.EndPlayInTestWorld();
+	WorldWrapper.DestroyTestWorld(true);
+	return true;
+}
+
 #endif // WITH_AUTOMATION_TESTS

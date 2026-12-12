@@ -819,21 +819,21 @@ void UJamRunSubsystem::ResetTutorialCatalogToDefault()
 		TutorialCatalog.Add(Def);
 	};
 
-	AddDef(TEXT("Tut_BlueSupport"), TEXT("Blue Property: Solid Support"),
-		TEXT("Transform linked blocks into Blue to create solid platforms and bridges you can stand and jump across."),
-		TEXT("[2] Select Blue  |  [LMB] Transform Linked Group"), ETutorialTriggerCondition::OnRoomEntered);
-	AddDef(TEXT("Tut_RedDestruct"), TEXT("Red Property: Destructible Obstacles"),
-		TEXT("Transform blocks into Red to shatter individual obstacles or drop safely when landing atop them."),
-		TEXT("[1] Select Red  |  [LMB] Apply Group  |  [E] Shatter Targeted Red Block"), ETutorialTriggerCondition::TriggerVolume);
-	AddDef(TEXT("Tut_GreenPushPull"), TEXT("Green Property: Movable Blocks & Plates"),
-		TEXT("Green blocks can be pushed or pulled horizontally along their supporting platform onto pressure plates."),
-		TEXT("[3] Select Green  |  [E] Grab/Release  |  [A/D] Push or Pull"), ETutorialTriggerCondition::TriggerVolume);
-	AddDef(TEXT("Tut_PropertyLocking"), TEXT("Property Locking"),
-		TEXT("Lockable blocks permanently retain their first eligible transformation for the room attempt, while still letting you retarget their group."),
-		TEXT("Transform a bordered lockable block into its marked color"), ETutorialTriggerCondition::TriggerVolume);
-	AddDef(TEXT("Tut_PressurePlatesAndGates"), TEXT("Pressure Plates & Mechanisms"),
-		TEXT("Hold and Timed plates require Green blocks; Latch plates stay locked on once triggered by you or a Green block."),
-		TEXT("Slide Green blocks onto floor plates to open linked gates and stairwells"), ETutorialTriggerCondition::TriggerVolume);
+	AddDef(TEXT("Tut_BlueSupport"), TEXT("Blue: Solid Support"),
+		TEXT("Aim at a symbol block and press LMB to make all linked blocks Blue so you can walk and jump across them."),
+		TEXT("[2] Select Blue  |  [LMB] Transform Group"), ETutorialTriggerCondition::OnRoomEntered);
+	AddDef(TEXT("Tut_RedDestruct"), TEXT("Red: Break & Clear"),
+		TEXT("Red blocks break on aim + [E] or when you drop onto them from above—use this to clear barriers permanently."),
+		TEXT("[1] Select Red  |  [LMB] Transform  |  [E] Shatter Targeted Red Block"), ETutorialTriggerCondition::TriggerVolume);
+	AddDef(TEXT("Tut_GreenPushPull"), TEXT("Green: Carry, Jump & Drop"),
+		TEXT("Green cubes obey gravity. Jump onto or over them freely, push them off upper ledges, or carry them up/down stairs."),
+		TEXT("[3] Green  |  [E] Grab/Drop  |  [A/D] Stairs & Ledges  |  [W/S] Wall Stairs  |  [Space] Jump Over"), ETutorialTriggerCondition::TriggerVolume);
+	AddDef(TEXT("Tut_PropertyLocking"), TEXT("Locked Blocks"),
+		TEXT("Gold-bordered blocks lock permanently to their marked color on first match—retarget their linked group afterward."),
+		TEXT("Transform a bordered block to lock it for the current room attempt"), ETutorialTriggerCondition::TriggerVolume);
+	AddDef(TEXT("Tut_PressurePlatesAndGates"), TEXT("Plates & Gates"),
+		TEXT("Hold & Timed plates weigh down under Green cubes; Latch plates stay active once pressed by you or a cube."),
+		TEXT("Place Green cubes onto floor plates to power linked gates & stairwells"), ETutorialTriggerCondition::TriggerVolume);
 }
 
 void UJamRunSubsystem::RegisterTutorialDefinition(const FTutorialDefinition& Definition)

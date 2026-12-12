@@ -82,8 +82,8 @@ def build_advanced_mechanisms_test_map():
     rm.set_actor_label("AdvMech_RoomManager")
     rm.set_folder_path("05_LightingAndCamera")
     rm.set_editor_property("room_id", "Sprint1D_TestChamber")
-    rm.set_editor_property("room_display_name", unreal.Text("Sprint 1D: Environmental Mechanisms"))
-    rm.set_editor_property("room_objective", unreal.Text("Lock Blue bridge, operate Hold/Latch/Timed plates, and pass AND gate."))
+    rm.set_editor_property("room_display_name", unreal.Text("Sprint 1D: Mechanisms & Cube Physics"))
+    rm.set_editor_property("room_objective", unreal.Text("Lock Blue bridge, press Hold/Latch/Timed plates (drop or carry cubes on stairs/ledges), and exit."))
     rm.set_editor_property("enable_kill_z_failure", True)
     rm.set_editor_property("kill_z_threshold", -320.0)
 

@@ -198,3 +198,8 @@ Status as of `2026-12-12` (`dev1/sprint1c-room-flow` -> merged to `main`): Sprin
 - Offline mathematical puzzle solver (`Sprint 2A`).
 - `ADeployableStaircaseActor` and moving platforms (deferred per D.4 approval).
 - Modal tutorial UI slot inside `WBP_GameHUD` / `WBP_PauseMenu` replay button (readiness safety gate active).
+
+- **Sprint 1D Follow-Up Physics & Traversal Carry (`APropertyBlock`, `UManipulationComponent`, `AJamPuzzleCharacter`, `UJamCharacterMovementComponent`, `ARoomManager`):**
+  - `APropertyBlock`: Conditional `Tick()` (`bStartWithTickEnabled = false`) activates when `CurrentProperty == Green` (`bSimulateGravityWhenGreen = true`) to sweep vertical gravity (`GravityAccelerationZ = 980.0f`, `MaxFallSpeedZ = 1800.0f`), settle onto floors/ramps/`Blue`/plates, apply horizontal `TipStepX` when overhang exceeds support, wake stacked blocks via `ARoomManager::WakeAllGreenBlocksGravity()`, and re-enable `TopSupportCollider` whenever grounded `Green`. All physics velocity/fall flags reset in `RestoreFromEntrySnapshot` and `DestroyInstance`.
+  - `UManipulationComponent` & `AJamPuzzleCharacter`: `StepPlayerHorizontallyWithStairs` / `StepBlockHorizontallyWithStairs` carry held `Green` blocks across ramps (`StepUpHeight = 36.0f`) and release automatically past unsupported cliff ledges; `bHoldingInWallStairwell` preserves held `Green` blocks through `[W]`/`[S]` wall-stairwell sweeps and places them cleanly at `Y=0` on exit.
+  - `UJamCharacterMovementComponent`: `HandleImpact` / `UpdateFloorRestingEdgeSlide` exclude `EPuzzleProperty::Green` so grounded `Green` blocks permit normal jumping over without forced slide-back.

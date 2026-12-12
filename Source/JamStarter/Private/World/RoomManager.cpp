@@ -378,6 +378,8 @@ void ARoomManager::EndAtomicGroupBatch()
 				Recv->FlushPendingEvaluation();
 			}
 		}
+
+		WakeAllGreenBlocksGravity();
 	}
 }
 
@@ -464,6 +466,7 @@ void ARoomManager::RestoreEntrySnapshot()
 	}
 
 	bIsRestoringSnapshot = false;
+	WakeAllGreenBlocksGravity();
 
 	if (JamChar)
 	{
@@ -518,6 +521,20 @@ TArray<APropertyBlock*> ARoomManager::GetUnlockedLivingBlocksForGroup(EPuzzleGro
 		}
 	}
 	return Result;
+}
+
+void ARoomManager::WakeAllGreenBlocksGravity()
+{
+	for (const TWeakObjectPtr<APropertyBlock>& Entry : RegisteredBlocks)
+	{
+		if (APropertyBlock* Block = Entry.Get())
+		{
+			if (Block->IsAlive() && Block->GetCurrentProperty() == EPuzzleProperty::Green)
+			{
+				Block->WakeGravityUpdate();
+			}
+		}
+	}
 }
 
 void ARoomManager::EvaluateGroupImpactForProperty(EPuzzleGroup Group, EPuzzleProperty CandidateProperty, int32& OutUnlockedCount, int32& OutLockedCount, int32& OutNewlyLockingCount) const

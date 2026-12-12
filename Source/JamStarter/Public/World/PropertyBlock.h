@@ -83,8 +83,24 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Puzzle Block|State")
 	bool CanGrab() const { return bIsAlive && CurrentProperty == EPuzzleProperty::Green; }
 
-	/** Returns the top support collider (active only when Blue). */
+	/** Returns the top support collider (active when Blue or resting Green). */
 	UBoxComponent* GetTopSupportCollider() const { return TopSupportCollider; }
+
+	/** Returns true when this Green cube is currently falling under gravity. */
+	UFUNCTION(BlueprintPure, Category = "Puzzle Block|Physics")
+	bool IsFallingUnderGravity() const { return bIsFallingUnderGravity; }
+
+	/** True when this block sits on solid support (floor, ramp, plate, or Blue/resting Green block). */
+	bool HasGravityFloorSupport(FVector* OutSupportSnapLoc = nullptr) const;
+
+	/** Evaluates whether gravity should be active and wakes/sleeps Tick accordingly. */
+	void WakeGravityUpdate();
+
+	/** Marks held state so gravity does not fight active ManipulationComponent drag. */
+	void SetHeldByPlayer(bool bInHeld);
+
+	/** Enables/disables off-plane collisionless travel while carried through an internal wall stairwell. */
+	void SetCarriedInWallStairwell(bool bInCarried);
 
 	/** Returns the lateral body collider. */
 	UBoxComponent* GetBodyCollider() const { return BodyCollider; }
@@ -123,6 +139,7 @@ protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void Tick(float DeltaSeconds) override;
 
 	/** Permanent linked group identity (X, Triangle, Circle). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle Block")
@@ -147,6 +164,18 @@ protected:
 	/** Optional sound cue played when this instance permanently locks. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Puzzle Block|Locking")
 	TObjectPtr<USoundBase> LockConfirmSound;
+
+	/** Enables vertical 2.5D gravity when this block is Green and unsupported. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Puzzle Block|Physics")
+	bool bSimulateGravityWhenGreen = true;
+
+	/** Vertical downward gravity acceleration (cm/s^2) while falling in Green state. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Puzzle Block|Physics", meta = (ClampMin = "100.0"))
+	float GravityAccelerationZ = 980.0f;
+
+	/** Maximum downward falling speed (cm/s). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Puzzle Block|Physics", meta = (ClampMin = "200.0"))
+	float MaxFallSpeedZ = 1800.0f;
 
 	/** Thickness of the Blue-only top support cap (clamped to <= half block height). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Puzzle Block|Collision", meta = (ClampMin = "2.0", ClampMax = "20.0"))
@@ -239,6 +268,10 @@ private:
 
 	bool bIsPreviewHighlighted = false;
 	EPuzzleProperty PreviewHighlightProperty = EPuzzleProperty::Neutral;
+	float VerticalVelocityZ = 0.0f;
+	bool bIsFallingUnderGravity = false;
+	bool bIsHeldByPlayer = false;
+	bool bIsCarriedInWallStairwell = false;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> DynamicMaterial;

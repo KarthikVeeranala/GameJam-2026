@@ -8,6 +8,7 @@
 #include "Player/JamCharacterMovementComponent.h"
 #include "Player/JamPuzzlePlayerController.h"
 #include "Player/ManipulationComponent.h"
+#include "World/PropertyBlock.h"
 #include "World/WallStairwellActor.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -63,6 +64,11 @@ void AJamPuzzleCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (bIsTraversingWallStairwell)
 	{
+		if (APropertyBlock* Carried = CarriedStairwellBlock.Get())
+		{
+			Carried->SetCarriedInWallStairwell(false);
+		}
+		CarriedStairwellBlock.Reset();
 		bIsTraversingWallStairwell = false;
 		ActiveWallStairwell.Reset();
 		WallStairwellWaypoints.Reset();
@@ -340,24 +346,35 @@ bool AJamPuzzleCharacter::TryEnterWallStairwell(bool bAscending)
 		return false;
 	}
 
-	if (ManipulationComponent)
-	{
-		if (ManipulationComponent->IsHoldingBlock())
-		{
-			ManipulationComponent->ReleaseHeldBlock();
-		}
-		ManipulationComponent->SetManipulationLockReason(EManipulationLockReason::WallStairwell, true);
-	}
-
 	const float HalfHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.0f;
 	MatchedStairwell->BuildTraversalPath(bAscending, HalfHeight, WallStairwellWaypoints);
 	if (WallStairwellWaypoints.Num() < 2)
 	{
-		if (ManipulationComponent)
-		{
-			ManipulationComponent->SetManipulationLockReason(EManipulationLockReason::WallStairwell, false);
-		}
 		return false;
+	}
+
+	// Carry any currently held Green block cleanly through the wall stairwell instead of dropping it at the doorway!
+	CarriedStairwellBlock.Reset();
+	CarriedBlockOffsetX = 0.0f;
+	CarriedBlockOffsetZ = 0.0f;
+	if (ManipulationComponent)
+	{
+		if (APropertyBlock* Held = ManipulationComponent->GetHeldBlock())
+		{
+			if (IsValid(Held) && Held->IsAlive() && Held->CanGrab())
+			{
+				CarriedStairwellBlock = Held;
+				CarriedBlockOffsetX = FMath::Clamp(Held->GetActorLocation().X - GetActorLocation().X, -150.0f, 150.0f);
+				CarriedBlockOffsetZ = (Held->GetBlockDimensions().Z * 0.5f) - HalfHeight;
+				Held->SetCarriedInWallStairwell(true);
+				ManipulationComponent->SetHoldingInWallStairwell(true);
+			}
+			else
+			{
+				ManipulationComponent->ReleaseHeldBlock();
+			}
+		}
+		ManipulationComponent->SetManipulationLockReason(EManipulationLockReason::WallStairwell, true);
 	}
 
 	// Start cleanly from the player's current X so there is no snap before entering the doorway.
@@ -505,6 +522,10 @@ void AJamPuzzleCharacter::UpdateWallStairwellTraversal(float DeltaSeconds)
 	}
 
 	SetActorLocation(CurrentPos, false, nullptr, ETeleportType::TeleportPhysics);
+	if (APropertyBlock* Carried = CarriedStairwellBlock.Get())
+	{
+		Carried->SetActorLocation(CurrentPos + FVector(CarriedBlockOffsetX, 0.0f, CarriedBlockOffsetZ), false, nullptr, ETeleportType::TeleportPhysics);
+	}
 
 	if (!WallStairwellWaypoints.IsValidIndex(CurrentStairwellWaypointIndex))
 	{
@@ -529,8 +550,60 @@ void AJamPuzzleCharacter::FinishWallStairwellTraversal()
 		JamMove->bForceNextFloorCheck = true;
 	}
 
+	if (APropertyBlock* Carried = CarriedStairwellBlock.Get())
+	{
+		const FVector PlayerPos = GetActorLocation();
+		const float CapRadius = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleRadius() : 42.0f;
+		const FVector BlockHalf = Carried->GetBlockDimensions() * 0.5f;
+		const FVector TestExt(FMath::Max(4.0f, BlockHalf.X - 2.0f), FMath::Max(4.0f, BlockHalf.Y - 2.0f), FMath::Max(4.0f, BlockHalf.Z - 2.0f));
+		const float Sign = (CarriedBlockOffsetX >= 0.0f) ? 1.0f : -1.0f;
+		const float MinSepOffset = CapRadius + BlockHalf.X + 4.0f;
+
+		const TArray<float> CandidateOffsetsX = {
+			CarriedBlockOffsetX,
+			-CarriedBlockOffsetX,
+			Sign * MinSepOffset,
+			-Sign * MinSepOffset
+		};
+
+		UWorld* World = GetWorld();
+		FVector ChosenLoc = FVector(PlayerPos.X + CarriedBlockOffsetX, 0.0f, PlayerPos.Z + CarriedBlockOffsetZ);
+		if (World)
+		{
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(StairwellExitBlockPlace), false, this);
+			Params.AddIgnoredActor(Carried);
+			for (const float CandX : CandidateOffsetsX)
+			{
+				const FVector CandLoc(PlayerPos.X + CandX, 0.0f, PlayerPos.Z + CarriedBlockOffsetZ);
+				if (!World->OverlapBlockingTestByChannel(CandLoc, Carried->GetActorQuat(), ECC_WorldStatic, FCollisionShape::MakeBox(TestExt), Params))
+				{
+					ChosenLoc = CandLoc;
+					break;
+				}
+			}
+
+			// Snap cleanly down onto destination floor if slightly elevated by exit step clearance.
+			FHitResult FloorHit;
+			if (World->SweepSingleByChannel(FloorHit, ChosenLoc + FVector(0.0f, 0.0f, 4.0f), ChosenLoc - FVector(0.0f, 0.0f, 16.0f),
+				Carried->GetActorQuat(), ECC_WorldStatic, FCollisionShape::MakeBox(FVector(FMath::Max(4.0f, BlockHalf.X - 2.0f), FMath::Max(4.0f, BlockHalf.Y - 2.0f), FMath::Max(4.0f, BlockHalf.Z - 0.5f))), Params))
+			{
+				if (FloorHit.bBlockingHit && FloorHit.ImpactNormal.Z > 0.5f)
+				{
+					ChosenLoc.Z = FloorHit.Location.Z + 0.5f;
+				}
+			}
+		}
+
+		Carried->SetActorLocation(ChosenLoc, false, nullptr, ETeleportType::TeleportPhysics);
+		Carried->SetCarriedInWallStairwell(false);
+	}
+	CarriedStairwellBlock.Reset();
+	CarriedBlockOffsetX = 0.0f;
+	CarriedBlockOffsetZ = 0.0f;
+
 	if (ManipulationComponent)
 	{
+		ManipulationComponent->SetHoldingInWallStairwell(false);
 		ManipulationComponent->SetManipulationLockReason(EManipulationLockReason::WallStairwell, false);
 	}
 

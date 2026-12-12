@@ -3,6 +3,8 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Core/JamRunSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -16,7 +18,8 @@
 
 APropertyBlock::APropertyBlock()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	RootScene = CreateDefaultSubobject<USceneComponent>(TEXT("RootScene"));
 	SetRootComponent(RootScene);
@@ -122,6 +125,10 @@ void APropertyBlock::BeginPlay()
 	bIsAlive = true;
 	bIsPropertyLocked = false;
 	LockedProperty = EPuzzleProperty::Neutral;
+	VerticalVelocityZ = 0.0f;
+	bIsFallingUnderGravity = false;
+	bIsHeldByPlayer = false;
+	bIsCarriedInWallStairwell = false;
 	SyncDimensionsAndSymbol();
 
 	if (ARoomManager* RoomManager = ARoomManager::FindForWorld(GetWorld()))
@@ -136,6 +143,7 @@ void APropertyBlock::BeginPlay()
 		UE_LOG(LogTemp, Error, TEXT("[PropertyBlock] '%s' could not find ARoomManager in world '%s'. Block remains Neutral."),
 			*GetName(), *GetNameSafe(GetWorld()));
 	}
+	WakeGravityUpdate();
 }
 
 void APropertyBlock::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -169,6 +177,7 @@ bool APropertyBlock::ApplyProperty(EPuzzleProperty NewProperty, bool bFromPlayer
 		return false;
 	}
 
+	const bool bHadTopSupport = TopSupportCollider && TopSupportCollider->IsCollisionEnabled();
 	const bool bWasBlue = (CurrentProperty == EPuzzleProperty::Blue);
 	const bool bPropertyChanged = (CurrentProperty != NewProperty);
 	CurrentProperty = NewProperty;
@@ -180,10 +189,21 @@ bool APropertyBlock::ApplyProperty(EPuzzleProperty NewProperty, bool bFromPlayer
 		LockedProperty = NewProperty;
 	}
 
+	if (CurrentProperty != EPuzzleProperty::Green)
+	{
+		VerticalVelocityZ = 0.0f;
+		bIsFallingUnderGravity = false;
+	}
+	else if (bSimulateGravityWhenGreen && !bIsHeldByPlayer && !bIsCarriedInWallStairwell)
+	{
+		bIsFallingUnderGravity = !HasGravityFloorSupport();
+	}
+
 	UpdateVisualAppearance();
 	UpdateCollisionState();
 
-	if (bWasBlue && CurrentProperty != EPuzzleProperty::Blue)
+	const bool bHasTopSupportNow = TopSupportCollider && TopSupportCollider->IsCollisionEnabled();
+	if (bHadTopSupport && !bHasTopSupportNow)
 	{
 		NotifyStandingCharactersOfSupportLoss();
 	}
@@ -202,6 +222,15 @@ bool APropertyBlock::ApplyProperty(EPuzzleProperty NewProperty, bool bFromPlayer
 				}
 			}
 		}
+	}
+
+	if (CurrentProperty == EPuzzleProperty::Green)
+	{
+		WakeGravityUpdate();
+	}
+	else
+	{
+		SetActorTickEnabled(false);
 	}
 
 	if (bPropertyChanged)
@@ -229,6 +258,11 @@ void APropertyBlock::DestroyInstance()
 	}
 
 	bIsAlive = false;
+	VerticalVelocityZ = 0.0f;
+	bIsFallingUnderGravity = false;
+	bIsHeldByPlayer = false;
+	bIsCarriedInWallStairwell = false;
+	SetActorTickEnabled(false);
 	bIsPreviewHighlighted = false;
 	PreviewHighlightProperty = EPuzzleProperty::Neutral;
 	NotifyStandingCharactersOfSupportLoss();
@@ -263,7 +297,16 @@ void APropertyBlock::DestroyInstance()
 	{
 		LockIndicatorText->SetVisibility(false, true);
 	}
+	if (bIsHeldByPlayer)
+	{
+		bIsHeldByPlayer = false;
+	}
 	SetActorEnableCollision(false);
+
+	if (ARoomManager* RoomMgr = ARoomManager::FindForWorld(GetWorld()))
+	{
+		RoomMgr->WakeAllGreenBlocksGravity();
+	}
 
 	OnBlockDestroyed.Broadcast(this);
 }
@@ -273,6 +316,11 @@ void APropertyBlock::RestoreFromEntrySnapshot(const FTransform& InitialTransform
 	bIsAlive = true;
 	bIsPropertyLocked = false;
 	LockedProperty = EPuzzleProperty::Neutral;
+	VerticalVelocityZ = 0.0f;
+	bIsFallingUnderGravity = false;
+	bIsHeldByPlayer = false;
+	bIsCarriedInWallStairwell = false;
+	SetActorTickEnabled(false);
 	bIsPreviewHighlighted = false;
 	PreviewHighlightProperty = EPuzzleProperty::Neutral;
 	CurrentProperty = RestoredProperty;
@@ -292,6 +340,7 @@ void APropertyBlock::RestoreFromEntrySnapshot(const FTransform& InitialTransform
 	SyncDimensionsAndSymbol();
 	UpdateVisualAppearance();
 	UpdateCollisionState();
+	WakeGravityUpdate();
 
 	OnBlockPropertyApplied.Broadcast(CurrentProperty);
 }
@@ -491,7 +540,7 @@ void APropertyBlock::SetPreviewHighlight(bool bHighlighted, EPuzzleProperty InPr
 
 void APropertyBlock::UpdateCollisionState()
 {
-	if (!bIsAlive)
+	if (!bIsAlive || bIsCarriedInWallStairwell)
 	{
 		if (LaserTargetCollider) { LaserTargetCollider->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
 		if (TopSupportCollider) { TopSupportCollider->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
@@ -507,7 +556,8 @@ void APropertyBlock::UpdateCollisionState()
 
 	if (TopSupportCollider)
 	{
-		TopSupportCollider->SetCollisionEnabled(CurrentProperty == EPuzzleProperty::Blue ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+		const bool bCanSupportTop = (CurrentProperty == EPuzzleProperty::Blue) || (CurrentProperty == EPuzzleProperty::Green && !bIsFallingUnderGravity);
+		TopSupportCollider->SetCollisionEnabled(bCanSupportTop ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 	}
 
 	if (BodyCollider)
@@ -554,5 +604,323 @@ FLinearColor APropertyBlock::GetColorForProperty(EPuzzleProperty Property) const
 	case EPuzzleProperty::Neutral:
 	default:
 		return NeutralColor;
+	}
+}
+
+bool APropertyBlock::HasGravityFloorSupport(FVector* OutSupportSnapLoc) const
+{
+	const UWorld* World = GetWorld();
+	if (!World || !bIsAlive)
+	{
+		return false;
+	}
+
+	const FVector Loc = GetActorLocation();
+	const FVector HalfExt = BlockDimensions * 0.5f;
+	const float BottomZ = Loc.Z - HalfExt.Z;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PropertyBlockGravitySupport), false, this);
+
+	auto HasValidSupportAtLine = [&](float TestX, float MaxDownDist, float* OutImpactZ) -> bool
+	{
+		const FVector Start(TestX, 0.0f, BottomZ + 4.0f);
+		const FVector End(TestX, 0.0f, BottomZ - MaxDownDist);
+		TArray<FHitResult> LineHits;
+		World->LineTraceMultiByChannel(LineHits, Start, End, ECC_WorldStatic, Params);
+		for (const FHitResult& H : LineHits)
+		{
+			if (!H.bBlockingHit || H.ImpactNormal.Z <= 0.5f)
+			{
+				continue;
+			}
+			if (const AActor* HitActor = H.GetActor())
+			{
+				if (HitActor->IsA<ACharacter>())
+				{
+					continue;
+				}
+			}
+			const UPrimitiveComponent* HitComp = H.GetComponent();
+			if (HitComp && HitComp->ComponentHasTag(UJamCharacterMovementComponent::NonBlueBodyTag))
+			{
+				continue;
+			}
+			if (OutImpactZ)
+			{
+				*OutImpactZ = H.ImpactPoint.Z;
+			}
+			return true;
+		}
+		return false;
+	};
+
+	// Balanced if center-core has floor/stair support within 32 cm OR both left+right feet bridge a narrow gap.
+	const float CoreHalfX = FMath::Min(10.0f, HalfExt.X * 0.25f);
+	float CenterHitZ = 0.0f;
+	const bool bCenterSupported =
+		HasValidSupportAtLine(Loc.X, 32.0f, &CenterHitZ) ||
+		HasValidSupportAtLine(Loc.X - CoreHalfX, 32.0f, &CenterHitZ) ||
+		HasValidSupportAtLine(Loc.X + CoreHalfX, 32.0f, &CenterHitZ);
+
+	const float FootInset = FMath::Min(6.0f, FMath::Max(1.0f, HalfExt.X - 2.0f));
+	float LeftHitZ = 0.0f;
+	float RightHitZ = 0.0f;
+	const bool bLeftFoot = HasValidSupportAtLine(Loc.X - (HalfExt.X - FootInset), 12.0f, &LeftHitZ);
+	const bool bRightFoot = HasValidSupportAtLine(Loc.X + (HalfExt.X - FootInset), 12.0f, &RightHitZ);
+
+	if (!bCenterSupported && !(bLeftFoot && bRightFoot))
+	{
+		return false;
+	}
+
+	const FVector SweepExt(FMath::Max(4.0f, HalfExt.X - 1.5f), FMath::Max(4.0f, HalfExt.Y - 2.0f), FMath::Max(4.0f, HalfExt.Z - 0.5f));
+	const FVector Start(Loc.X, 0.0f, Loc.Z);
+	const FVector End(Loc.X, 0.0f, Loc.Z - 4.0f);
+
+	TArray<FHitResult> Hits;
+	World->SweepMultiByChannel(Hits, Start, End, GetActorQuat(), ECC_WorldStatic, FCollisionShape::MakeBox(SweepExt), Params);
+	for (const FHitResult& Hit : Hits)
+	{
+		if (!Hit.bBlockingHit || Hit.ImpactNormal.Z <= 0.5f)
+		{
+			continue;
+		}
+		if (const AActor* HitActor = Hit.GetActor())
+		{
+			if (HitActor->IsA<ACharacter>())
+			{
+				continue;
+			}
+		}
+		const UPrimitiveComponent* HitComp = Hit.GetComponent();
+		if (HitComp && HitComp->ComponentHasTag(UJamCharacterMovementComponent::NonBlueBodyTag))
+		{
+			continue;
+		}
+
+		if (OutSupportSnapLoc)
+		{
+			*OutSupportSnapLoc = FVector(Loc.X, 0.0f, Hit.Location.Z + 0.5f);
+		}
+		return true;
+	}
+
+	return false;
+}
+
+void APropertyBlock::WakeGravityUpdate()
+{
+	const bool bShouldTick = bIsAlive && bSimulateGravityWhenGreen && CurrentProperty == EPuzzleProperty::Green && !bIsHeldByPlayer && !bIsCarriedInWallStairwell;
+	if (!bShouldTick)
+	{
+		VerticalVelocityZ = 0.0f;
+		bIsFallingUnderGravity = false;
+		SetActorTickEnabled(false);
+		UpdateCollisionState();
+		return;
+	}
+
+	FVector SnapLoc;
+	const bool bSupported = HasGravityFloorSupport(&SnapLoc);
+	bIsFallingUnderGravity = !bSupported;
+	if (bSupported)
+	{
+		VerticalVelocityZ = 0.0f;
+		SetActorTickEnabled(false);
+	}
+	else
+	{
+		SetActorTickEnabled(true);
+	}
+	UpdateCollisionState();
+}
+
+void APropertyBlock::SetHeldByPlayer(bool bInHeld)
+{
+	if (bIsHeldByPlayer == bInHeld)
+	{
+		return;
+	}
+	bIsHeldByPlayer = bInHeld;
+	if (bIsHeldByPlayer)
+	{
+		VerticalVelocityZ = 0.0f;
+		bIsFallingUnderGravity = false;
+		SetActorTickEnabled(false);
+		UpdateCollisionState();
+	}
+	else
+	{
+		WakeGravityUpdate();
+	}
+}
+
+void APropertyBlock::SetCarriedInWallStairwell(bool bInCarried)
+{
+	if (bIsCarriedInWallStairwell == bInCarried)
+	{
+		return;
+	}
+	bIsCarriedInWallStairwell = bInCarried;
+	VerticalVelocityZ = 0.0f;
+	bIsFallingUnderGravity = false;
+
+	if (bIsCarriedInWallStairwell)
+	{
+		SetActorTickEnabled(false);
+		SetActorEnableCollision(false);
+		UpdateCollisionState();
+	}
+	else
+	{
+		SetActorEnableCollision(true);
+		FVector Loc = GetActorLocation();
+		Loc.Y = 0.0f;
+		SetActorLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+		UpdateCollisionState();
+		WakeGravityUpdate();
+	}
+}
+
+void APropertyBlock::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	UWorld* World = GetWorld();
+	if (!World || !bIsAlive || !bSimulateGravityWhenGreen || CurrentProperty != EPuzzleProperty::Green || bIsHeldByPlayer || bIsCarriedInWallStairwell)
+	{
+		SetActorTickEnabled(false);
+		return;
+	}
+
+	const UGameInstance* GI = World->GetGameInstance();
+	const UJamRunSubsystem* RunSub = GI ? GI->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	const ARoomManager* RoomMgr = ARoomManager::FindForWorld(World);
+	if (UGameplayStatics::IsGamePaused(World) ||
+		(RunSub && (RunSub->IsPaused() || RunSub->GetRoomLifecycleState() != ERoomLifecycleState::Playing)) ||
+		(RoomMgr && (RoomMgr->IsRestoringSnapshot() || RoomMgr->IsInAtomicGroupBatch())))
+	{
+		return;
+	}
+
+	// Stop falling indefinitely if dropped far below chamber Kill-Z until retry snapshot restores it.
+	const float StopFallZ = RoomMgr ? (RoomMgr->KillZThreshold - 350.0f) : -2200.0f;
+	const FVector Loc = GetActorLocation();
+	if (Loc.Z < StopFallZ)
+	{
+		VerticalVelocityZ = 0.0f;
+		SetActorTickEnabled(false);
+		return;
+	}
+
+	const float ClampedDt = FMath::Min(DeltaSeconds, 0.05f);
+	VerticalVelocityZ = FMath::Max(-MaxFallSpeedZ, VerticalVelocityZ - GravityAccelerationZ * ClampedDt);
+	const float StepZ = FMath::Min(-1.0f, VerticalVelocityZ * ClampedDt);
+
+	const FVector HalfExt = BlockDimensions * 0.5f;
+	const FVector SweepExt(FMath::Max(4.0f, HalfExt.X - 1.5f), FMath::Max(4.0f, HalfExt.Y - 2.0f), FMath::Max(4.0f, HalfExt.Z - 0.5f));
+	const FVector Start(Loc.X, 0.0f, Loc.Z);
+	const FVector End(Loc.X, 0.0f, Loc.Z + StepZ);
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PropertyBlockGravityFall), false, this);
+	TArray<FHitResult> Hits;
+	World->SweepMultiByChannel(Hits, Start, End, GetActorQuat(), ECC_WorldStatic, FCollisionShape::MakeBox(SweepExt), Params);
+
+	float BestTime = 2.0f;
+	FHitResult BestHit;
+	for (const FHitResult& Hit : Hits)
+	{
+		if (!Hit.bBlockingHit || Hit.ImpactNormal.Z <= 0.5f)
+		{
+			continue;
+		}
+		if (const AActor* HitActor = Hit.GetActor())
+		{
+			if (HitActor->IsA<ACharacter>())
+			{
+				continue;
+			}
+		}
+		const UPrimitiveComponent* HitComp = Hit.GetComponent();
+		if (HitComp && HitComp->ComponentHasTag(UJamCharacterMovementComponent::NonBlueBodyTag))
+		{
+			continue;
+		}
+		if (Hit.Time < BestTime)
+		{
+			BestTime = Hit.Time;
+			BestHit = Hit;
+		}
+	}
+
+	if (BestTime <= 1.0f)
+	{
+		const float LandZ = FMath::Max(BestHit.Location.Z + 0.5f, Loc.Z + StepZ);
+		const bool bWasFalling = bIsFallingUnderGravity;
+
+		// Check whether landed surface actually supports center/both-feet balance; if still overhanging past edge, tip cleanly outward!
+		FVector CheckSnap;
+		const FVector SavedLoc = Loc;
+		SetActorLocation(FVector(Loc.X, 0.0f, LandZ), false, nullptr, ETeleportType::TeleportPhysics);
+		const bool bBalancedHere = HasGravityFloorSupport(&CheckSnap);
+
+		if (bBalancedHere)
+		{
+			VerticalVelocityZ = 0.0f;
+			bIsFallingUnderGravity = false;
+			if (bWasFalling)
+			{
+				UpdateCollisionState();
+			}
+			SetActorTickEnabled(false);
+		}
+		else
+		{
+			// Overbalanced past a ledge lip: smoothly tip outward toward the void side until back edge clears platform!
+			const float TipDirX = (SavedLoc.X >= BestHit.ImpactPoint.X) ? 1.0f : -1.0f;
+			const float TipStepX = TipDirX * 280.0f * ClampedDt;
+			FHitResult SideHit;
+			FCollisionShape SideBox = FCollisionShape::MakeBox(FVector(HalfExt.X, FMath::Max(4.0f, HalfExt.Y - 2.0f), FMath::Max(4.0f, HalfExt.Z - 2.5f)));
+			FCollisionQueryParams SideParams(SCENE_QUERY_STAT(PropertyBlockEdgeTip), false, this);
+			const FVector SideStart(SavedLoc.X, 0.0f, LandZ);
+			const FVector SideEnd(SavedLoc.X + TipStepX, 0.0f, LandZ);
+			TArray<FHitResult> SideHits;
+			World->SweepMultiByChannel(SideHits, SideStart, SideEnd, GetActorQuat(), ECC_WorldStatic, SideBox, SideParams);
+			float SideFrac = 1.0f;
+			for (const FHitResult& SH : SideHits)
+			{
+				if (SH.bBlockingHit && (!SH.GetActor() || !SH.GetActor()->IsA<ACharacter>()))
+				{
+					SideFrac = FMath::Min(SideFrac, FMath::Max(0.0f, SH.Time - 0.02f));
+				}
+			}
+
+			if (SideFrac > 0.02f)
+			{
+				SetActorLocation(FVector(SavedLoc.X + TipStepX * SideFrac, 0.0f, LandZ), false, nullptr, ETeleportType::TeleportPhysics);
+				VerticalVelocityZ = -80.0f;
+				bIsFallingUnderGravity = true;
+				if (!bWasFalling)
+				{
+					UpdateCollisionState();
+				}
+			}
+			else
+			{
+				VerticalVelocityZ = 0.0f;
+				bIsFallingUnderGravity = false;
+				UpdateCollisionState();
+				SetActorTickEnabled(false);
+			}
+		}
+	}
+	else
+	{
+		const bool bWasFalling = bIsFallingUnderGravity;
+		bIsFallingUnderGravity = true;
+		SetActorLocation(End, false, nullptr, ETeleportType::TeleportPhysics);
+		if (!bWasFalling)
+		{
+			UpdateCollisionState();
+		}
 	}
 }

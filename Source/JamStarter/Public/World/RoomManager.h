@@ -112,6 +112,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Room")
 	int32 GetRegisteredBlockCount() const;
 
+	/** Re-evaluates gravity sleep/wake across all living Green blocks in this room. */
+	void WakeAllGreenBlocksGravity();
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

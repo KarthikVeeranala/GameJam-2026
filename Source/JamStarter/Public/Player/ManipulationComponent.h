@@ -195,6 +195,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Manipulation|Grab")
 	bool IsHoldingBlock() const { return HeldBlock.IsValid(); }
 
+	/** Marks/clears whether HeldBlock is actively being carried through an off-plane wall stairwell. */
+	void SetHoldingInWallStairwell(bool bInStairwell);
+
 	UFUNCTION(BlueprintPure, Category = "Manipulation|UI")
 	FString GetLastFeedbackMessage() const { return LastFeedbackMessage; }
 
@@ -227,7 +230,10 @@ private:
 	bool TryGrabBlock(APropertyBlock* Block);
 	bool ValidateHeldBlockStillReachable() const;
 	bool DoesBlockOverlapPlayerCapsule(const APropertyBlock* Block, const FVector& CandidateLocation) const;
-	bool IsPlayerSupportedAtLocation(const FVector& CandidatePlayerLoc, const APropertyBlock* IgnoredBlock) const;
+	bool IsPlayerSupportedAtLocation(const FVector& CandidatePlayerLoc, const APropertyBlock* IgnoredBlock, float MaxDropDistance = 42.0f) const;
+	bool ResolveBlockSurfaceZ(const APropertyBlock* Block, const FVector& CandidateLocation, float MaxStepUp, float MaxStepDown, float& OutResolvedCenterZ, bool& OutShouldTipOverEdge) const;
+	bool StepPlayerHorizontallyWithStairs(const FVector& StartPos, float StepX, const APropertyBlock* IgnoredBlock, FVector& OutNextPos) const;
+	bool StepBlockHorizontallyWithStairs(const APropertyBlock* Block, const FVector& StartPos, float StepX, FVector& OutNextPos) const;
 	float ComputeMaxHorizontalStepFractionForPlayer(const FVector& PlayerPos, float StepX, const APropertyBlock* IgnoredBlock) const;
 	float ComputeMaxHorizontalStepFractionForBlock(const FVector& BlockPos, float StepX, const APropertyBlock* Block) const;
 	void RefreshPreviewState(bool bForceBroadcast = false);
@@ -259,8 +265,8 @@ private:
 	uint8 ManipulationLockMask = 0;
 	bool bHasValidDirectTarget = false;
 	bool bHasActiveBeam = false;
+	bool bHoldingInWallStairwell = false;
 	float LastTargetDistance = 0.0f;
-	float HeldLockedZ = 0.0f;
 	uint64 LastExplicitTargetingFrame = 0;
 	FVector LastCursorPlanePoint = FVector::ZeroVector;
 	FVector LastLaserEndPoint = FVector::ZeroVector;
