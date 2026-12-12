@@ -131,7 +131,20 @@ Audited `main` at `2f197fe` (add GDD and architecture PDFs), preceded by `aa4cb7
 ## Sprint 2B.1 Status (Branch `dev1/sprint2b-level-builder`)
 
 - **Pipeline Implemented:** `Campaign/campaign_manifest.json`, `Campaign/L_Level00.json`, pure-Python mathematical & geometric validator (`Scripts/validate_campaign.py`), deterministic limestone architectural Level Builder (`Scripts/build_campaign_levels.py`), and UE5 PIE verification suite (`Source/JamStarter/Private/Tests/JamCampaignVerificationTests.cpp`).
-- **Level 00 (`/Game/Maps/L_Level00`) Built & Verified:**
-  - Sunlit limestone chamber with recessed ashlar bays, travertine pillars, balustrade balcony cornice, skylight roof spans, framed entry/exit archways (`NoCollision`), `L00_X_Bridge` (`800×180×100`), `Blue`-only `AllowedPropertiesOverrideMask`, `Tut_BlueSupport` trigger, and `KillZ = -500`.
+- **Level 00 (`/Game/Maps/L_Level00`) Status: `Human-Playtested`**
+  - Milestone commit `fa74f3b` manually playtested and approved by Karthik; duplicate exit doorframe overlap removed (`L00_Decor_ExitArchway` retained cleanly), `NextMapName` wired to `L_Level01`.
   - **Math Validation (`validate_campaign.py`):** `PASS` (`ModeledMinCost = 1`, `Walkthroughs = [('intended_direct', True, 1)]`, `PostRoomReachable = { ('Blue', 'Neutral', 'Neutral'): 10pt }`, `Errors = 0`).
-  - **Unreal Physical Verification:** `33 / 33` `JamStarter.*` automation tests passed (`TEST_EXIT=0`, `FAILS=0`), including `JamStarter.Sprint2B.L00_TheBeginningVerification` (verified chasm failure at `X = 358.0, Z = -302.7`, `R` retry, `Blue`-only lock, and `L00_Exit` completion at `X = 646.0, Z = 92.0` -> `10` pts).
+  - **Unreal Physical Verification:** `JamStarter.Sprint2B.L00_TheBeginningVerification` passed.
+
+---
+
+## Sprint 2B.2 Status (Branch `dev1/sprint2b-level-builder`)
+
+- **Reusable Pipeline Extended (`validate_campaign.py` & `build_campaign_levels.py`):**
+  - Removed redundant `ensure_stairwell_inputs` Blueprint re-save so repeated level builds never dirty `BP_JamPuzzleCharacter.uasset`.
+  - Extended `validate_campaign.py` for `blocked_by_block_id`, mechanism-gated `wall_stairwells`, `Hold`/`Latch`/`Timed` pressure plates (`>= 40%` overlap, `<= 8 cm` Z), `AND`/`OR` gates, Red interaction, proximity-only Green grabbing (`<= 25 cm`), Green platform pushing & jump-over, and cross-room entry propagation.
+  - Extended `build_campaign_levels.py` with flush recessed pockets, wall stairwell recessed doorway frames + inner treads (`Y < -95`, zero gameplay blocking), mechanical gates, and `AmbientFill_L/R` bounce lights.
+- **Levels 01–02 Built & Verified (`/Game/Maps/L_Level01`, `/Game/Maps/L_Level02`):**
+  - **Math Validation (`validate_campaign.py`):** `0` errors across `L00 -> L01 -> L02` (`L01` `ModeledMinCost = 1` -> `B/R/N 10pt` or `R/R/N 9pt`; `L02` `ModeledMinCost = 1` -> `B/R/G 10pt` or `R/R/G 9pt`).
+  - **Unreal Physical Verification (`34 / 34` `JamStarter.*` passed, `FAILS = 0`):** Added and passed `JamStarter.Sprint2B.L00ToL02_CampaignFlowVerification`, testing actual PIE transitions `L00 -> L01 -> L02`, inherited `X = Blue` & `T = Red`, per-room `+1` rewards, property mask locks, remote `Green` grab rejection, proximity push onto `L02_P_HOLD`, `L02` Retry restoration, jump-over Green crate, `[W]` stairwell traversal, `L02_P_LATCH` gate opening, and final `10` pt completion.
+  - **Rendered Screenshots Inspected:** Verified Gameplay + Overview renders for `L_Level00`, `L_Level01`, and `L_Level02`.

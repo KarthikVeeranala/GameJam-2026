@@ -17,6 +17,34 @@
       "recipe_file": "Campaign/L_Level00.json",
       "planned_entry_tuple": ["Neutral", "Neutral", "Neutral"],
       "planned_exit_tuple": ["Blue", "Neutral", "Neutral"]
+    },
+    {
+      "level_index": 1,
+      "map_name": "L_Level01",
+      "map_path": "/Game/Maps/L_Level01",
+      "room_id": "L01_SealedPassage",
+      "room_display_name": "Level 01: The Sealed Passage",
+      "room_objective": "Turn Triangle barriers Red [1 + LMB], shatter both [E], climb the wall stairs [W], and cross X.",
+      "allowed_properties": ["Red", "Blue"],
+      "completion_reward_points": 1,
+      "entry_tutorial_id": "",
+      "recipe_file": "Campaign/L_Level01.json",
+      "planned_entry_tuple": ["Blue", "Neutral", "Neutral"],
+      "planned_exit_tuple": ["Blue", "Red", "Neutral"]
+    },
+    {
+      "level_index": 2,
+      "map_name": "L_Level02",
+      "map_path": "/Game/Maps/L_Level02",
+      "room_id": "L02_TheMechanism",
+      "room_display_name": "Level 02: The Mechanism",
+      "room_objective": "Make Circle Green [3 + LMB], grab [E] & push onto Hold plate, climb wall stairs [W], trigger Latch plate, and exit.",
+      "allowed_properties": ["Red", "Blue", "Green"],
+      "completion_reward_points": 1,
+      "entry_tutorial_id": "",
+      "recipe_file": "Campaign/L_Level02.json",
+      "planned_entry_tuple": ["Blue", "Red", "Neutral"],
+      "planned_exit_tuple": ["Blue", "Red", "Green"]
     }
   ]
 }

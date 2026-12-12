@@ -204,7 +204,7 @@
   "exit": {
     "label": "L00_Exit",
     "position": [750.0, 0.0, 0.0],
-    "next_map_name": "",
+    "next_map_name": "L_Level01",
     "require_grounded": true,
     "completion_bonus_points": 1
   },
@@ -317,13 +317,7 @@
     {
       "type": "archway",
       "label": "L00_Decor_ExitArchway",
-      "position": [750.0, -130.0, 150.0],
-      "scale": [1.0, 1.0, 1.0]
-    },
-    {
-      "type": "doorframe",
-      "label": "L00_Decor_ExitDoorframe",
-      "position": [750.0, -108.0, 110.0],
+      "position": [750.0, -110.0, 150.0],
       "scale": [1.0, 1.0, 1.0]
     },
     {

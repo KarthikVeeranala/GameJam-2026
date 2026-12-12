@@ -131,7 +131,9 @@ def build_level_from_recipe(recipe_path, manifest_room=None):
         raise RuntimeError(f"Static geometry validation failed for {recipe['level_id']}: {static_errs}")
 
     asset_sub, level_sub, actor_sub, asset_tools = arch.get_subsystems()
-    arch.ensure_stairwell_inputs(asset_sub, asset_tools)
+    # Confirm Sprint 1B.5 W/S inputs exist without modifying or re-saving BP_JamPuzzleCharacter.uasset
+    if not asset_sub.does_asset_exist("/Game/Core/Input/IA_WallStairwellUp") or not asset_sub.does_asset_exist("/Game/Core/Input/IA_WallStairwellDown"):
+        arch.ensure_stairwell_inputs(asset_sub, asset_tools)
     mats, meshes = load_limestone_kit(asset_sub)
     cube_mesh = meshes["cube"]
 
@@ -139,12 +141,15 @@ def build_level_from_recipe(recipe_path, manifest_room=None):
     bp_gm_cls = asset_sub.load_asset("/Game/Core/Blueprints/BP_JamPuzzleGameMode").generated_class()
 
     if asset_sub.does_asset_exist(map_path):
-        level_sub.load_level("/Game/Levels/Blank_Empty")
-        if not asset_sub.delete_asset(map_path):
-            raise RuntimeError(f"Failed to delete existing map {map_path}")
-
-    if not level_sub.new_level(map_path):
-        raise RuntimeError(f"Failed to create map {map_path}")
+        if not level_sub.load_level(map_path):
+            raise RuntimeError(f"Failed to load existing map {map_path}")
+        preserved_classes = {"WorldSettings", "DefaultPhysicsVolume", "Brush", "AbstractNavData", "RecastNavMesh"}
+        for existing_actor in list(actor_sub.get_all_level_actors()):
+            if existing_actor and existing_actor.get_class().get_name() not in preserved_classes:
+                actor_sub.destroy_actor(existing_actor)
+    else:
+        if not level_sub.new_level(map_path):
+            raise RuntimeError(f"Failed to create map {map_path}")
 
     level = level_sub.get_current_level()
     world = level.get_outer()
@@ -219,6 +224,22 @@ def build_level_from_recipe(recipe_path, manifest_room=None):
     sl_comp.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_CAPTURED_SCENE)
     sl_comp.set_editor_property("intensity", float(light_cfg.get("sky_intensity", 2.0)))
 
+    # Soft shadow-free chamber fill lights along +Y so recessed masonry and lower galleries remain crisp
+    bounds_cfg = recipe.get("bounds", {})
+    b_min_x = float(bounds_cfg.get("min_x", -900.0))
+    b_max_x = float(bounds_cfg.get("max_x", 900.0))
+    fill_mid_x = 0.5 * (b_min_x + b_max_x)
+    fill_span = max(300.0, 0.30 * (b_max_x - b_min_x))
+    for tag, fx in (("L", fill_mid_x - fill_span), ("R", fill_mid_x + fill_span)):
+        fill = actor_sub.spawn_actor_from_class(unreal.PointLight, unreal.Vector(fx, 450.0, 320.0), unreal.Rotator(0.0, 0.0, 0.0))
+        fill.set_actor_label(f"{recipe['level_id']}_AmbientFill_{tag}")
+        fill.set_folder_path("05_LightingAndCamera")
+        fc = fill.get_editor_property("point_light_component")
+        fc.set_editor_property("intensity", 120.0)
+        fc.set_editor_property("attenuation_radius", 2600.0)
+        fc.set_editor_property("light_color", unreal.Color(235, 242, 255, 255))
+        fc.set_editor_property("cast_shadows", False)
+
     # 5. Functional Floors & Walls (01_GameplayGeometry, BlockAll)
     for fl in recipe.get("floors", []):
         mat = mats.get(fl.get("material", "floor"), mats["floor"])
@@ -261,22 +282,47 @@ def build_level_from_recipe(recipe_path, manifest_room=None):
     for ws_cfg in recipe.get("wall_stairwells", []):
         bpos = ws_cfg["bottom_threshold"]
         tpos = ws_cfg["top_threshold"]
+        lbl = ws_cfg["label"]
         sw = actor_sub.spawn_actor_from_class(
             unreal.WallStairwellActor,
             unreal.Vector(float(bpos[0]), float(bpos[1]), float(bpos[2])),
             unreal.Rotator(0.0, 0.0, 0.0),
         )
-        sw.set_actor_label(ws_cfg["label"])
-        sw.set_folder_path("06_Mechanisms")
+        sw.set_actor_label(lbl)
+        sw.set_folder_path("02_Staircases")
         sw.set_editor_property("top_exit_local_offset", unreal.Vector(tpos[0] - bpos[0], tpos[1] - bpos[1], tpos[2] - bpos[2]))
         sw.set_editor_property("allow_descend_from_top", bool(ws_cfg.get("allow_descend_from_top", True)))
         if ws_cfg.get("input_plate_ids"):
             sw.set_editor_property("require_mechanism_activation", True)
             recv = sw.get_mechanism_receiver()
             if recv:
-                recv.set_editor_property("mechanism_id", ws_cfg.get("mechanism_id", ws_cfg["label"]))
+                recv.set_editor_property("mechanism_id", ws_cfg.get("mechanism_id", lbl))
                 recv.set_editor_property("input_plate_ids", ws_cfg["input_plate_ids"])
                 recv.set_editor_property("condition_mode", COND_MODE_MAP.get(ws_cfg.get("condition_mode", "AllActive"), unreal.MechanismConditionMode.ALL_ACTIVE))
+
+        # Sculpted NoCollision recessed limestone doorway mouths & inner steps strictly behind Y=-95
+        for tag, dpos in (("BottomDoor", bpos), ("TopDoor", tpos)):
+            dx, dz = float(dpos[0]), float(dpos[2])
+            arch.spawn_box_bounds(
+                actor_sub, cube_mesh, f"{lbl}_{tag}_Mouth",
+                dx - 42.0, dx + 42.0, -145.0, -100.0, dz, dz + 205.0,
+                mats["recess"], "04_VisualDepthArchitecture", collidable=False,
+            )
+            spawn_nocollision_sm(actor_sub, f"{lbl}_{tag}_Frame", meshes["doorframe"], [dx, -105.0, dz + 110.0], [0.85, 0.85, 0.90])
+
+        # Recessed diagonal stair treads behind gameplay lane (zero occlusion of Y=0 puzzle blocks)
+        num_steps = max(6, int(round(abs(tpos[2] - bpos[2]) / 24.0)))
+        step_dx = (tpos[0] - bpos[0]) / float(num_steps)
+        step_dz = (tpos[2] - bpos[2]) / float(num_steps)
+        for i in range(num_steps):
+            x0 = bpos[0] + i * step_dx
+            x1 = x0 + step_dx
+            sz = bpos[2] + (i + 1) * step_dz
+            arch.spawn_box_bounds(
+                actor_sub, cube_mesh, f"{lbl}_InnerStep_{i + 1}",
+                min(x0, x1) - 6.0, max(x0, x1) + 6.0, -138.0, -106.0, sz - 18.0, sz,
+                mats["tread"], "02_Staircases", collidable=False,
+            )
 
     # 6. Decorative Limestone Diorama Architecture (04_VisualDepthArchitecture, STRICT NoCollision)
     for dec in recipe.get("architecture_decor", []):
