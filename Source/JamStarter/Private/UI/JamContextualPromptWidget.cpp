@@ -28,18 +28,7 @@ void UJamContextualPromptWidget::SetPromptContent(const FString& KeyText, const 
 		Border_PromptKey->SetVisibility(bHasKeyBadge ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	}
 
-	if (Img_PromptKeyIcon)
-	{
-		if (ResolvedIcon)
-		{
-			Img_PromptKeyIcon->SetBrushFromTexture(ResolvedIcon, true);
-			Img_PromptKeyIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
-		}
-		else
-		{
-			Img_PromptKeyIcon->SetVisibility(ESlateVisibility::Collapsed);
-		}
-	}
+	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_PromptKeyIcon, ResolvedIcon, FVector2D(18.0f, 18.0f), FLinearColor::White);
 
 	if (Txt_PromptKey)
 	{

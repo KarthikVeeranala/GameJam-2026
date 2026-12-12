@@ -3,6 +3,7 @@
 #include "Components/Button.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "Core/JamAudioSubsystem.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -30,6 +31,11 @@ void UJamMainMenuWidget::NativePreConstruct()
 void UJamMainMenuWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+
+	if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+	{
+		AudioSub->StopChamberAmbient();
+	}
 
 	if (Btn_Play)
 	{

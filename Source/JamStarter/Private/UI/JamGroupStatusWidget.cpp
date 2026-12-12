@@ -54,18 +54,7 @@ void UJamGroupStatusWidget::SetGroupIdentity(EPuzzleGroup InGroup, UTexture2D* I
 		Txt_GroupSymbol->SetText(FText::FromString(JamUIPresentationHelpers::GetGroupGlyphUpper(CurrentGroup)));
 	}
 
-	if (Img_GroupIcon)
-	{
-		if (GroupIconTexture)
-		{
-			Img_GroupIcon->SetBrushFromTexture(GroupIconTexture, true);
-			Img_GroupIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
-		}
-		else
-		{
-			Img_GroupIcon->SetVisibility(ESlateVisibility::Collapsed);
-		}
-	}
+	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_GroupIcon, GroupIconTexture, FVector2D(16.0f, 16.0f), PrimaryTextColor);
 }
 
 void UJamGroupStatusWidget::SetGroupProperty(EPuzzleProperty InProperty, bool bPlayPulseAnimation)

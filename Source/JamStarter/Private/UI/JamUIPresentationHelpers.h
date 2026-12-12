@@ -6,6 +6,7 @@
 #include "Components/Button.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "Core/JamAudioSubsystem.h"
 #include "Core/JamPuzzleTypes.h"
 #include "Engine/Texture2D.h"
 #include "Kismet/GameplayStatics.h"
@@ -245,9 +246,36 @@ namespace JamUIPresentationHelpers
 		ApplyFontIfValid(LabelText, LabelFont, LabelColor);
 	}
 
-	inline void PlayWidgetUISound(const UWidget* ContextWidget, USoundBase* Sound)
+	inline void ApplyCompactIconBrush(UImage* ImageWidget, UTexture2D* Texture, const FVector2D& DesiredSize = FVector2D(16.0f, 16.0f), const FLinearColor& TintColor = FLinearColor::White)
 	{
-		if (ContextWidget && Sound && ContextWidget->GetWorld() && GEngine && !IsRunningCommandlet())
+		if (!ImageWidget)
+		{
+			return;
+		}
+		if (Texture)
+		{
+			ImageWidget->SetBrushFromTexture(Texture, false);
+			ImageWidget->SetDesiredSizeOverride(DesiredSize);
+			ImageWidget->SetColorAndOpacity(TintColor);
+			ImageWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+		}
+		else
+		{
+			ImageWidget->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+
+	inline void PlayWidgetUISound(const UWidget* ContextWidget, USoundBase* Sound, FName EventTag = TEXT("UI_2D"))
+	{
+		if (!ContextWidget || !Sound || IsRunningCommandlet())
+		{
+			return;
+		}
+		if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(ContextWidget))
+		{
+			AudioSub->Play2DSound(ContextWidget, Sound, EventTag, 1.0f, 1.0f, false);
+		}
+		else if (ContextWidget->GetWorld() && GEngine && GEngine->UseSound())
 		{
 			UGameplayStatics::PlaySound2D(ContextWidget, Sound);
 		}

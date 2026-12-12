@@ -2,6 +2,8 @@
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "Core/JamAudioSubsystem.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -28,6 +30,12 @@ AMechanicalGateActor::AMechanicalGateActor()
 	{
 		BaseMaterial = DefaultMatFinder.Object;
 	}
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultGateMoveSound(TEXT("/Game/Audio/SFX/SFX_Green_Slide.SFX_Green_Slide"));
+	if (DefaultGateMoveSound.Succeeded())
+	{
+		OpenSound = DefaultGateMoveSound.Get();
+		CloseSound = DefaultGateMoveSound.Get();
+	}
 
 	GateLeafCollider = CreateDefaultSubobject<UBoxComponent>(TEXT("GateLeafCollider"));
 	GateLeafCollider->SetupAttachment(RootScene);
@@ -42,6 +50,15 @@ AMechanicalGateActor::AMechanicalGateActor()
 	{
 		GateLeafMesh->SetStaticMesh(CubeMeshFinder.Object);
 	}
+
+	GateStatusText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("GateStatusText"));
+	GateStatusText->SetupAttachment(RootScene);
+	GateStatusText->SetHorizontalAlignment(EHTA_Center);
+	GateStatusText->SetVerticalAlignment(EVRTA_TextCenter);
+	GateStatusText->SetWorldSize(14.0f);
+	GateStatusText->SetTextRenderColor(FColor::White);
+	GateStatusText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GateStatusText->SetVisibility(false);
 
 	MechanismReceiver = CreateDefaultSubobject<UJamMechanismReceiverComponent>(TEXT("MechanismReceiver"));
 
@@ -232,7 +249,14 @@ void AMechanicalGateActor::HandleMechanismActivationChanged(bool bIsActivated)
 	{
 		if (OpenSound)
 		{
-			UGameplayStatics::PlaySound2D(this, OpenSound);
+			if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+			{
+				AudioSub->PlayWorldSound(this, OpenSound, GetActorLocation(), TEXT("GateOpen"), 0.8f);
+			}
+			else if (!IsRunningCommandlet())
+			{
+				UGameplayStatics::PlaySoundAtLocation(this, OpenSound, GetActorLocation(), 0.8f);
+			}
 		}
 		if (OpenCloseSpeed <= 0.0f)
 		{
@@ -258,7 +282,14 @@ void AMechanicalGateActor::HandleMechanismActivationChanged(bool bIsActivated)
 		{
 			if (CloseSound)
 			{
-				UGameplayStatics::PlaySound2D(this, CloseSound);
+				if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+				{
+					AudioSub->PlayWorldSound(this, CloseSound, GetActorLocation(), TEXT("GateClose"), 0.8f);
+				}
+				else if (!IsRunningCommandlet())
+				{
+					UGameplayStatics::PlaySoundAtLocation(this, CloseSound, GetActorLocation(), 0.8f);
+				}
 			}
 			CurrentLiftZ = 0.0f;
 			SetGateState(EMechanismGateState::Closed);
@@ -268,7 +299,14 @@ void AMechanicalGateActor::HandleMechanismActivationChanged(bool bIsActivated)
 		{
 			if (CloseSound)
 			{
-				UGameplayStatics::PlaySound2D(this, CloseSound);
+				if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+				{
+					AudioSub->PlayWorldSound(this, CloseSound, GetActorLocation(), TEXT("GateClose"), 0.8f);
+				}
+				else if (!IsRunningCommandlet())
+				{
+					UGameplayStatics::PlaySoundAtLocation(this, CloseSound, GetActorLocation(), 0.8f);
+				}
 			}
 			SetGateState(EMechanismGateState::Closing);
 			SetActorTickEnabled(true);
@@ -292,6 +330,12 @@ void AMechanicalGateActor::SynchronizeDimensionsAndLeaf()
 	{
 		GateLeafMesh->SetRelativeScale3D(GateDimensions / 100.0f);
 		GateLeafMesh->SetRelativeLocation(FVector::ZeroVector);
+	}
+
+	if (GateStatusText)
+	{
+		GateStatusText->SetRelativeLocation(FVector(0.0f, HalfExtents.Y + 6.0f, GateDimensions.Z + 16.0f));
+		GateStatusText->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
 	}
 }
 
@@ -334,6 +378,28 @@ void AMechanicalGateActor::ApplyLeafCollisionAndVisuals()
 				Color = OpenColor;
 			}
 			LeafMaterial->SetVectorParameterValue(TEXT("Color"), Color);
+		}
+	}
+
+	if (GateStatusText && !HasAnyFlags(RF_ClassDefaultObject))
+	{
+		if (GateState == EMechanismGateState::ClosingBlocked)
+		{
+			GateStatusText->SetText(FText::FromString(TEXT("BLOCKED")));
+			GateStatusText->SetTextRenderColor(FColor(255, 200, 60));
+			GateStatusText->SetVisibility(true);
+		}
+		else if (GateState == EMechanismGateState::Open || GateState == EMechanismGateState::Opening)
+		{
+			GateStatusText->SetText(FText::FromString(TEXT("OPEN")));
+			GateStatusText->SetTextRenderColor(FColor(140, 240, 175));
+			GateStatusText->SetVisibility(true);
+		}
+		else
+		{
+			GateStatusText->SetText(FText::FromString(TEXT("CLOSED")));
+			GateStatusText->SetTextRenderColor(FColor(230, 150, 140));
+			GateStatusText->SetVisibility(false);
 		}
 	}
 }

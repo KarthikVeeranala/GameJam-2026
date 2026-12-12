@@ -1,0 +1,222 @@
+#include "UI/JamTutorialModalWidget.h"
+#include "Components/Border.h"
+#include "Components/Button.h"
+#include "Components/Image.h"
+#include "Components/SizeBox.h"
+#include "Components/TextBlock.h"
+#include "Engine/Texture.h"
+#include "Engine/Texture2D.h"
+#include "Input/Events.h"
+#include "InputCoreTypes.h"
+#include "Materials/MaterialInterface.h"
+#include "UI/JamUIPresentationHelpers.h"
+
+UJamTutorialModalWidget::UJamTutorialModalWidget(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	SetIsFocusable(true);
+}
+
+void UJamTutorialModalWidget::NativePreConstruct()
+{
+	Super::NativePreConstruct();
+	ApplyPresentationDefaults();
+}
+
+void UJamTutorialModalWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+
+	if (Btn_GotIt)
+	{
+		Btn_GotIt->OnClicked.AddUniqueDynamic(this, &UJamTutorialModalWidget::HandleGotItClicked);
+	}
+
+	ApplyPresentationDefaults();
+}
+
+void UJamTutorialModalWidget::NativeDestruct()
+{
+	if (Btn_GotIt)
+	{
+		Btn_GotIt->OnClicked.RemoveDynamic(this, &UJamTutorialModalWidget::HandleGotItClicked);
+	}
+	ClearDisplayedMedia();
+	Super::NativeDestruct();
+}
+
+FReply UJamTutorialModalWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
+{
+	const FKey Pressed = InKeyEvent.GetKey();
+	if (!InKeyEvent.IsRepeat() && (Pressed == EKeys::Escape || Pressed == EKeys::Enter || Pressed == EKeys::SpaceBar))
+	{
+		HandleGotItClicked();
+		return FReply::Handled();
+	}
+	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
+}
+
+void UJamTutorialModalWidget::ApplyPresentationDefaults()
+{
+	JamUIPresentationHelpers::ApplyBorderPresentation(
+		Border_TutorialOuter, Border_TutorialInner,
+		PanelOuterBrushAsset, PanelInnerBrushAsset,
+		CustomPanelTexture, PanelNineSliceMargin, bUseOverridePanelBrush, OverridePanelBrush, PanelOpacity, ContentPadding);
+
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TutorialBadge, HeadingFont, AccentColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TutorialTitle, HeadingFont, PrimaryTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TutorialBody, BodyFont, SecondaryTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TutorialInputs, BodyFont, AccentColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_MediaPlaceholder, BodyFont, SecondaryTextColor);
+
+	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_TutorialIcon, DefaultTutorialIcon, FVector2D(24.0f, 24.0f), AccentColor);
+
+	JamUIPresentationHelpers::ApplyButtonPresentation(
+		Btn_GotIt, Txt_GotItLabel, HeadingFont, PrimaryTextColor,
+		ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
+		CustomButtonTexture, ButtonNineSliceMargin, FMargin(22.0f, 8.0f, 22.0f, 8.0f));
+}
+
+void UJamTutorialModalWidget::ClearDisplayedMedia()
+{
+	if (Box_AnimatedDemo)
+	{
+		Box_AnimatedDemo->ClearChildren();
+		Box_AnimatedDemo->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	ActiveAnimatedWidget = nullptr;
+	bHasMediaPreview = false;
+
+	if (Img_MediaPreview)
+	{
+		Img_MediaPreview->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (Txt_MediaPlaceholder)
+	{
+		Txt_MediaPlaceholder->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (Border_MediaFrame)
+	{
+		Border_MediaFrame->SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void UJamTutorialModalWidget::ShowTutorialDefinition(const FTutorialDefinition& Definition, bool bIsReplay, bool bPlayOpenAudio)
+{
+	CurrentDefinition = Definition;
+	bCurrentIsReplay = bIsReplay;
+
+	if (Txt_TutorialBadge)
+	{
+		Txt_TutorialBadge->SetText(FText::FromString(bIsReplay ? TEXT("FIELD GUIDE REPLAY") : TEXT("NEW MECHANIC")));
+	}
+	if (Txt_TutorialTitle)
+	{
+		Txt_TutorialTitle->SetText(Definition.DisplayTitle.IsEmpty()
+			? FText::FromString(Definition.TutorialId.ToString())
+			: Definition.DisplayTitle);
+	}
+	if (Txt_TutorialBody)
+	{
+		Txt_TutorialBody->SetText(Definition.ExplanationText);
+	}
+	if (Txt_TutorialInputs)
+	{
+		const bool bHasInputs = !Definition.InputInstructions.IsEmpty();
+		Txt_TutorialInputs->SetText(Definition.InputInstructions);
+		Txt_TutorialInputs->SetVisibility(bHasInputs ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+	if (Txt_GotItLabel)
+	{
+		Txt_GotItLabel->SetText(FText::FromString(bIsReplay ? TEXT("Back to Pause (Esc)") : TEXT("Got It (Esc)")));
+	}
+
+	ClearDisplayedMedia();
+
+	bool bShowingCustomMedia = false;
+
+	// 1. Optional Animated UMG widget class takes priority when configured cleanly.
+	if (!Definition.OptionalAnimatedWidgetClass.IsNull() && Box_AnimatedDemo)
+	{
+		if (UClass* AnimClass = Definition.OptionalAnimatedWidgetClass.LoadSynchronous())
+		{
+			if (UUserWidget* CreatedAnim = CreateWidget<UUserWidget>(this, AnimClass))
+			{
+				ActiveAnimatedWidget = CreatedAnim;
+				Box_AnimatedDemo->AddChild(CreatedAnim);
+				Box_AnimatedDemo->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+				if (Border_MediaFrame)
+				{
+					Border_MediaFrame->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+				}
+				bShowingCustomMedia = true;
+			}
+		}
+	}
+
+	// 2. Optional Media/Video texture or material asset (supports UTexture/UMediaTexture & UMaterialInterface safely).
+	if (!bShowingCustomMedia && !Definition.OptionalMediaAsset.IsNull())
+	{
+		if (UObject* MediaObj = Definition.OptionalMediaAsset.LoadSynchronous())
+		{
+			OnTutorialMediaAssetResolved(Definition, MediaObj);
+
+			if (Img_MediaPreview)
+			{
+				if (UTexture* Tex = Cast<UTexture>(MediaObj))
+				{
+					FSlateBrush MediaBrush;
+					MediaBrush.SetResourceObject(Tex);
+					MediaBrush.ImageSize = FVector2D(360.0f, 160.0f);
+					Img_MediaPreview->SetBrush(MediaBrush);
+					Img_MediaPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
+					bHasMediaPreview = true;
+					bShowingCustomMedia = true;
+				}
+				else if (UMaterialInterface* Mat = Cast<UMaterialInterface>(MediaObj))
+				{
+					Img_MediaPreview->SetBrushFromMaterial(Mat);
+					Img_MediaPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
+					bHasMediaPreview = true;
+					bShowingCustomMedia = true;
+				}
+			}
+
+			if (!bShowingCustomMedia && Txt_MediaPlaceholder && Border_MediaFrame)
+			{
+				// Graceful fallback when an abstract MediaSource/Asset is referenced without a Blueprint player yet.
+				Txt_MediaPlaceholder->SetText(FText::FromString(FString::Printf(TEXT("[Media clip queued: %s]"), *MediaObj->GetName())));
+				Txt_MediaPlaceholder->SetVisibility(ESlateVisibility::HitTestInvisible);
+				Border_MediaFrame->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+				bHasMediaPreview = true;
+				bShowingCustomMedia = true;
+			}
+			else if (bShowingCustomMedia && Border_MediaFrame)
+			{
+				Border_MediaFrame->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			}
+		}
+	}
+
+	if (bPlayOpenAudio && TutorialOpenSound)
+	{
+		JamUIPresentationHelpers::PlayWidgetUISound(this, TutorialOpenSound);
+	}
+
+	FocusInitialButton();
+}
+
+void UJamTutorialModalWidget::FocusInitialButton()
+{
+	if (Btn_GotIt && Btn_GotIt->GetIsEnabled())
+	{
+		Btn_GotIt->SetKeyboardFocus();
+	}
+}
+
+void UJamTutorialModalWidget::HandleGotItClicked()
+{
+	USoundBase* DismissSfx = TutorialDismissSound ? TutorialDismissSound.Get() : UIClickSound.Get();
+	JamUIPresentationHelpers::PlayWidgetUISound(this, DismissSfx);
+	OnDismissRequested.Broadcast();
+}

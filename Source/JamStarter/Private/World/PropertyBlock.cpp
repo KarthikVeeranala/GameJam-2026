@@ -3,6 +3,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Core/JamAudioSubsystem.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
@@ -40,6 +41,11 @@ APropertyBlock::APropertyBlock()
 	if (DefaultMatFinder.Succeeded())
 	{
 		BaseMaterial = DefaultMatFinder.Object;
+	}
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultDestroySound(TEXT("/Game/Audio/SFX/SFX_Red_Destroy.SFX_Red_Destroy"));
+	if (DefaultDestroySound.Succeeded())
+	{
+		DestroySound = DefaultDestroySound.Get();
 	}
 
 	SymbolText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("SymbolText"));
@@ -243,7 +249,14 @@ bool APropertyBlock::ApplyProperty(EPuzzleProperty NewProperty, bool bFromPlayer
 	{
 		if (LockConfirmSound)
 		{
-			UGameplayStatics::PlaySound2D(this, LockConfirmSound);
+			if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+			{
+				AudioSub->PlayWorldSound(this, LockConfirmSound, GetActorLocation(), TEXT("BlockLock"));
+			}
+			else if (!IsRunningCommandlet())
+			{
+				UGameplayStatics::PlaySoundAtLocation(this, LockConfirmSound, GetActorLocation());
+			}
 		}
 		OnPropertyLocked.Broadcast(this, Group, LockedProperty);
 	}
@@ -307,6 +320,18 @@ void APropertyBlock::DestroyInstance()
 	if (ARoomManager* RoomMgr = ARoomManager::FindForWorld(GetWorld()))
 	{
 		RoomMgr->WakeAllGreenBlocksGravity();
+	}
+
+	if (DestroySound && HasActorBegunPlay())
+	{
+		if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+		{
+			AudioSub->PlayWorldSound(this, DestroySound, GetActorLocation(), TEXT("RedDestroy"));
+		}
+		else if (!IsRunningCommandlet())
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, DestroySound, GetActorLocation());
+		}
 	}
 
 	OnBlockDestroyed.Broadcast(this);

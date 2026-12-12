@@ -9,6 +9,7 @@ class APropertyBlock;
 class UJamRunSubsystem;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class USoundBase;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -67,6 +68,25 @@ public:
 	/** Thickness (cm) of the lightweight Shipping-compatible laser beam mesh. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Manipulation|Visuals", meta = (ClampMin = "1.0"))
 	float LaserBeamThickness = 4.0f;
+
+	/** Configurable gameplay SFX for Green grab/release/slide and subtle laser target acquire. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Manipulation|Audio")
+	TObjectPtr<USoundBase> GreenGrabSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Manipulation|Audio")
+	TObjectPtr<USoundBase> GreenReleaseSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Manipulation|Audio")
+	TObjectPtr<USoundBase> GreenSlideSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Manipulation|Audio")
+	TObjectPtr<USoundBase> TargetLaserHumSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Manipulation|Audio", meta = (ClampMin = "10.0"))
+	float SlideSoundDistanceStep = 48.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Manipulation|Audio", meta = (ClampMin = "0.05"))
+	float SlideSoundCooldown = 0.22f;
 
 	UPROPERTY(BlueprintAssignable, Category = "Manipulation|Events")
 	FOnSelectedPropertyChanged OnSelectedPropertyChanged;
@@ -280,7 +300,11 @@ private:
 	bool bHasValidDirectTarget = false;
 	bool bHasActiveBeam = false;
 	bool bHoldingInWallStairwell = false;
+	bool bIsTearingDown = false;
 	float LastTargetDistance = 0.0f;
+	float SlideSoundDistanceAccum = 0.0f;
+	double LastSlideSoundTime = -10.0;
+	double LastLaserHumTime = -10.0;
 	uint64 LastExplicitTargetingFrame = 0;
 	FVector LastCursorPlanePoint = FVector::ZeroVector;
 	FVector LastLaserEndPoint = FVector::ZeroVector;

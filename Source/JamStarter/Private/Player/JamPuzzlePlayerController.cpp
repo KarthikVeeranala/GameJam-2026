@@ -15,6 +15,7 @@
 #include "Player/JamPuzzleCharacter.h"
 #include "Player/ManipulationComponent.h"
 #include "UI/JamFallbackHUDWidget.h"
+#include "UI/JamGameHUDWidget.h"
 #include "World/PropertyBlock.h"
 #include "World/RoomCameraActor.h"
 #include "World/RoomManager.h"
@@ -139,8 +140,10 @@ void AJamPuzzlePlayerController::EnsureGameplayHUD()
 		{
 			if (UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
 			{
-				// Fallback HUD provides immediate modal tutorial dismissal; production WBP_GameHUD keeps non-blocking banner fallback unless opted in.
-				RunSub->SetTutorialPresentationReady(ActiveGameplayHUD->IsA<UJamFallbackHUDWidget>());
+				const UJamGameHUDWidget* ProdHUD = Cast<UJamGameHUDWidget>(ActiveGameplayHUD);
+				const bool bHasModalSupport = ActiveGameplayHUD->IsA<UJamFallbackHUDWidget>()
+					|| (ProdHUD && ProdHUD->HasTutorialModalWidget());
+				RunSub->SetTutorialPresentationReady(bHasModalSupport);
 			}
 		}
 	}

@@ -2,9 +2,13 @@
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
+#include "Core/JamRunSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "Input/Events.h"
 #include "InputCoreTypes.h"
 #include "UI/JamControlsScreenWidget.h"
+#include "UI/JamTutorialLibraryWidget.h"
 #include "UI/JamUIPresentationHelpers.h"
 
 UJamPauseMenuWidget::UJamPauseMenuWidget(const FObjectInitializer& ObjectInitializer)
@@ -26,30 +30,46 @@ void UJamPauseMenuWidget::NativeConstruct()
 	if (Btn_Resume)
 	{
 		Btn_Resume->OnClicked.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleResumeClicked);
+		Btn_Resume->OnHovered.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleButtonHovered);
 	}
 	if (Btn_RetryRoom)
 	{
 		Btn_RetryRoom->OnClicked.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleRetryClicked);
+		Btn_RetryRoom->OnHovered.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleButtonHovered);
 	}
 	if (Btn_Controls)
 	{
 		Btn_Controls->OnClicked.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleControlsClicked);
+		Btn_Controls->OnHovered.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleButtonHovered);
+	}
+	if (Btn_Tutorials)
+	{
+		Btn_Tutorials->OnClicked.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleTutorialsClicked);
+		Btn_Tutorials->OnHovered.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleButtonHovered);
 	}
 	if (Btn_ReturnMainMenu)
 	{
 		Btn_ReturnMainMenu->OnClicked.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleReturnMainMenuClicked);
+		Btn_ReturnMainMenu->OnHovered.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleButtonHovered);
 	}
 	if (Btn_ConfirmAbandonYes)
 	{
 		Btn_ConfirmAbandonYes->OnClicked.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleConfirmAbandonYesClicked);
+		Btn_ConfirmAbandonYes->OnHovered.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleButtonHovered);
 	}
 	if (Btn_ConfirmAbandonCancel)
 	{
 		Btn_ConfirmAbandonCancel->OnClicked.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleConfirmAbandonCancelClicked);
+		Btn_ConfirmAbandonCancel->OnHovered.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleButtonHovered);
 	}
 	if (ControlsScreenHost)
 	{
 		ControlsScreenHost->OnControlsClosed.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleControlsClosed);
+	}
+	if (TutorialLibraryHost)
+	{
+		TutorialLibraryHost->OnLibraryClosed.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleTutorialLibraryClosed);
+		TutorialLibraryHost->OnTutorialReplayRequested.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleTutorialReplaySelected);
 	}
 
 	ApplyPresentationDefaults();
@@ -62,6 +82,11 @@ void UJamPauseMenuWidget::NativeDestruct()
 	{
 		ControlsScreenHost->OnControlsClosed.RemoveDynamic(this, &UJamPauseMenuWidget::HandleControlsClosed);
 	}
+	if (TutorialLibraryHost)
+	{
+		TutorialLibraryHost->OnLibraryClosed.RemoveDynamic(this, &UJamPauseMenuWidget::HandleTutorialLibraryClosed);
+		TutorialLibraryHost->OnTutorialReplayRequested.RemoveDynamic(this, &UJamPauseMenuWidget::HandleTutorialReplaySelected);
+	}
 	Super::NativeDestruct();
 }
 
@@ -72,6 +97,11 @@ FReply UJamPauseMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const F
 		if (IsControlsSubScreenOpen())
 		{
 			ShowControlsSubScreen(false);
+			return FReply::Handled();
+		}
+		if (IsTutorialLibraryOpen())
+		{
+			ShowTutorialLibraryScreen(false);
 			return FReply::Handled();
 		}
 		if (IsConfirmAbandonOpen())
@@ -112,6 +142,11 @@ void UJamPauseMenuWidget::ApplyPresentationDefaults()
 		CustomButtonTexture, ButtonNineSliceMargin);
 
 	JamUIPresentationHelpers::ApplyButtonPresentation(
+		Btn_Tutorials, Txt_TutorialsLabel, HeadingFont, PrimaryTextColor,
+		ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
+		CustomButtonTexture, ButtonNineSliceMargin);
+
+	JamUIPresentationHelpers::ApplyButtonPresentation(
 		Btn_ReturnMainMenu, Txt_MainMenuLabel, HeadingFont, PrimaryTextColor,
 		DangerButtonBrushAsset ? DangerButtonBrushAsset.Get() : ButtonDefaultBrushAsset.Get(),
 		ButtonHoverBrushAsset, ButtonPressedBrushAsset,
@@ -140,6 +175,23 @@ void UJamPauseMenuWidget::ApplyPresentationDefaults()
 		ControlsScreenHost->UIClickSound = UIClickSound;
 		ControlsScreenHost->ApplyPresentationDefaults();
 	}
+
+	if (TutorialLibraryHost)
+	{
+		TutorialLibraryHost->PanelOuterBrushAsset = PanelOuterBrushAsset;
+		TutorialLibraryHost->PanelInnerBrushAsset = PanelInnerBrushAsset;
+		TutorialLibraryHost->ButtonDefaultBrushAsset = ButtonDefaultBrushAsset;
+		TutorialLibraryHost->ButtonHoverBrushAsset = ButtonHoverBrushAsset;
+		TutorialLibraryHost->ButtonPressedBrushAsset = ButtonPressedBrushAsset;
+		TutorialLibraryHost->CustomBackgroundTexture = CustomPanelTexture;
+		TutorialLibraryHost->CustomButtonTexture = CustomButtonTexture;
+		TutorialLibraryHost->HeadingFont = HeadingFont;
+		TutorialLibraryHost->BodyFont = BodyFont;
+		TutorialLibraryHost->PrimaryTextColor = PrimaryTextColor;
+		TutorialLibraryHost->SecondaryTextColor = SecondaryTextColor;
+		TutorialLibraryHost->UIClickSound = UIClickSound;
+		TutorialLibraryHost->ApplyPresentationDefaults();
+	}
 }
 
 void UJamPauseMenuWidget::SetPauseData(int32 RoomNumber, int32 TotalRooms, const FText& RoomName, int32 RemainingPoints, int32 SpentPoints, bool bCanReturnToMainMenu)
@@ -159,10 +211,41 @@ void UJamPauseMenuWidget::SetPauseData(int32 RoomNumber, int32 TotalRooms, const
 	{
 		Btn_ReturnMainMenu->SetVisibility(bCanReturnToMainMenu ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	}
+	RefreshTutorialAvailability();
+}
+
+void UJamPauseMenuWidget::RefreshTutorialAvailability()
+{
+	int32 ReplayableCount = 0;
+	if (const UWorld* World = GetWorld())
+	{
+		if (const UGameInstance* GI = World->GetGameInstance())
+		{
+			if (const UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
+			{
+				ReplayableCount = RunSub->GetReplayableTutorials().Num();
+			}
+		}
+	}
+
+	if (Txt_TutorialsLabel)
+	{
+		Txt_TutorialsLabel->SetText(ReplayableCount > 0
+			? FText::FromString(FString::Printf(TEXT("Tutorials (%d)"), ReplayableCount))
+			: FText::FromString(TEXT("Tutorials")));
+	}
+	if (TutorialLibraryHost && IsTutorialLibraryOpen())
+	{
+		TutorialLibraryHost->RefreshTutorialEntries();
+	}
 }
 
 void UJamPauseMenuWidget::ShowControlsSubScreen(bool bShow)
 {
+	if (bShow && TutorialLibraryHost)
+	{
+		TutorialLibraryHost->SetVisibility(ESlateVisibility::Collapsed);
+	}
 	if (ControlsScreenHost)
 	{
 		if (bShow)
@@ -174,6 +257,37 @@ void UJamPauseMenuWidget::ShowControlsSubScreen(bool bShow)
 		else
 		{
 			ControlsScreenHost->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+
+	if (Border_PauseOuter)
+	{
+		Border_PauseOuter->SetVisibility(bShow ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+	}
+
+	if (!bShow)
+	{
+		FocusInitialButton();
+	}
+}
+
+void UJamPauseMenuWidget::ShowTutorialLibraryScreen(bool bShow)
+{
+	if (bShow && ControlsScreenHost)
+	{
+		ControlsScreenHost->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (TutorialLibraryHost)
+	{
+		if (bShow)
+		{
+			TutorialLibraryHost->RefreshTutorialEntries();
+			TutorialLibraryHost->SetVisibility(ESlateVisibility::Visible);
+			TutorialLibraryHost->FocusInitialButton();
+		}
+		else
+		{
+			TutorialLibraryHost->SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
 
@@ -214,6 +328,10 @@ void UJamPauseMenuWidget::ResetToRootPage()
 	{
 		ControlsScreenHost->SetVisibility(ESlateVisibility::Collapsed);
 	}
+	if (TutorialLibraryHost)
+	{
+		TutorialLibraryHost->SetVisibility(ESlateVisibility::Collapsed);
+	}
 	if (Border_PauseOuter)
 	{
 		Border_PauseOuter->SetVisibility(ESlateVisibility::Visible);
@@ -229,6 +347,11 @@ bool UJamPauseMenuWidget::IsControlsSubScreenOpen() const
 	return ControlsScreenHost && ControlsScreenHost->GetVisibility() == ESlateVisibility::Visible;
 }
 
+bool UJamPauseMenuWidget::IsTutorialLibraryOpen() const
+{
+	return TutorialLibraryHost && TutorialLibraryHost->GetVisibility() == ESlateVisibility::Visible;
+}
+
 bool UJamPauseMenuWidget::IsConfirmAbandonOpen() const
 {
 	return Border_ConfirmAbandon && Border_ConfirmAbandon->GetVisibility() == ESlateVisibility::Visible;
@@ -239,6 +362,10 @@ void UJamPauseMenuWidget::FocusInitialButton()
 	if (IsControlsSubScreenOpen() && ControlsScreenHost)
 	{
 		ControlsScreenHost->FocusInitialButton();
+	}
+	else if (IsTutorialLibraryOpen() && TutorialLibraryHost)
+	{
+		TutorialLibraryHost->FocusInitialButton();
 	}
 	else if (IsConfirmAbandonOpen() && Btn_ConfirmAbandonCancel)
 	{
@@ -268,6 +395,12 @@ void UJamPauseMenuWidget::HandleControlsClicked()
 	ShowControlsSubScreen(true);
 }
 
+void UJamPauseMenuWidget::HandleTutorialsClicked()
+{
+	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
+	ShowTutorialLibraryScreen(true);
+}
+
 void UJamPauseMenuWidget::HandleReturnMainMenuClicked()
 {
 	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
@@ -290,4 +423,30 @@ void UJamPauseMenuWidget::HandleControlsClosed()
 {
 	// Deliberately keep game paused when returning from Controls to Pause menu.
 	ShowControlsSubScreen(false);
+}
+
+void UJamPauseMenuWidget::HandleTutorialLibraryClosed()
+{
+	// Deliberately keep game paused when returning from Tutorial Library to Pause menu.
+	ShowTutorialLibraryScreen(false);
+}
+
+void UJamPauseMenuWidget::HandleTutorialReplaySelected(FName TutorialId)
+{
+	OnTutorialReplayRequested.Broadcast(TutorialId);
+	if (UWorld* World = GetWorld())
+	{
+		if (UGameInstance* GI = World->GetGameInstance())
+		{
+			if (UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
+			{
+				RunSub->ReplayTutorial(TutorialId);
+			}
+		}
+	}
+}
+
+void UJamPauseMenuWidget::HandleButtonHovered()
+{
+	JamUIPresentationHelpers::PlayWidgetUISound(this, UIHoverSound, TEXT("UI_Hover"));
 }
