@@ -159,3 +159,18 @@ Audited `main` at `2f197fe` (add GDD and architecture PDFs), preceded by `aa4cb7
 - **Levels 03–05 Built & Verified (`/Game/Maps/L_Level03`, `/Game/Maps/L_Level04`, `/Game/Maps/L_Level05`):**
   - **Math Validation (`validate_campaign.py`):** `Errors = 0` across `L00–L05`; modeled `MinCost = 2` on `L03`, `L04`, `L05`, exiting `L05` with best reachable balance `('Green', 'Blue', 'Green'): 7pt`.
   - **Unreal Physical Verification (`35 / 35` `JamStarter.*` passed, `FAILS = 0`):** Added and passed `JamStarter.Sprint2B.L03ToL05_AdvancedFlowVerification`, covering `L03` Hold+2-step Triangle contradiction, `L04` permanent `Blue` bridge locking + `3`-flight `1500 cm` inclined carry + `12s` `Timed` sprint across flush gate, and `L05` inclined carry + cross-group chain push + real `400 cm` UE gravity drop into `Hold B` + `AND` vertical stairwell.
+
+---
+
+## Sprint 2B.4 + Sprint 2C Status (Branch `dev1/sprint2b-level-builder`)
+
+- **Levels 06–07 Built & Verified (`/Game/Maps/L_Level06`, `/Game/Maps/L_Level07`):**
+  - Extended `Scripts/validate_campaign.py` for block stacking (`stack_drop_to_stack`, `pull_stack_to`, `climb_stack_to`, `push_targets`, `stack_ascents`) and authored `Campaign/L_Level06.json`, `Campaign/L_Level07.json`, and updated `Campaign/campaign_manifest.json` (`L00–L07`).
+  - **Math Validation (`validate_campaign.py`):** `VALIDATION_SUMMARY: Errors=0` across all 8 chapters (`L06` Optimized Cost `0` / Direct Cost `2`; `L07` Optimized Cost `2` / Direct Recovery Cost `3`).
+  - **Unreal Physical Verification (`JamStarter.Sprint2B.L06ToL07_DualRouteVerification`):** Verified `L06` gravity-drop stacking (`BaseX -1700`, `RiderC -1700.1`), `StackedRiders` right-pull (`-750`), real physics jumps `StoneStep -> Stack -> ExitTerrace`, retry restore, and `Direct` route into `L_Level07`; verified `L07` initial `Green` shoulder support, Direct `X->Red` lock + recovery via `C_02 -> Hold -> Stair B`, Retry reset, and Optimized `X->Blue` remote lock + `X->Red` barrier break across locked `Blue` bridge to `CampaignCompleted`.
+- **Full 8-Room Campaign Wiring & Windows Shipping Package (Sprint 2C):**
+  - Updated `UJamRunSubsystem::ResetCampaignRoomsToDefault()` with all 8 production chapters (`L_Level00`–`L_Level07`) and fixed `UJamRunSubsystem::ResetRunState()` so resetting while paused on a tutorial modal unpauses `UWorld` cleanly.
+  - Updated `Config/DefaultEngine.ini` (`GameDefaultMap=/Game/Maps/L_MainMenu.L_MainMenu`) and `Config/DefaultGame.ini` (`+MapsToCook` for `L_MainMenu` + `L_Level00..L_Level07`).
+  - **Full Regression Suite:** **`36 / 36` `JamStarter.*` passed (`FAILS = 0`)**.
+  - **Shipping Build & Windows Packaging:** `JamStarter Win64 Shipping` compiled cleanly; `RunUAT BuildCookRun -platform=Win64 -clientconfig=Shipping` succeeded (`549` cooked packages including `L_MainMenu` + `L_Level00..L_Level07`, `211.70 MiB` IoStore) and `JamStarter.exe` passed startup smoke launch.
+  - **Deferred Scope:** Levels `08–10` (`Cascade`, `Labyrinth`, `Small Beginnings`) and final **UI.5B** presentation polish remain deferred.

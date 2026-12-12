@@ -102,8 +102,8 @@ bool FJamConfigurableCampaignAndFailureInvariantsTest::RunTest(const FString& Pa
 		return false;
 	}
 
-	// Default campaign has configurable count (not hardcoded to 7).
-	TestEqual(TEXT("Default campaign count is 2"), RunSub->GetTotalRoomCount(), 2);
+	// Default campaign configures all 8 verified production chapters (L_Level00..L_Level07).
+	TestEqual(TEXT("Default campaign count is 8"), RunSub->GetTotalRoomCount(), 8);
 
 	TArray<FRoomCampaignEntry> CustomCampaign;
 	for (int32 i = 0; i < 4; ++i)
@@ -117,6 +117,8 @@ bool FJamConfigurableCampaignAndFailureInvariantsTest::RunTest(const FString& Pa
 	RunSub->ConfigureCampaignRooms(CustomCampaign);
 	TestEqual(TEXT("Custom campaign reflects 4 configured rooms"), RunSub->GetTotalRoomCount(), 4);
 	RunSub->ResetCampaignRoomsToDefault();
+	TestEqual(TEXT("Default production campaign configures 8 rooms"), RunSub->GetTotalRoomCount(), 8);
+	RunSub->ConfigureCampaignRooms({});
 
 	// Spawn world + RoomManager + Player for hazard & zero-point invariant checks.
 	Jam1CTestHelpers::SpawnPermFloor(World, FVector(0.0f, 0.0f, -50.0f), FVector(600.0f, 150.0f, 50.0f));
@@ -239,7 +241,9 @@ bool FJamSnapshotRetryPauseAndHUDTest::RunTest(const FString& Parameters)
 	UJamRunSubsystem* RunSub = World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>();
 	TestNotNull(TEXT("RunSubsystem"), RunSub);
 
-	// Pre-seed previous-room persistent state BEFORE entering this room: X = Green, 9 pts remaining.
+	// Pre-seed previous-room persistent state in an uncatalogued pre-room sandbox BEFORE entering this room: X = Green, 9 pts remaining.
+	RunSub->ConfigureCampaignRooms({});
+	RunSub->ResetRunState();
 	RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Green);
 	TestEqual(TEXT("Pre-room X = Green, 9 pts"), RunSub->GetManipulationPoints(), 9);
 
@@ -358,8 +362,25 @@ bool FSprint1CE2EStepCommand::Update()
 			return false;
 		}
 
-		// Ensure clean fresh run state before vertical slice check
-		RunSub->ResetCampaignRoomsToDefault();
+		// Ensure clean fresh run state against the 2-room prototype slice verified by Sprint 1C
+		TArray<FRoomCampaignEntry> ProtoRooms;
+		FRoomCampaignEntry ProtoRoom1;
+		ProtoRoom1.MapName = TEXT("L_ArchitecturePrototype");
+		ProtoRoom1.RoomId = TEXT("Room_01_Chamber");
+		ProtoRoom1.RoomDisplayName = FText::FromString(TEXT("Chamber 1: Architectural Slice"));
+		ProtoRoom1.RoomObjective = FText::FromString(TEXT("Manipulate linked blocks and reach the upper exit doorway."));
+		ProtoRoom1.CompletionRewardPoints = 0;
+		ProtoRooms.Add(ProtoRoom1);
+
+		FRoomCampaignEntry ProtoRoom2;
+		ProtoRoom2.MapName = TEXT("L_PersistenceTest");
+		ProtoRoom2.RoomId = TEXT("Room_02_Persistence");
+		ProtoRoom2.RoomDisplayName = FText::FromString(TEXT("Chamber 2: Persistence Verification"));
+		ProtoRoom2.RoomObjective = FText::FromString(TEXT("Use persisted group states and reach the final chamber exit."));
+		ProtoRoom2.CompletionRewardPoints = 0;
+		ProtoRooms.Add(ProtoRoom2);
+
+		RunSub->ConfigureCampaignRooms(ProtoRooms);
 		RunSub->StartNewRun(false);
 
 		// Verify Room 1/2 metadata, fallback HUD spawned once, zero duplicate on repeated OnPossess, X->Blue, then hit Arch_RoomExit.

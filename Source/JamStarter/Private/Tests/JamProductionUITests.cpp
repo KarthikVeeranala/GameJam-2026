@@ -131,6 +131,26 @@ bool FUI2BProductionHUDStepCommand::Update()
 			return false;
 		}
 
+		// Configure 2-room UI2B prototype slice cleanly for HUD Room 01/02 -> 02/02 checks
+		TArray<FRoomCampaignEntry> UI2ProtoRooms;
+		FRoomCampaignEntry UI2R1;
+		UI2R1.MapName = TEXT("L_ArchitecturePrototype");
+		UI2R1.RoomId = TEXT("Room_01_Chamber");
+		UI2R1.RoomDisplayName = FText::FromString(TEXT("Chamber 1: Architectural Slice"));
+		UI2R1.RoomObjective = FText::FromString(TEXT("Manipulate linked blocks and reach the upper exit doorway."));
+		UI2R1.CompletionRewardPoints = 0;
+		UI2ProtoRooms.Add(UI2R1);
+
+		FRoomCampaignEntry UI2R2;
+		UI2R2.MapName = TEXT("L_PersistenceTest");
+		UI2R2.RoomId = TEXT("Room_02_Persistence");
+		UI2R2.RoomDisplayName = FText::FromString(TEXT("Chamber 2: Persistence Verification"));
+		UI2R2.RoomObjective = FText::FromString(TEXT("Use persisted group states and reach the final chamber exit."));
+		UI2R2.CompletionRewardPoints = 0;
+		UI2ProtoRooms.Add(UI2R2);
+		RunSub->ConfigureCampaignRooms(UI2ProtoRooms);
+		RunSub->NotifyRoomEntered(RoomMgr, TEXT("L_ArchitecturePrototype"), RoomMgr->RoomId, RoomMgr->RoomDisplayName, RoomMgr->RoomObjective);
+
 		// Verify BP_JamPuzzlePlayerController spawned WBP_GameHUD (and NOT UJamFallbackHUDWidget)
 		Test->TestFalse(TEXT("Fallback HUD is NOT spawned when GameplayHUDWidgetClass is set"), HUD->IsA(UJamFallbackHUDWidget::StaticClass()));
 		Test->TestTrue(TEXT("Production WBP_GameHUD in viewport"), HUD->IsInViewport());
@@ -544,6 +564,25 @@ bool FUI3MenuFlowStepCommand::Update()
 				MenuWidget->ControlsScreenHost->OnControlsClosed.Broadcast();
 			}
 			Test->TestFalse(TEXT("Controls closed back to Main Menu"), MenuWidget->IsControlsScreenOpen());
+			// Configure the 2-room UI3 prototype target so Play/Replay test transitions between L_ArchitecturePrototype & L_PersistenceTest cleanly
+			TArray<FRoomCampaignEntry> UIProtoRooms;
+			FRoomCampaignEntry UIProtoRoom1;
+			UIProtoRoom1.MapName = TEXT("L_ArchitecturePrototype");
+			UIProtoRoom1.RoomId = TEXT("Room_01_Chamber");
+			UIProtoRoom1.RoomDisplayName = FText::FromString(TEXT("Chamber 1: Architectural Slice"));
+			UIProtoRoom1.RoomObjective = FText::FromString(TEXT("Manipulate linked blocks and reach the upper exit doorway."));
+			UIProtoRoom1.CompletionRewardPoints = 0;
+			UIProtoRooms.Add(UIProtoRoom1);
+
+			FRoomCampaignEntry UIProtoRoom2;
+			UIProtoRoom2.MapName = TEXT("L_PersistenceTest");
+			UIProtoRoom2.RoomId = TEXT("Room_02_Persistence");
+			UIProtoRoom2.RoomDisplayName = FText::FromString(TEXT("Chamber 2: Persistence Verification"));
+			UIProtoRoom2.RoomObjective = FText::FromString(TEXT("Use persisted group states and reach the final chamber exit."));
+			UIProtoRoom2.CompletionRewardPoints = 0;
+			UIProtoRooms.Add(UIProtoRoom2);
+			RunSub->ConfigureCampaignRooms(UIProtoRooms);
+
 			MenuWidget->TriggerPlayAction();
 			return true;
 		}
@@ -1372,6 +1411,22 @@ bool FUI5AAudioLifecycleCommand::Update()
 			}
 			return false;
 		}
+
+		// Configure 2-room prototype slice for UI5A final-room CampaignClear audio deduplication test
+		TArray<FRoomCampaignEntry> UI5ProtoRooms;
+		FRoomCampaignEntry UI5R1;
+		UI5R1.MapName = TEXT("L_ArchitecturePrototype");
+		UI5R1.RoomId = TEXT("Room_01_Chamber");
+		UI5R1.CompletionRewardPoints = 0;
+		UI5ProtoRooms.Add(UI5R1);
+
+		FRoomCampaignEntry UI5R2;
+		UI5R2.MapName = TEXT("L_PersistenceTest");
+		UI5R2.RoomId = TEXT("Room_02_Persistence");
+		UI5R2.CompletionRewardPoints = 0;
+		UI5ProtoRooms.Add(UI5R2);
+		RunSub->ConfigureCampaignRooms(UI5ProtoRooms);
+		RunSub->NotifyRoomEntered(ARoomManager::FindForWorld(World), TEXT("L_ArchitecturePrototype"), TEXT("Room_01_Chamber"), FText::GetEmpty());
 
 		// 1. Ambient started ONCE on entry without unintended gameplay SFX
 		Test->TestTrue(TEXT("Chamber ambient active on entry"), AudioSub->HasActiveChamberAmbient());

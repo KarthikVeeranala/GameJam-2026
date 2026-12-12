@@ -170,6 +170,29 @@ namespace JamCampaignTestHelpers
 
 		return Rooms;
 	}
+
+	static TArray<FRoomCampaignEntry> BuildSprint2B4CampaignEntries()
+	{
+		TArray<FRoomCampaignEntry> Rooms = BuildSprint2B3CampaignEntries();
+
+		FRoomCampaignEntry L06;
+		L06.MapName = TEXT("L_Level06");
+		L06.RoomId = TEXT("L06_TheFork");
+		L06.RoomDisplayName = FText::FromString(TEXT("Level 06: The Fork"));
+		L06.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
+		L06.CompletionRewardPoints = 1;
+		Rooms.Add(L06);
+
+		FRoomCampaignEntry L07;
+		L07.MapName = TEXT("L_Level07");
+		L07.RoomId = TEXT("L07_TheIrreversible");
+		L07.RoomDisplayName = FText::FromString(TEXT("Level 07: The Irreversible"));
+		L07.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
+		L07.CompletionRewardPoints = 0;
+		Rooms.Add(L07);
+
+		return Rooms;
+	}
 }
 
 // =============================================================================
@@ -1330,6 +1353,473 @@ bool FJamSprint2B3CampaignFlowVerificationTest::RunTest(const FString& Parameter
 	ADD_LATENT_AUTOMATION_COMMAND(FVerifySprint2B3CampaignCommand(this, 400));
 	ADD_LATENT_AUTOMATION_COMMAND(FVerifySprint2B3CampaignCommand(this, 500));
 	ADD_LATENT_AUTOMATION_COMMAND(FVerifySprint2B3CampaignCommand(this, 600));
+	ADD_LATENT_AUTOMATION_COMMAND(FExitGameCommand());
+	return true;
+}
+
+// =============================================================================
+// Sprint 2B.4 L06->L07 Dual-Route Verification (Stacking + Retry + Property Locking)
+// =============================================================================
+
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FVerifySprint2B4CampaignCommand, FAutomationTestBase*, Test, int32, StepAction);
+
+bool FVerifySprint2B4CampaignCommand::Update()
+{
+	static int32 Phase = 0;
+	static int32 TicksInStep = 0;
+	static int32 LastStepAction = -1;
+	static bool bJumped = false;
+	static int32 WaitTicks = 0;
+
+	if (LastStepAction != StepAction)
+	{
+		LastStepAction = StepAction;
+		Phase = 0;
+		TicksInStep = 0;
+		bJumped = false;
+		WaitTicks = 0;
+	}
+	++TicksInStep;
+
+	UWorld* World = JamCampaignTestHelpers::FindActiveGameWorld();
+	if (!World)
+	{
+		if (TicksInStep > 150) { Test->AddError(FString::Printf(TEXT("[2B4 Step %d] Timeout waiting for World"), StepAction)); return true; }
+		return false;
+	}
+
+	UGameInstance* GI = World->GetGameInstance();
+	UJamRunSubsystem* RunSub = GI ? GI->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	ARoomManager* RoomMgr = ARoomManager::FindForWorld(World);
+	AJamPuzzleCharacter* Char = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0));
+	UManipulationComponent* Manip = Char ? Char->GetManipulationComponent() : nullptr;
+
+	if (!RunSub || !RoomMgr || !Char || !Manip || RoomMgr->GetRegisteredBlockCount() < 1)
+	{
+		if (TicksInStep > 150) { Test->AddError(FString::Printf(TEXT("[2B4 Step %d] Timeout waiting for level actors"), StepAction)); return true; }
+		return false;
+	}
+	if (RunSub->IsTutorialModalActive()) { RunSub->DismissActiveTutorial(); }
+
+	const FString LevelName = UGameplayStatics::GetCurrentLevelName(World, true);
+
+	// Step 700: L06 Optimized Stack (0 cost) -> Retry -> L06 Direct (2 cost) -> Transition to L_Level07
+	if (StepAction == 700)
+	{
+		if (Phase == 0)
+		{
+			RunSub->ConfigureCampaignRooms(JamCampaignTestHelpers::BuildSprint2B4CampaignEntries());
+			RunSub->ResetRunState();
+			RunSub->SetRequireConfirmationToAdvance(false);
+			RunSub->DebugSetGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Green);
+			RunSub->DebugSetGroupProperty(EPuzzleGroup::Triangle, EPuzzleProperty::Blue);
+			RunSub->DebugSetGroupProperty(EPuzzleGroup::Circle, EPuzzleProperty::Green);
+			RunSub->DebugSetManipulationPoints(7);
+			RunSub->NotifyRoomEntered(RoomMgr, FName(TEXT("L_Level06")), RoomMgr->RoomId, RoomMgr->RoomDisplayName, RoomMgr->RoomObjective);
+			if (RunSub->IsTutorialModalActive()) { RunSub->DismissActiveTutorial(); }
+
+			AWallStairwellActor* DirectStair = JamCampaignTestHelpers::FindStairwellNearBottomX(World, 1900.0f);
+			Test->TestNotNull(TEXT("[2B4 L06] Direct stairwell present"), DirectStair);
+			if (DirectStair)
+			{
+				Test->TestFalse(TEXT("[2B4 L06] Direct stairwell initially locked (L06_T_Act starts Blue)"), DirectStair->IsStairwellAvailable());
+			}
+
+			// Anti-shortcut check: single StoneStep (-460, Z=100) cannot jump to ExitTerrace (-300, Z=300)
+			Char->SetActorLocation(FVector(-460.0f, 0.0f, 192.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
+			Char->Jump();
+			WaitTicks = 0;
+			Phase = 1;
+			return false;
+		}
+
+		if (Phase == 1)
+		{
+			++WaitTicks;
+			Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
+			Test->TestTrue(TEXT("[2B4 L06] StoneStep alone cannot reach Z=300 ExitTerrace"), Char->GetActorLocation().Z < 350.0f);
+			if (WaitTicks < 60) { return false; }
+
+			// Execute Optimized Stack Route (Cost = 0): position Circle left side, push off Workshop edge onto X (-1700)
+			Char->StopJumping();
+			Char->GetCharacterMovement()->StopMovementImmediately();
+			Char->SetActorLocation(FVector(-2144.0f, 0.0f, 292.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Char->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+			Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
+			Test->TestTrue(TEXT("[2B4 L06] Grab Green Circle Rider on Workshop"), Manip->Interact());
+			Manip->MovePlayerAndHeldBlockByDeltaX(250.0f);
+			Manip->MovePlayerAndHeldBlockByDeltaX(50.0f);
+			Manip->ReleaseHeldBlock();
+
+			WaitTicks = 0;
+			Phase = 2;
+			return false;
+		}
+
+		if (Phase == 2)
+		{
+			++WaitTicks;
+			if (WaitTicks < 80) { return false; } // Wait for gravity drop stack (~100 cm fall)
+
+			APropertyBlock* BaseX = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L06_X_StackBase"));
+			APropertyBlock* RiderC = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L06_C_Rider"));
+			Test->TestNotNull(TEXT("[2B4 L06] BaseX present"), BaseX);
+			Test->TestNotNull(TEXT("[2B4 L06] RiderC present"), RiderC);
+			if (!BaseX || !RiderC) { return true; }
+
+			Test->AddInfo(FString::Printf(TEXT("[2B4 L06 DropStack] BaseX=(%.1f, %.1f) RiderC=(%.1f, %.1f)"),
+				BaseX->GetActorLocation().X, BaseX->GetActorLocation().Z, RiderC->GetActorLocation().X, RiderC->GetActorLocation().Z));
+			Test->TestTrue(TEXT("[2B4 L06] RiderC landed stacked atop BaseX (Z ~ 150)"),
+				RiderC->GetActorLocation().Z >= 145.0f && FMath::Abs(RiderC->GetActorLocation().X - BaseX->GetActorLocation().X) < 35.0f);
+
+			// Grab BaseX from right side (-1556) and pull entire 2-cube stack +950 cm to -750 (leaving clearance left of StoneStep -540)
+			Char->StopJumping();
+			Char->GetCharacterMovement()->StopMovementImmediately();
+			Char->SetActorLocation(FVector(BaseX->GetActorLocation().X + 144.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Char->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+			Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
+			Test->TestTrue(TEXT("[2B4 L06] Grab BaseX right face to pull stack"), Manip->Interact());
+			for (int32 s = 0; s < 3; ++s)
+			{
+				Test->TestTrue(TEXT("[2B4 L06] Pull stack chunk +250 cm"), Manip->MovePlayerAndHeldBlockByDeltaX(250.0f));
+			}
+			Test->TestTrue(TEXT("[2B4 L06] Pull stack final +200 cm"), Manip->MovePlayerAndHeldBlockByDeltaX(200.0f));
+			Manip->ReleaseHeldBlock();
+
+			Test->AddInfo(FString::Printf(TEXT("[2B4 L06 PullStack] BaseX=(%.1f, %.1f) RiderC=(%.1f, %.1f)"),
+				BaseX->GetActorLocation().X, BaseX->GetActorLocation().Z, RiderC->GetActorLocation().X, RiderC->GetActorLocation().Z));
+			Test->TestTrue(TEXT("[2B4 L06] Stacked RiderC rode cleanly with pulled BaseX near X=-750"),
+				FMath::Abs(BaseX->GetActorLocation().X + 750.0f) < 35.0f && FMath::Abs(RiderC->GetActorLocation().X - BaseX->GetActorLocation().X) < 35.0f && RiderC->GetActorLocation().Z >= 145.0f);
+
+			// Physical jump test: StoneStep (-435, Z=192) -> jump left early at -485 onto Stack (-750, Z=200 top)
+			Char->StopJumping();
+			Char->GetCharacterMovement()->StopMovementImmediately();
+			Char->SetActorLocation(FVector(-435.0f, 0.0f, 192.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Char->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+			Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
+			bJumped = false;
+			WaitTicks = 0;
+			Phase = 3;
+			return false;
+		}
+
+		if (Phase == 3)
+		{
+			++WaitTicks;
+			Char->AddMovementInput(FVector(-1.0f, 0.0f, 0.0f), 1.0f);
+			if (!bJumped && Char->GetActorLocation().X <= -485.0f)
+			{
+				Char->Jump();
+				bJumped = true;
+			}
+			if (bJumped && Char->GetCharacterMovement()->IsMovingOnGround() && Char->GetActorLocation().Z >= 285.0f && Char->GetActorLocation().X <= -650.0f)
+			{
+				// Now jump right across gap from Stack (-820, Z=292) onto ExitTerrace (-300, Z=300 top)!
+				Char->StopJumping();
+				Char->GetCharacterMovement()->StopMovementImmediately();
+				Char->SetActorLocation(FVector(-820.0f, 0.0f, 292.0f), false, nullptr, ETeleportType::TeleportPhysics);
+				Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
+				bJumped = false;
+				WaitTicks = 0;
+				Phase = 4;
+				return false;
+			}
+			if (WaitTicks > 180)
+			{
+				Test->AddError(FString::Printf(TEXT("[2B4 L06] Timeout jumping StoneStep -> Stack (Pos=%.1f, %.1f)"), Char->GetActorLocation().X, Char->GetActorLocation().Z));
+				return true;
+			}
+			return false;
+		}
+
+		if (Phase == 4)
+		{
+			++WaitTicks;
+			Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
+			if (!bJumped && Char->GetActorLocation().X >= -675.0f)
+			{
+				Char->Jump();
+				bJumped = true;
+			}
+			if (bJumped && Char->GetCharacterMovement()->IsMovingOnGround() && Char->GetActorLocation().Z >= 385.0f && Char->GetActorLocation().X >= -300.0f)
+			{
+				Test->TestEqual(TEXT("[2B4 L06 Optimized] Zero cost exit terrace reach preserves 7 pts"), RunSub->GetManipulationPoints(), 7);
+
+				// Retry in-place and run L06 Direct Route (Cost = 2 -> Exit 6 pts -> L_Level07)!
+				Test->TestTrue(TEXT("[2B4 L06] Retry restores room before Direct route"), RunSub->RequestRetryCurrentRoom());
+				WaitTicks = 0;
+				Phase = 5;
+				return false;
+			}
+			if (WaitTicks > 180)
+			{
+				Test->AddError(FString::Printf(TEXT("[2B4 L06] Timeout jumping Stack -> ExitTerrace (Pos=%.1f, %.1f)"), Char->GetActorLocation().X, Char->GetActorLocation().Z));
+				return true;
+			}
+			return false;
+		}
+
+		if (Phase == 5)
+		{
+			APropertyBlock* BarrierT = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L06_T_Barrier"));
+			APropertyBlock* ActT = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L06_T_Act"));
+			APuzzlePressurePlate* HoldP = JamCampaignTestHelpers::FindPlateById(World, TEXT("L06_P_HOLD"));
+			AWallStairwellActor* DirectStair = JamCampaignTestHelpers::FindStairwellNearBottomX(World, 1900.0f);
+			APropertyBlock* BaseX = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L06_X_StackBase"));
+			APropertyBlock* RiderC = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L06_C_Rider"));
+			if (!BarrierT || !ActT || !HoldP || !DirectStair || !BaseX || !RiderC) { return true; }
+
+			Test->TestTrue(TEXT("[2B4 L06 Retry] RiderC restored onto Workshop"), RiderC->GetActorLocation().Z >= 245.0f);
+			Test->TestTrue(TEXT("[2B4 L06 Retry] BaseX restored to -1700"), FMath::Abs(BaseX->GetActorLocation().X + 1700.0f) < 10.0f);
+			Test->TestEqual(TEXT("[2B4 L06 Retry] Balance restored to 7 pts"), RunSub->GetManipulationPoints(), 7);
+
+			// Stand left of L06_T_Barrier (1200, 92) -> Triangle -> Red (-1 pt -> 6) -> Break BarrierT
+			Char->SetActorLocation(FVector(1200.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Manip->SelectProperty(EPuzzleProperty::Red);
+			Manip->UpdateTargetingFromWorldRay(BarrierT->GetActorLocation() + FVector(0.0f, 1000.0f, 0.0f), FVector(0.0f, -1.0f, 0.0f));
+			Test->TestTrue(TEXT("[2B4 L06 Direct] Turn Triangle -> Red (-1 pt)"), Manip->ConfirmManipulation());
+			Test->TestTrue(TEXT("[2B4 L06 Direct] Break T_Barrier [E]"), Manip->Interact());
+			Test->TestFalse(TEXT("[2B4 L06 Direct] T_Barrier destroyed"), BarrierT->IsAlive());
+			Test->TestFalse(TEXT("[2B4 L06 Direct] Hold still inactive while T_Act is Red"), HoldP->IsPlateActive());
+
+			// Cross destroyed pocket to L06_T_Act (2080, 92) -> Triangle -> Green (-1 pt -> 5) -> Hold auto-activates Direct Stairwell!
+			Char->SetActorLocation(FVector(2080.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Manip->SelectProperty(EPuzzleProperty::Green);
+			Manip->UpdateTargetingFromWorldRay(ActT->GetActorLocation() + FVector(0.0f, 1000.0f, 0.0f), FVector(0.0f, -1.0f, 0.0f));
+			Test->TestTrue(TEXT("[2B4 L06 Direct] Turn Triangle -> Green (-1 pt)"), Manip->ConfirmManipulation());
+			Test->TestTrue(TEXT("[2B4 L06 Direct] P_HOLD auto-activated under stationary T_Act"), HoldP->IsPlateActive());
+			Test->TestTrue(TEXT("[2B4 L06 Direct] Direct stairwell unlocked"), DirectStair->IsStairwellAvailable());
+
+			Char->SetActorLocation(FVector(1900.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Test->TestTrue(TEXT("[2B4 L06 Direct] Enter Direct stairwell [W]"), Char->TryEnterWallStairwell(true));
+			Phase = 6;
+			return false;
+		}
+
+		if (Phase == 6)
+		{
+			if (Char->IsTraversingWallStairwell())
+			{
+				if (TicksInStep > 2400) { Test->AddError(TEXT("[2B4 L06 Direct] Timeout climbing Direct stairwell")); return true; }
+				return false;
+			}
+			if (LevelName == TEXT("L_Level07"))
+			{
+				return true;
+			}
+			Char->AddMovementInput(FVector(-1.0f, 0.0f, 0.0f), 1.0f);
+			if (TicksInStep > 3000)
+			{
+				Test->AddError(FString::Printf(TEXT("[2B4 L06 Direct] Timeout reaching L06_Exit (Pos=%.1f, %.1f)"), Char->GetActorLocation().X, Char->GetActorLocation().Z));
+				return true;
+			}
+			return false;
+		}
+	}
+
+	// Step 800: L07 Dual-Route verification (Direct Cost 3 + Retry + Optimized Blue-Lock Cost 2 -> Final Clear)
+	if (StepAction == 800)
+	{
+		if (LevelName != TEXT("L_Level07") && Phase == 0)
+		{
+			if (TicksInStep > 180) { Test->AddError(FString::Printf(TEXT("[2B4 L07] Expected L_Level07, got %s"), *LevelName)); return true; }
+			return false;
+		}
+
+		if (Phase == 0)
+		{
+			Test->TestEqual(TEXT("[2B4 L07] Inherited points == 6 (7 - 2 + 1 reward)"), RunSub->GetManipulationPoints(), 6);
+			Test->TestEqual(TEXT("[2B4 L07] Inherited X == Green"), RunSub->GetGroupProperty(EPuzzleGroup::X), EPuzzleProperty::Green);
+			Test->TestEqual(TEXT("[2B4 L07] Inherited Triangle == Green"), RunSub->GetGroupProperty(EPuzzleGroup::Triangle), EPuzzleProperty::Green);
+			Test->TestEqual(TEXT("[2B4 L07] Inherited Circle == Green"), RunSub->GetGroupProperty(EPuzzleGroup::Circle), EPuzzleProperty::Green);
+
+			++WaitTicks;
+			if (WaitTicks < 25) { return false; } // Verify initial Green bridge stays supported on shoulders cleanly
+
+			APropertyBlock* XBridge = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L07_X_02"));
+			APropertyBlock* XBarrier = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L07_X_01"));
+			APropertyBlock* CBarrier = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L07_C_01"));
+			APropertyBlock* CrateC = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L07_C_02"));
+			APuzzlePressurePlate* HoldB = JamCampaignTestHelpers::FindPlateById(World, TEXT("L07_P_HOLD"));
+			AWallStairwellActor* StairB = JamCampaignTestHelpers::FindStairwellNearBottomX(World, -200.0f);
+			Test->TestNotNull(TEXT("[2B4 L07] XBridge present"), XBridge);
+			Test->TestNotNull(TEXT("[2B4 L07] XBarrier present"), XBarrier);
+			Test->TestNotNull(TEXT("[2B4 L07] CBarrier present"), CBarrier);
+			Test->TestNotNull(TEXT("[2B4 L07] CrateC present"), CrateC);
+			Test->TestNotNull(TEXT("[2B4 L07] HoldB present"), HoldB);
+			Test->TestNotNull(TEXT("[2B4 L07] StairB present"), StairB);
+			if (!XBridge || !XBarrier || !CBarrier || !CrateC || !HoldB || !StairB) { return true; }
+
+			Test->TestTrue(TEXT("[2B4 L07] Initial Green XBridge stayed supported on shoulders"),
+				XBridge->GetActorLocation().Z >= 385.0f && !XBridge->IsPropertyLocked());
+			Test->TestFalse(TEXT("[2B4 L07] StairB initially locked"), StairB->IsStairwellAvailable());
+
+			// Direct Recovery Route (Cost = 3): X->Red (locks bridge Red!), break X_01, Circle->Red, break C_01, Circle->Green, push C_02 -> Hold (-370) -> Stair B
+			Char->SetActorLocation(FVector(-2550.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Manip->SelectProperty(EPuzzleProperty::Red);
+			Manip->UpdateTargetingFromWorldRay(XBarrier->GetActorLocation() + FVector(0.0f, 1000.0f, 0.0f), FVector(0.0f, -1.0f, 0.0f));
+			Test->TestTrue(TEXT("[2B4 L07 Direct] Turn X -> Red (-1 pt -> 5)"), Manip->ConfirmManipulation());
+			Test->TestTrue(TEXT("[2B4 L07 Direct] Bridge locked Red permanently!"),
+				XBridge->IsPropertyLocked() && XBridge->GetCurrentProperty() == EPuzzleProperty::Red);
+			Test->TestTrue(TEXT("[2B4 L07 Direct] Break X_01 [E]"), Manip->Interact());
+			Test->TestFalse(TEXT("[2B4 L07 Direct] X_01 destroyed"), XBarrier->IsAlive());
+
+			// Cross pocket to C_01 -> Circle -> Red (-1 pt -> 4), break C_01
+			Char->SetActorLocation(FVector(-1350.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Manip->SelectProperty(EPuzzleProperty::Red);
+			Manip->UpdateTargetingFromWorldRay(CBarrier->GetActorLocation() + FVector(0.0f, 1000.0f, 0.0f), FVector(0.0f, -1.0f, 0.0f));
+			Test->TestTrue(TEXT("[2B4 L07 Direct] Turn Circle -> Red (-1 pt -> 4)"), Manip->ConfirmManipulation());
+			Test->TestTrue(TEXT("[2B4 L07 Direct] Break C_01 [E]"), Manip->Interact());
+
+			// Cross to C_02 (-1020) -> Circle -> Green (-1 pt -> 3) -> Grab C_02 -> Push +530 onto L07_P_HOLD (-370)
+			Char->SetActorLocation(FVector(-1020.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Manip->SelectProperty(EPuzzleProperty::Green);
+			Manip->UpdateTargetingFromWorldRay(CrateC->GetActorLocation() + FVector(0.0f, 1000.0f, 0.0f), FVector(0.0f, -1.0f, 0.0f));
+			Test->TestTrue(TEXT("[2B4 L07 Direct] Turn Circle -> Green (-1 pt -> 3)"), Manip->ConfirmManipulation());
+			Char->SetActorLocation(FVector(-994.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
+			Test->TestTrue(TEXT("[2B4 L07 Direct] Grab CrateC"), Manip->Interact());
+			Manip->MovePlayerAndHeldBlockByDeltaX(250.0f);
+			Manip->MovePlayerAndHeldBlockByDeltaX(250.0f);
+			Manip->MovePlayerAndHeldBlockByDeltaX(30.0f);
+			Manip->ReleaseHeldBlock();
+
+			Test->TestTrue(TEXT("[2B4 L07 Direct] HoldB active under CrateC"), HoldB->IsPlateActive());
+			Test->TestTrue(TEXT("[2B4 L07 Direct] StairB unlocked"), StairB->IsStairwellAvailable());
+
+			// Jump over CrateC (-370) under L07_X_02 (Z=340) from running start (-560) to reach StairB (-200)!
+			Char->SetActorLocation(FVector(-560.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
+			bJumped = false;
+			WaitTicks = 0;
+			Phase = 1;
+			return false;
+		}
+
+		if (Phase == 1)
+		{
+			++WaitTicks;
+			Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
+			if (!bJumped && Char->GetActorLocation().X >= -495.0f)
+			{
+				Char->Jump();
+				bJumped = true;
+			}
+			if (bJumped && Char->GetCharacterMovement()->IsMovingOnGround() && Char->GetActorLocation().X >= -250.0f)
+			{
+				Char->SetActorLocation(FVector(-200.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+				Test->TestTrue(TEXT("[2B4 L07 Direct] Enter StairB [W]"), Char->TryEnterWallStairwell(true));
+				WaitTicks = 0;
+				Phase = 2;
+				return false;
+			}
+			if (WaitTicks > 180)
+			{
+				Test->AddError(FString::Printf(TEXT("[2B4 L07 Direct] Timeout jumping over C_02 under bridge (Pos=%.1f, %.1f)"), Char->GetActorLocation().X, Char->GetActorLocation().Z));
+				return true;
+			}
+			return false;
+		}
+
+		if (Phase == 2)
+		{
+			if (Char->IsTraversingWallStairwell())
+			{
+				if (TicksInStep > 1600) { Test->AddError(TEXT("[2B4 L07 Direct] Timeout climbing StairB")); return true; }
+				return false;
+			}
+			Test->TestTrue(TEXT("[2B4 L07 Direct] Emerged on UpperRight Z=440 (Z >= 510)"), Char->GetActorLocation().Z >= 510.0f);
+			Test->TestEqual(TEXT("[2B4 L07 Direct] Points == 3 after Direct Recovery"), RunSub->GetManipulationPoints(), 3);
+
+			// Retry L_Level07 to verify lock reset & run Optimized Blue-Lock Route (Cost = 2 -> Exit 4 pts)!
+			Test->TestTrue(TEXT("[2B4 L07] Retry resets lock and balance"), RunSub->RequestRetryCurrentRoom());
+			Phase = 3;
+			return false;
+		}
+
+		if (Phase == 3)
+		{
+			APropertyBlock* XBridge = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L07_X_02"));
+			APropertyBlock* XBarrier = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L07_X_01"));
+			AWallStairwellActor* StairA = JamCampaignTestHelpers::FindStairwellNearBottomX(World, -1950.0f);
+			if (!XBridge || !XBarrier || !StairA) { return true; }
+
+			Test->TestEqual(TEXT("[2B4 L07 Retry] Points restored to 6"), RunSub->GetManipulationPoints(), 6);
+			Test->TestFalse(TEXT("[2B4 L07 Retry] XBridge lock cleared on retry"), XBridge->IsPropertyLocked());
+			Test->TestEqual(TEXT("[2B4 L07 Retry] XBridge restored to Green"), XBridge->GetCurrentProperty(), EPuzzleProperty::Green);
+			Test->TestTrue(TEXT("[2B4 L07 Retry] XBarrier restored alive"), XBarrier->IsAlive());
+
+			// Optimized Blue-Lock Route (Cost = 2): X -> Blue (locks XBridge Blue!), then X -> Red (breaks X_01, XBridge stays Blue!)
+			Char->SetActorLocation(FVector(-2550.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Manip->SelectProperty(EPuzzleProperty::Blue);
+			Manip->UpdateTargetingFromWorldRay(XBarrier->GetActorLocation() + FVector(0.0f, 1000.0f, 0.0f), FVector(0.0f, -1.0f, 0.0f));
+			Test->TestTrue(TEXT("[2B4 L07 Optimized] Turn X -> Blue (-1 pt -> 5)"), Manip->ConfirmManipulation());
+			Test->TestTrue(TEXT("[2B4 L07 Optimized] Remote XBridge locked Blue!"),
+				XBridge->IsPropertyLocked() && XBridge->GetCurrentProperty() == EPuzzleProperty::Blue);
+
+			Manip->SelectProperty(EPuzzleProperty::Red);
+			Manip->UpdateTargetingFromWorldRay(XBarrier->GetActorLocation() + FVector(0.0f, 1000.0f, 0.0f), FVector(0.0f, -1.0f, 0.0f));
+			Test->TestTrue(TEXT("[2B4 L07 Optimized] Turn X -> Red (-1 pt -> 4)"), Manip->ConfirmManipulation());
+			Test->TestEqual(TEXT("[2B4 L07 Optimized] Locked XBridge stayed Blue while X became Red!"),
+				XBridge->GetCurrentProperty(), EPuzzleProperty::Blue);
+			Test->TestTrue(TEXT("[2B4 L07 Optimized] Break X_01 [E]"), Manip->Interact());
+
+			Char->SetActorLocation(FVector(-1950.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Test->TestTrue(TEXT("[2B4 L07 Optimized] Enter StairA [W]"), Char->TryEnterWallStairwell(true));
+			Phase = 4;
+			return false;
+		}
+
+		if (Phase == 4)
+		{
+			if (Char->IsTraversingWallStairwell())
+			{
+				if (TicksInStep > 1600) { Test->AddError(TEXT("[2B4 L07 Optimized] Timeout climbing StairA")); return true; }
+				return false;
+			}
+			Test->TestTrue(TEXT("[2B4 L07 Optimized] Emerged on UpperLeft Z=440 (Z >= 510)"), Char->GetActorLocation().Z >= 510.0f);
+			Char->SetActorLocation(FVector(-620.0f, 0.0f, 532.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
+			Phase = 5;
+			return false;
+		}
+
+		if (Phase == 5)
+		{
+			if (RunSub->GetRoomLifecycleState() == ERoomLifecycleState::CampaignCompleted)
+			{
+				Test->TestEqual(TEXT("[2B4 L07 Final] Points == 4 (6 - 2 + 0)"), RunSub->GetManipulationPoints(), 4);
+				Test->TestEqual(TEXT("[2B4 L07 Final] X == Red"), RunSub->GetGroupProperty(EPuzzleGroup::X), EPuzzleProperty::Red);
+				Test->TestEqual(TEXT("[2B4 L07 Final] Triangle == Green"), RunSub->GetGroupProperty(EPuzzleGroup::Triangle), EPuzzleProperty::Green);
+				Test->TestEqual(TEXT("[2B4 L07 Final] Circle == Green"), RunSub->GetGroupProperty(EPuzzleGroup::Circle), EPuzzleProperty::Green);
+				return true;
+			}
+			Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
+			Test->TestTrue(TEXT("[2B4 L07 Final] Supported crossing locked Blue XBridge (Z >= 515)"), Char->GetActorLocation().Z >= 515.0f);
+			if (TicksInStep > 2600)
+			{
+				Test->AddError(FString::Printf(TEXT("[2B4 L07 Final] Timeout crossing Blue XBridge to L07_Exit (Pos=%.1f, %.1f)"),
+					Char->GetActorLocation().X, Char->GetActorLocation().Z));
+				return true;
+			}
+			return false;
+		}
+	}
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamSprint2B4CampaignFlowVerificationTest,
+	"JamStarter.Sprint2B.L06ToL07_DualRouteVerification",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamSprint2B4CampaignFlowVerificationTest::RunTest(const FString& Parameters)
+{
+	AutomationOpenMap(TEXT("/Game/Maps/L_Level06"));
+	ADD_LATENT_AUTOMATION_COMMAND(FVerifySprint2B4CampaignCommand(this, 700));
+	ADD_LATENT_AUTOMATION_COMMAND(FVerifySprint2B4CampaignCommand(this, 800));
 	ADD_LATENT_AUTOMATION_COMMAND(FExitGameCommand());
 	return true;
 }
