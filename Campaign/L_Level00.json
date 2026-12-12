@@ -1,0 +1,394 @@
+{
+  "schema_version": 1,
+  "level_id": "L_Level00",
+  "map_path": "/Game/Maps/L_Level00",
+  "title": "Level 00 — The Beginning",
+  "bounds": {
+    "min_x": -900.0,
+    "max_x": 900.0,
+    "min_z": -560.0,
+    "max_z": 580.0
+  },
+  "room_manager": {
+    "label": "L00_RoomManager",
+    "position": [-780.0, 0.0, 180.0],
+    "room_id": "L00_TheBeginning",
+    "room_display_name": "Level 00: The Beginning",
+    "room_objective": "Transform the X bridge to Blue [2 + LMB] and cross the chasm to the exit.",
+    "enable_kill_z_failure": true,
+    "kill_z_threshold": -500.0,
+    "override_allowed_properties": true,
+    "allowed_properties": ["Blue"]
+  },
+  "player_start": {
+    "label": "L00_PlayerStart",
+    "position": [-750.0, 0.0, 92.0]
+  },
+  "camera": {
+    "label": "L00_RoomCamera",
+    "position": [0.0, 1250.0, 140.0],
+    "room_min_x": -400.0,
+    "room_max_x": 400.0,
+    "room_min_z": 120.0,
+    "room_max_z": 240.0,
+    "follow_distance_y": 1250.0,
+    "follow_offset_z": 90.0,
+    "overview_distance_y": 2300.0,
+    "overview_offset_z": 120.0,
+    "overview_min_x": -180.0,
+    "overview_max_x": 180.0
+  },
+  "lighting": {
+    "sun_pitch": -46.0,
+    "sun_yaw": -72.0,
+    "sun_intensity": 4.5,
+    "sky_intensity": 2.0,
+    "skylights": [
+      {"min_x": -640.0, "max_x": -140.0},
+      {"min_x": 140.0, "max_x": 640.0}
+    ]
+  },
+  "regions": [
+    {
+      "region_id": "L00_Reg_Start",
+      "min_x": -900.0,
+      "max_x": -400.0,
+      "surface_z": 0.0,
+      "kind": "floor"
+    },
+    {
+      "region_id": "L00_Reg_Bridge",
+      "min_x": -400.0,
+      "max_x": 400.0,
+      "surface_z": 0.0,
+      "kind": "bridge",
+      "requires_block_id": "L00_X_Bridge",
+      "required_property": "Blue"
+    },
+    {
+      "region_id": "L00_Reg_End",
+      "min_x": 400.0,
+      "max_x": 900.0,
+      "surface_z": 0.0,
+      "kind": "floor"
+    }
+  ],
+  "floors": [
+    {
+      "label": "L00_Floor_Start",
+      "min_x": -900.0,
+      "max_x": -400.0,
+      "min_z": -40.0,
+      "max_z": 0.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L00_Pier_Start",
+      "min_x": -900.0,
+      "max_x": -400.0,
+      "min_z": -560.0,
+      "max_z": -40.0,
+      "min_y": -95.0,
+      "max_y": 95.0,
+      "material": "wall"
+    },
+    {
+      "label": "L00_Floor_End",
+      "min_x": 400.0,
+      "max_x": 900.0,
+      "min_z": -40.0,
+      "max_z": 0.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L00_Pier_End",
+      "min_x": 400.0,
+      "max_x": 900.0,
+      "min_z": -560.0,
+      "max_z": -40.0,
+      "min_y": -95.0,
+      "max_y": 95.0,
+      "material": "wall"
+    }
+  ],
+  "walls": [
+    {
+      "label": "L00_Wall_Left",
+      "min_x": -1040.0,
+      "max_x": -900.0,
+      "min_z": -560.0,
+      "max_z": 620.0,
+      "min_y": -120.0,
+      "max_y": 120.0,
+      "material": "wall"
+    },
+    {
+      "label": "L00_Wall_Right",
+      "min_x": 900.0,
+      "max_x": 1040.0,
+      "min_z": -560.0,
+      "max_z": 620.0,
+      "min_y": -120.0,
+      "max_y": 120.0,
+      "material": "wall"
+    },
+    {
+      "label": "L00_Roof_Left",
+      "min_x": -940.0,
+      "max_x": -640.0,
+      "min_z": 540.0,
+      "max_z": 620.0,
+      "min_y": -300.0,
+      "max_y": 120.0,
+      "material": "trim"
+    },
+    {
+      "label": "L00_Roof_Center",
+      "min_x": -140.0,
+      "max_x": 140.0,
+      "min_z": 540.0,
+      "max_z": 620.0,
+      "min_y": -300.0,
+      "max_y": 120.0,
+      "material": "trim"
+    },
+    {
+      "label": "L00_Roof_Right",
+      "min_x": 640.0,
+      "max_x": 940.0,
+      "min_z": 540.0,
+      "max_z": 620.0,
+      "min_y": -300.0,
+      "max_y": 120.0,
+      "material": "trim"
+    }
+  ],
+  "staircases": [],
+  "wall_stairwells": [],
+  "doorways": [],
+  "blocks": [
+    {
+      "block_id": "L00_X_Bridge",
+      "label": "L00_X_Bridge",
+      "group": "X",
+      "center": [0.0, 0.0, -50.0],
+      "dimensions": [800.0, 180.0, 100.0],
+      "can_lock": false,
+      "allowed_lock_properties": [],
+      "anchors": ["L00_Anchor_BridgeFixed"]
+    }
+  ],
+  "plates": [],
+  "gates": [],
+  "hazards": [
+    {
+      "label": "L00_Hazard_Chasm",
+      "center": [0.0, 0.0, -420.0],
+      "extent": [380.0, 140.0, 40.0],
+      "show_visual": false
+    }
+  ],
+  "tutorials": [
+    {
+      "label": "L00_Tutorial_BlueSupport",
+      "tutorial_id": "Tut_BlueSupport",
+      "position": [-740.0, 0.0, 90.0],
+      "extent": [80.0, 100.0, 110.0],
+      "trigger_once": true
+    }
+  ],
+  "exit": {
+    "label": "L00_Exit",
+    "position": [750.0, 0.0, 0.0],
+    "next_map_name": "",
+    "require_grounded": true,
+    "completion_bonus_points": 1
+  },
+  "architecture_decor": [
+    {
+      "type": "back_wall",
+      "label": "L00_Decor_BackWall",
+      "min_x": -940.0,
+      "max_x": 940.0,
+      "min_z": -600.0,
+      "max_z": 560.0,
+      "min_y": -320.0,
+      "max_y": -280.0,
+      "material": "wall"
+    },
+    {
+      "type": "chasm_abyss_floor",
+      "label": "L00_Decor_ChasmBottom",
+      "min_x": -940.0,
+      "max_x": 940.0,
+      "min_z": -600.0,
+      "max_z": -560.0,
+      "min_y": -280.0,
+      "max_y": 100.0,
+      "material": "trim"
+    },
+    {
+      "type": "recess_bay",
+      "label": "L00_Decor_Recess_Left",
+      "min_x": -840.0,
+      "max_x": -460.0,
+      "min_z": 20.0,
+      "max_z": 400.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "recess_bay",
+      "label": "L00_Decor_Recess_Center",
+      "min_x": -300.0,
+      "max_x": 300.0,
+      "min_z": -160.0,
+      "max_z": 420.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "recess_bay",
+      "label": "L00_Decor_Recess_Right",
+      "min_x": 460.0,
+      "max_x": 840.0,
+      "min_z": 20.0,
+      "max_z": 400.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "pillar",
+      "label": "L00_Decor_Pillar_LeftWall",
+      "position": [-860.0, -135.0, 270.0],
+      "scale": [1.0, 1.0, 1.35]
+    },
+    {
+      "type": "pillar",
+      "label": "L00_Decor_Pillar_GapLeft",
+      "position": [-410.0, -135.0, 270.0],
+      "scale": [1.0, 1.0, 1.35]
+    },
+    {
+      "type": "pillar",
+      "label": "L00_Decor_Pillar_GapRight",
+      "position": [410.0, -135.0, 270.0],
+      "scale": [1.0, 1.0, 1.35]
+    },
+    {
+      "type": "pillar",
+      "label": "L00_Decor_Pillar_RightWall",
+      "position": [860.0, -135.0, 270.0],
+      "scale": [1.0, 1.0, 1.35]
+    },
+    {
+      "type": "cornice_ledge",
+      "label": "L00_Decor_CenterBalconyCornice",
+      "min_x": -300.0,
+      "max_x": 300.0,
+      "min_z": 225.0,
+      "max_z": 260.0,
+      "min_y": -175.0,
+      "max_y": -120.0,
+      "material": "trim"
+    },
+    {
+      "type": "balustrade",
+      "label": "L00_Decor_Balustrade_CenterL",
+      "position": [-150.0, -145.0, 300.0],
+      "scale": [1.5, 1.0, 0.8]
+    },
+    {
+      "type": "balustrade",
+      "label": "L00_Decor_Balustrade_CenterR",
+      "position": [150.0, -145.0, 300.0],
+      "scale": [1.5, 1.0, 0.8]
+    },
+    {
+      "type": "archway",
+      "label": "L00_Decor_EntryArchway",
+      "position": [-760.0, -130.0, 150.0],
+      "scale": [1.0, 1.0, 1.0]
+    },
+    {
+      "type": "archway",
+      "label": "L00_Decor_ExitArchway",
+      "position": [750.0, -130.0, 150.0],
+      "scale": [1.0, 1.0, 1.0]
+    },
+    {
+      "type": "doorframe",
+      "label": "L00_Decor_ExitDoorframe",
+      "position": [750.0, -108.0, 110.0],
+      "scale": [1.0, 1.0, 1.0]
+    },
+    {
+      "type": "ledge_moulding",
+      "label": "L00_Decor_StartEdgeTrim",
+      "min_x": -900.0,
+      "max_x": -400.0,
+      "min_z": -48.0,
+      "max_z": 0.0,
+      "min_y": 98.0,
+      "max_y": 116.0,
+      "material": "trim"
+    },
+    {
+      "type": "ledge_moulding",
+      "label": "L00_Decor_EndEdgeTrim",
+      "min_x": 400.0,
+      "max_x": 900.0,
+      "min_z": -48.0,
+      "max_z": 0.0,
+      "min_y": 98.0,
+      "max_y": 116.0,
+      "material": "trim"
+    }
+  ],
+  "walkthroughs": [
+    {
+      "name": "intended_direct",
+      "category": "Direct",
+      "entry_tuple": ["Neutral", "Neutral", "Neutral"],
+      "entry_points": 10,
+      "expected_cost": 1,
+      "expected_exit_tuple": ["Blue", "Neutral", "Neutral"],
+      "steps": [
+        {
+          "action": "walk_to",
+          "region_id": "L00_Reg_Start",
+          "x": -460.0,
+          "z": 92.0,
+          "note": "Walk right toward chasm edge within 300 cm of L00_X_Bridge"
+        },
+        {
+          "action": "aim_and_transform",
+          "target_block_id": "L00_X_Bridge",
+          "target_property": "Blue",
+          "from_x": -460.0,
+          "from_z": 92.0,
+          "aim_point": [-320.0, 0.0, 0.0]
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L00_Reg_Bridge",
+          "x": 0.0,
+          "z": 92.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L00_Reg_End",
+          "x": 750.0,
+          "z": 92.0
+        },
+        {
+          "action": "enter_exit"
+        }
+      ]
+    }
+  ]
+}

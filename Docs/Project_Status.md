@@ -125,3 +125,13 @@ Audited `main` at `2f197fe` (add GDD and architecture PDFs), preceded by `aa4cb7
      - Wired 21 verified `Content/Audio/` assets across HUD/menus (`SFX_UI_Click/Hover`, `SFX_SelectProperty`, `SFX_Confirm_Red/Blue/Green`, `SFX_ActionRejected`, `SFX_InteractPrompt`, `SFX_RoomClear`, `SFX_RoomFail`), player/manipulation (`SFX_Jump`, `SFX_Land`, `SFX_Footstep_Stone_01/02`, `SFX_WallStairwell`, `SFX_Green_Grab/Release/Slide`, `SFX_LaserHum`), and world actors (`SFX_Red_Destroy`, `A_Ambient_ChamberLoop`). Intentional temporary reuses (`OpenSound`/`CloseSound` → `SFX_Green_Slide`, `ActivationSound` → `SFX_InteractPrompt`, `LockedStairwellSound` → `SFX_ActionRejected`, `SFX_CampaignClear` → `SFX_RoomClear`) and optional `None` slots (`SFX_PropertyUnlock`, `SFX_PropertyLock` / `LockConfirmSound`, `SFX_TutorialOpen`/`Dismiss`, `DeactivationSound`) remain configurable via Blueprint defaults.
 - **Deferred to UI.5B Final Polish:** Final typography/fonts, custom art/panel backgrounds, final icons & keycap replacements, prerecorded tutorial media/videos, final audio mixing/attenuation tuning, character/environment visual integration, and packaged `L_MainMenu` startup build verification.
 - **Next Action:** Primary workspace `C:\GAMEJAM_2026\Projects\JamStarter` released on `main` for **Sprint 2B / 2C** campaign level construction and subsequent UI.5B polish.
+
+---
+
+## Sprint 2B.1 Status (Branch `dev1/sprint2b-level-builder`)
+
+- **Pipeline Implemented:** `Campaign/campaign_manifest.json`, `Campaign/L_Level00.json`, pure-Python mathematical & geometric validator (`Scripts/validate_campaign.py`), deterministic limestone architectural Level Builder (`Scripts/build_campaign_levels.py`), and UE5 PIE verification suite (`Source/JamStarter/Private/Tests/JamCampaignVerificationTests.cpp`).
+- **Level 00 (`/Game/Maps/L_Level00`) Built & Verified:**
+  - Sunlit limestone chamber with recessed ashlar bays, travertine pillars, balustrade balcony cornice, skylight roof spans, framed entry/exit archways (`NoCollision`), `L00_X_Bridge` (`800×180×100`), `Blue`-only `AllowedPropertiesOverrideMask`, `Tut_BlueSupport` trigger, and `KillZ = -500`.
+  - **Math Validation (`validate_campaign.py`):** `PASS` (`ModeledMinCost = 1`, `Walkthroughs = [('intended_direct', True, 1)]`, `PostRoomReachable = { ('Blue', 'Neutral', 'Neutral'): 10pt }`, `Errors = 0`).
+  - **Unreal Physical Verification:** `33 / 33` `JamStarter.*` automation tests passed (`TEST_EXIT=0`, `FAILS=0`), including `JamStarter.Sprint2B.L00_TheBeginningVerification` (verified chasm failure at `X = 358.0, Z = -302.7`, `R` retry, `Blue`-only lock, and `L00_Exit` completion at `X = 646.0, Z = 92.0` -> `10` pts).

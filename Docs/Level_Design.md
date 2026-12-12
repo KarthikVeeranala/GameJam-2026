@@ -71,3 +71,13 @@ Production chambers using Sprint 1D mechanisms require explicit schema support f
 5. **Environmental Tutorial Triggers (`ATutorialTriggerVolume`):** `TutorialId` matching `UJamRunSubsystem::TutorialCatalog` + `TriggerExtent`.
 6. **Technical Reference Gym:** Generated deterministically via `Scripts/setup_sprint1d_test_gym.py` -> `/Game/Maps/L_AdvancedMechanismsTest`.
 7. **Green Gravity & Multi-Elevation Carry Rules:** Grounded `Green` cubes may be carried up/down ordinary `26.57 deg` staircases, carried through `[W]`/`[S]` wall stairwells, pushed off upper ledges onto lower floors or pressure plates, and jumped over directly.
+
+---
+
+## Sprint 2B.1 — Campaign Recipe, Validator & Deterministic Level Builder
+
+- **Structured Recipes & Manifest:** `Campaign/campaign_manifest.json` + per-level recipes (`Campaign/L_Level00.json`, etc.) declare explicit `bounds`, `regions`, `floors`, `walls`, `staircases`, `wall_stairwells`, `doorways`, `blocks`, `plates`, `gates`, `hazards`, `tutorials`, `exit`, `architecture_decor`, and `walkthroughs`.
+- **Exit Surface Convention:** `ARoomExitActor::ActorLocation.Z` sits flush on the floor surface (`ExitTrigger` automatically spans `[floor_z, floor_z + 220 cm]` via `SynchronizeComponents()`, so `L00_Exit` is authored at `(750, 0, 0)` rather than floating `Z=110`).
+- **Limestone Presentation Standard (`Scripts/build_campaign_levels.py`):** Uses `/Game/Art/Materials/MI_Stone_*` world-space box-projected materials on functional `BlockAll` gameplay geometry (`01_GameplayGeometry`) and places `/Game/Art/Environment/Meshes/SM_Arch_*` (`Pillar`, `Balustrade`, `Archway`, `Doorframe`, `RecessFrame`) strictly with `NoCollision` in `04_VisualDepthArchitecture`.
+- **Per-Level Verification Tracking:**
+  - **`L_Level00` (`L00_TheBeginning`):** Authored + Math Model Verified (`Cost = 1`, `N/N/N -> B/N/N`, `Errors = 0`) + UE Physical PIE Verified (`JamStarter.Sprint2B.L00_TheBeginningVerification` passed; chasm fall failed safely inside chasm at `X = 358.0, Z = -302.7`, `R` retry restored spawn, `Blue` bridge completion reached `L00_Exit` at `X = 646.0, Z = 92.0` with `10` final points). Human PIE playtest pending.

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "campaign_name": "Small Beginnings",
+  "starting_points": 10,
+  "main_menu_map": "L_MainMenu",
+  "rooms": [
+    {
+      "level_index": 0,
+      "map_name": "L_Level00",
+      "map_path": "/Game/Maps/L_Level00",
+      "room_id": "L00_TheBeginning",
+      "room_display_name": "Level 00: The Beginning",
+      "room_objective": "Transform the X bridge to Blue [2 + LMB] and cross the chasm to the exit.",
+      "allowed_properties": ["Blue"],
+      "completion_reward_points": 1,
+      "entry_tutorial_id": "Tut_BlueSupport",
+      "recipe_file": "Campaign/L_Level00.json",
+      "planned_entry_tuple": ["Neutral", "Neutral", "Neutral"],
+      "planned_exit_tuple": ["Blue", "Neutral", "Neutral"]
+    }
+  ]
+}
