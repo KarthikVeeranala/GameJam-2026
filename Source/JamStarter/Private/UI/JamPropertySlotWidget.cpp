@@ -191,8 +191,8 @@ void UJamPropertySlotWidget::UpdateAvailabilityVisuals()
 	if (Border_SlotFrame)
 	{
 		const float EffectiveOpacity = bIsAvailable
-			? (bIsSelected ? FMath::Clamp(PanelOpacity, 0.0f, 1.0f) : FMath::Clamp(PanelOpacity * 0.84f, 0.35f, 1.0f))
-			: FMath::Clamp(PanelOpacity * 0.40f, 0.2f, 1.0f);
+			? (bIsSelected ? FMath::Clamp(PanelOpacity, 0.0f, 1.0f) : FMath::Clamp(PanelOpacity * 0.88f, 0.45f, 1.0f))
+			: FMath::Clamp(PanelOpacity * 0.62f, 0.40f, 1.0f);
 		Border_SlotFrame->SetRenderOpacity(EffectiveOpacity);
 	}
 

@@ -1,0 +1,500 @@
+{
+  "schema_version": 1,
+  "level_id": "L_Level01",
+  "map_path": "/Game/Maps/L_Level01",
+  "title": "Level 01 — The Sealed Passage",
+  "bounds": {
+    "min_x": -1400.0,
+    "max_x": 1000.0,
+    "min_z": -560.0,
+    "max_z": 820.0
+  },
+  "room_manager": {
+    "label": "L01_RoomManager",
+    "position": [-1280.0, 0.0, 180.0],
+    "room_id": "L01_SealedPassage",
+    "room_display_name": "Level 01: The Sealed Passage",
+    "room_objective": "Turn Triangle barriers Red [1 + LMB], shatter both [E], climb the wall stairs [W], and cross X.",
+    "enable_kill_z_failure": true,
+    "kill_z_threshold": -500.0,
+    "override_allowed_properties": true,
+    "allowed_properties": ["Red", "Blue"]
+  },
+  "player_start": {
+    "label": "L01_PlayerStart",
+    "position": [-1250.0, 0.0, 92.0]
+  },
+  "camera": {
+    "label": "L01_RoomCamera",
+    "position": [-200.0, 1250.0, 260.0],
+    "room_min_x": -900.0,
+    "room_max_x": 550.0,
+    "room_min_z": 120.0,
+    "room_max_z": 520.0,
+    "follow_distance_y": 1250.0,
+    "follow_offset_z": 90.0,
+    "overview_distance_y": 2800.0,
+    "overview_offset_z": 240.0,
+    "overview_min_x": -400.0,
+    "overview_max_x": 0.0
+  },
+  "lighting": {
+    "sun_pitch": -46.0,
+    "sun_yaw": -72.0,
+    "sun_intensity": 4.5,
+    "sky_intensity": 2.0
+  },
+  "regions": [
+    {
+      "region_id": "L01_Reg_LowerLeft",
+      "min_x": -1400.0,
+      "max_x": -900.0,
+      "surface_z": 0.0,
+      "kind": "floor"
+    },
+    {
+      "region_id": "L01_Reg_LowerMid",
+      "min_x": -900.0,
+      "max_x": -400.0,
+      "surface_z": 0.0,
+      "kind": "floor",
+      "blocked_by_block_id": "L01_T_BarrierA"
+    },
+    {
+      "region_id": "L01_Reg_UpperLeft",
+      "min_x": -1400.0,
+      "max_x": -900.0,
+      "surface_z": 400.0,
+      "kind": "floor"
+    },
+    {
+      "region_id": "L01_Reg_UpperMid",
+      "min_x": -900.0,
+      "max_x": -400.0,
+      "surface_z": 400.0,
+      "kind": "floor",
+      "blocked_by_block_id": "L01_T_BarrierB"
+    },
+    {
+      "region_id": "L01_Reg_XBridge",
+      "min_x": -400.0,
+      "max_x": 400.0,
+      "surface_z": 400.0,
+      "kind": "bridge",
+      "requires_block_id": "L01_X_Bridge",
+      "required_property": "Blue"
+    },
+    {
+      "region_id": "L01_Reg_Dest",
+      "min_x": 400.0,
+      "max_x": 1000.0,
+      "surface_z": 400.0,
+      "kind": "floor"
+    }
+  ],
+  "floors": [
+    {
+      "label": "L01_Floor_LowerLeft",
+      "min_x": -1400.0,
+      "max_x": -400.0,
+      "min_z": -40.0,
+      "max_z": 0.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L01_Pier_Left",
+      "min_x": -1400.0,
+      "max_x": -400.0,
+      "min_z": -560.0,
+      "max_z": -40.0,
+      "min_y": -95.0,
+      "max_y": 95.0,
+      "material": "wall"
+    },
+    {
+      "label": "L01_Floor_UpperLeft",
+      "min_x": -1400.0,
+      "max_x": -400.0,
+      "min_z": 360.0,
+      "max_z": 400.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L01_Floor_Dest",
+      "min_x": 400.0,
+      "max_x": 1000.0,
+      "min_z": 360.0,
+      "max_z": 400.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L01_Pier_Right",
+      "min_x": 400.0,
+      "max_x": 1000.0,
+      "min_z": -560.0,
+      "max_z": 360.0,
+      "min_y": -95.0,
+      "max_y": 95.0,
+      "material": "wall"
+    }
+  ],
+  "walls": [
+    {
+      "label": "L01_Wall_Left",
+      "min_x": -1540.0,
+      "max_x": -1400.0,
+      "min_z": -560.0,
+      "max_z": 820.0,
+      "min_y": -120.0,
+      "max_y": 120.0,
+      "material": "wall"
+    },
+    {
+      "label": "L01_Wall_Right",
+      "min_x": 1000.0,
+      "max_x": 1140.0,
+      "min_z": -560.0,
+      "max_z": 820.0,
+      "min_y": -120.0,
+      "max_y": 120.0,
+      "material": "wall"
+    },
+    {
+      "label": "L01_Lintel_BarrierA",
+      "min_x": -900.0,
+      "max_x": -800.0,
+      "min_z": 200.0,
+      "max_z": 360.0,
+      "min_y": -90.0,
+      "max_y": 90.0,
+      "material": "wall"
+    },
+    {
+      "label": "L01_Lintel_BarrierB",
+      "min_x": -900.0,
+      "max_x": -800.0,
+      "min_z": 600.0,
+      "max_z": 780.0,
+      "min_y": -90.0,
+      "max_y": 90.0,
+      "material": "wall"
+    },
+    {
+      "label": "L01_Roof_Left",
+      "min_x": -1440.0,
+      "max_x": -1050.0,
+      "min_z": 740.0,
+      "max_z": 820.0,
+      "min_y": -300.0,
+      "max_y": 120.0,
+      "material": "trim"
+    },
+    {
+      "label": "L01_Roof_Mid",
+      "min_x": -480.0,
+      "max_x": 200.0,
+      "min_z": 740.0,
+      "max_z": 820.0,
+      "min_y": -300.0,
+      "max_y": 120.0,
+      "material": "trim"
+    },
+    {
+      "label": "L01_Roof_Right",
+      "min_x": 650.0,
+      "max_x": 1040.0,
+      "min_z": 740.0,
+      "max_z": 820.0,
+      "min_y": -300.0,
+      "max_y": 120.0,
+      "material": "trim"
+    }
+  ],
+  "staircases": [],
+  "wall_stairwells": [
+    {
+      "label": "L01_WallStairwell_A",
+      "bottom_threshold": [-550.0, 0.0, 0.0],
+      "top_threshold": [-1250.0, 0.0, 400.0],
+      "from_region": "L01_Reg_LowerMid",
+      "to_region": "L01_Reg_UpperLeft",
+      "allow_descend_from_top": true,
+      "input_plate_ids": []
+    }
+  ],
+  "doorways": [],
+  "blocks": [
+    {
+      "block_id": "L01_T_BarrierA",
+      "label": "L01_T_BarrierA",
+      "group": "Triangle",
+      "center": [-850.0, 0.0, 100.0],
+      "dimensions": [100.0, 180.0, 200.0],
+      "can_lock": false,
+      "allowed_lock_properties": []
+    },
+    {
+      "block_id": "L01_T_BarrierB",
+      "label": "L01_T_BarrierB",
+      "group": "Triangle",
+      "center": [-850.0, 0.0, 500.0],
+      "dimensions": [100.0, 180.0, 200.0],
+      "can_lock": false,
+      "allowed_lock_properties": []
+    },
+    {
+      "block_id": "L01_X_Bridge",
+      "label": "L01_X_Bridge",
+      "group": "X",
+      "center": [0.0, 0.0, 350.0],
+      "dimensions": [800.0, 180.0, 100.0],
+      "can_lock": false,
+      "allowed_lock_properties": []
+    }
+  ],
+  "plates": [],
+  "gates": [],
+  "hazards": [
+    {
+      "label": "L01_Hazard_Chasm",
+      "center": [0.0, 0.0, -420.0],
+      "extent": [380.0, 140.0, 40.0],
+      "show_visual": false
+    }
+  ],
+  "tutorials": [
+    {
+      "label": "L01_Tutorial_RedDestruct",
+      "tutorial_id": "Tut_RedDestruct",
+      "position": [-1100.0, 0.0, 90.0],
+      "extent": [80.0, 100.0, 110.0]
+    }
+  ],
+  "exit": {
+    "label": "L01_Exit",
+    "position": [800.0, 0.0, 400.0],
+    "next_map_name": "L_Level02",
+    "require_grounded": true,
+    "completion_bonus_points": 1
+  },
+  "architecture_decor": [
+    {
+      "type": "back_wall",
+      "label": "L01_Decor_BackWall",
+      "min_x": -1440.0,
+      "max_x": 1040.0,
+      "min_z": -600.0,
+      "max_z": 780.0,
+      "min_y": -320.0,
+      "max_y": -280.0,
+      "material": "wall"
+    },
+    {
+      "type": "chasm_abyss_floor",
+      "label": "L01_Decor_ChasmBottom",
+      "min_x": -1440.0,
+      "max_x": 1040.0,
+      "min_z": -600.0,
+      "max_z": -560.0,
+      "min_y": -280.0,
+      "max_y": 100.0,
+      "material": "trim"
+    },
+    {
+      "type": "recess_bay",
+      "label": "L01_Decor_Recess_Lower",
+      "min_x": -1340.0,
+      "max_x": -460.0,
+      "min_z": 20.0,
+      "max_z": 340.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "recess_bay",
+      "label": "L01_Decor_Recess_Upper",
+      "min_x": -1340.0,
+      "max_x": -460.0,
+      "min_z": 420.0,
+      "max_z": 720.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "recess_bay",
+      "label": "L01_Decor_Recess_Chasm",
+      "min_x": -300.0,
+      "max_x": 300.0,
+      "min_z": 120.0,
+      "max_z": 700.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "recess_bay",
+      "label": "L01_Decor_Recess_Right",
+      "min_x": 460.0,
+      "max_x": 940.0,
+      "min_z": 420.0,
+      "max_z": 720.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "pillar",
+      "label": "L01_Decor_Pillar_1",
+      "position": [-1360.0, -135.0, 380.0],
+      "scale": [1.0, 1.0, 1.9]
+    },
+    {
+      "type": "pillar",
+      "label": "L01_Decor_Pillar_2",
+      "position": [-410.0, -135.0, 380.0],
+      "scale": [1.0, 1.0, 1.9]
+    },
+    {
+      "type": "pillar",
+      "label": "L01_Decor_Pillar_3",
+      "position": [410.0, -135.0, 570.0],
+      "scale": [1.0, 1.0, 0.9]
+    },
+    {
+      "type": "pillar",
+      "label": "L01_Decor_Pillar_4",
+      "position": [960.0, -135.0, 570.0],
+      "scale": [1.0, 1.0, 0.9]
+    },
+    {
+      "type": "archway",
+      "label": "L01_Decor_EntryArch",
+      "position": [-1250.0, -110.0, 150.0],
+      "scale": [1.0, 1.0, 1.0]
+    },
+    {
+      "type": "archway",
+      "label": "L01_Decor_ExitArch",
+      "position": [800.0, -110.0, 550.0],
+      "scale": [1.0, 1.0, 1.0]
+    },
+    {
+      "type": "ledge_moulding",
+      "label": "L01_Decor_LowerTrim",
+      "min_x": -1400.0,
+      "max_x": -400.0,
+      "min_z": -48.0,
+      "max_z": 0.0,
+      "min_y": 98.0,
+      "max_y": 116.0,
+      "material": "trim"
+    },
+    {
+      "type": "ledge_moulding",
+      "label": "L01_Decor_UpperTrim",
+      "min_x": -1400.0,
+      "max_x": -400.0,
+      "min_z": 352.0,
+      "max_z": 400.0,
+      "min_y": 98.0,
+      "max_y": 116.0,
+      "material": "trim"
+    },
+    {
+      "type": "ledge_moulding",
+      "label": "L01_Decor_RightTrim",
+      "min_x": 400.0,
+      "max_x": 1000.0,
+      "min_z": 352.0,
+      "max_z": 400.0,
+      "min_y": 98.0,
+      "max_y": 116.0,
+      "material": "trim"
+    }
+  ],
+  "walkthroughs": [
+    {
+      "name": "intended_direct",
+      "category": "Direct",
+      "entry_tuple": ["Blue", "Neutral", "Neutral"],
+      "entry_points": 10,
+      "expected_cost": 1,
+      "expected_exit_tuple": ["Blue", "Red", "Neutral"],
+      "steps": [
+        {
+          "action": "walk_to",
+          "region_id": "L01_Reg_LowerLeft",
+          "x": -960.0,
+          "z": 92.0
+        },
+        {
+          "action": "aim_and_transform",
+          "target_block_id": "L01_T_BarrierA",
+          "target_property": "Red",
+          "from_x": -960.0,
+          "from_z": 92.0,
+          "aim_point": [-900.0, 0.0, 90.0]
+        },
+        {
+          "action": "interact_red",
+          "target_block_id": "L01_T_BarrierA",
+          "from_x": -960.0,
+          "from_z": 92.0,
+          "aim_point": [-900.0, 0.0, 90.0]
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L01_Reg_LowerMid",
+          "x": -550.0,
+          "z": 92.0
+        },
+        {
+          "action": "stairwell_traverse",
+          "stairwell_id": "L01_WallStairwell_A",
+          "direction": "up",
+          "target_region": "L01_Reg_UpperLeft",
+          "x": -1250.0,
+          "z": 492.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L01_Reg_UpperLeft",
+          "x": -960.0,
+          "z": 492.0
+        },
+        {
+          "action": "interact_red",
+          "target_block_id": "L01_T_BarrierB",
+          "from_x": -960.0,
+          "from_z": 492.0,
+          "aim_point": [-900.0, 0.0, 490.0]
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L01_Reg_UpperMid",
+          "x": -450.0,
+          "z": 492.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L01_Reg_XBridge",
+          "x": 0.0,
+          "z": 492.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L01_Reg_Dest",
+          "x": 800.0,
+          "z": 492.0
+        },
+        {
+          "action": "enter_exit"
+        }
+      ]
+    }
+  ]
+}

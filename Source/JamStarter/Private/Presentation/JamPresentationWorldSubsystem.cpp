@@ -210,6 +210,10 @@ void UJamPresentationWorldSubsystem::SetupCharacterVisuals(AJamPuzzleCharacter* 
 	}
 
 	SuppressDefaultDebugLaserMesh(PuzzleChar);
+	if (UManipulationComponent* Manip = PuzzleChar->GetManipulationComponent())
+	{
+		Manip->SetSuppressLegacyLaserBeamMesh(true);
+	}
 
 	SkelComp->SetSkeletalMesh(BotMesh);
 	SkelComp->SetRelativeLocation(FVector(0.0f, 0.0f, -90.0f));
@@ -556,7 +560,7 @@ void UJamPresentationWorldSubsystem::RefreshHandLaserVisual(AJamPuzzleCharacter*
 	}
 
 	const UManipulationComponent* Manip = PuzzleChar->GetManipulationComponent();
-	if (!Manip || Manip->IsManipulationLocked() || Manip->IsHoldingBlock() || PuzzleChar->IsTraversingWallStairwell())
+	if (!Manip || !bHasTarget || Manip->IsManipulationLocked() || Manip->IsHoldingBlock() || PuzzleChar->IsTraversingWallStairwell())
 	{
 		HideHandLaserVisual();
 		return;
@@ -576,7 +580,7 @@ void UJamPresentationWorldSubsystem::RefreshHandLaserVisual(AJamPuzzleCharacter*
 
 	FVector VisualEnd = AuthoritativeEnd;
 	const float RawLen = FVector::Dist(HandMuzzle, VisualEnd);
-	if (RawLen < 8.0f)
+	if (AuthoritativeEnd.IsNearlyZero(1.0f) || RawLen < 8.0f)
 	{
 		HideHandLaserVisual();
 		return;
@@ -617,7 +621,7 @@ void UJamPresentationWorldSubsystem::RefreshHandLaserVisual(AJamPuzzleCharacter*
 	const FLinearColor PropColor = GetLinearColorForProperty(ActiveProperty);
 	const bool bTargetReachableValid = bHasTarget && bTargetValid && !bVisuallyBlocked;
 	const float FacingSignX = (CurrentMeshYaw < 0.0f) ? 1.0f : -1.0f;
-	if (!bHasTarget && !bVisuallyBlocked && ((VisualEnd.X - HandMuzzle.X) * FacingSignX < -8.0f))
+	if (!bHasTarget && (((VisualEnd.X - HandMuzzle.X) * FacingSignX < 8.0f) || ((AuthoritativeEnd.X - HandMuzzle.X) * FacingSignX < 8.0f)))
 	{
 		HideHandLaserVisual();
 		return;

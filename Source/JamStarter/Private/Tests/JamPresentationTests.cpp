@@ -15,6 +15,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/JamPuzzleCharacter.h"
+#include "Player/JamPuzzlePlayerController.h"
 #include "Player/ManipulationComponent.h"
 #include "Presentation/JamCapsuleBotAnimInstance.h"
 #include "Presentation/JamMusicSubsystem.h"
@@ -22,9 +23,14 @@
 #include "Presentation/JamPresentationTypes.h"
 #include "Presentation/JamPresentationWorldSubsystem.h"
 #include "World/PropertyBlock.h"
+#include "World/PuzzlePressurePlate.h"
+#include "World/RoomExitActor.h"
 #include "World/RoomManager.h"
+#include "World/WallStairwellActor.h"
 #include "UI/JamCinematicOverlayWidget.h"
+#include "UI/JamControlsScreenWidget.h"
 #include "UI/JamCreditsWidget.h"
+#include "UI/JamGameHUDWidget.h"
 #include "UI/JamMainMenuMode.h"
 #include "UI/JamMainMenuWidget.h"
 #include "UI/JamRoomCompleteScreenWidget.h"
@@ -32,6 +38,7 @@
 #include "UI/JamSettingsWidget.h"
 #include "Camera/CameraActor.h"
 #include "DrawDebugHelpers.h"
+#include "Framework/Application/SlateApplication.h"
 #include "UnrealClient.h"
 
 namespace JamPresentationTestHelpers
@@ -429,6 +436,7 @@ public:
 					{
 						if (UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
 						{
+							RunSub->ConfigureCampaignRooms({});
 							RunSub->ResetRunState();
 						}
 					}
@@ -733,6 +741,7 @@ public:
 					{
 						if (UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
 						{
+							RunSub->ResetCampaignRoomsToDefault();
 							RunSub->ResetRunState();
 						}
 					}
@@ -779,6 +788,776 @@ bool FJamPresentationStageABTest::RunTest(const FString& Parameters)
 {
 	AutomationOpenMap(TEXT("/Game/Maps/L_ArchitecturePrototype"));
 	ADD_LATENT_AUTOMATION_COMMAND(FPresentationVisualCaptureCommand(this, 4));
+	ADD_LATENT_AUTOMATION_COMMAND(FExitGameCommand());
+	return true;
+}
+
+// =============================================================================
+// Production Campaign Thumbnail Capturer (JAM_THUMB_DIR env var)
+// =============================================================================
+class FCaptureProductionThumbnailsCommand : public IAutomationLatentCommand
+{
+public:
+	explicit FCaptureProductionThumbnailsCommand(FAutomationTestBase* InTest)
+		: Test(InTest)
+	{
+	}
+
+	virtual bool Update() override
+	{
+		const FString OutDir = FPlatformMisc::GetEnvironmentVariable(TEXT("JAM_THUMB_DIR"));
+		if (OutDir.IsEmpty())
+		{
+			return true;
+		}
+
+		UWorld* World = JamPresentationTestHelpers::FindGameOrPIEWorld();
+		if (!World)
+		{
+			return false;
+		}
+
+		static const TCHAR* Maps[8] = {
+			TEXT("L_Level00"), TEXT("L_Level01"), TEXT("L_Level02"), TEXT("L_Level03"),
+			TEXT("L_Level04"), TEXT("L_Level05"), TEXT("L_Level06"), TEXT("L_Level07")
+		};
+
+		if (Index >= 8)
+		{
+			return true;
+		}
+
+		const FString CurLevel = UGameplayStatics::GetCurrentLevelName(World, true);
+		if (CurLevel != Maps[Index])
+		{
+			if (!bMapRequested)
+			{
+				bMapRequested = true;
+				UGameplayStatics::OpenLevel(World, FName(Maps[Index]));
+			}
+			return false;
+		}
+
+		AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(UGameplayStatics::GetPlayerController(World, 0));
+		ARoomManager* RM = ARoomManager::FindForWorld(World);
+		if (!PC || !RM || !PC->GetGameplayHUDWidget())
+		{
+			return false;
+		}
+
+		++WaitFrames;
+		if (WaitFrames == 2)
+		{
+			if (GEngine)
+			{
+				GEngine->Exec(World, TEXT("DisableAllScreenMessages"));
+				GEngine->Exec(World, TEXT("r.MotionBlurQuality 0"));
+			}
+			FSlateApplication::Get().SetAllUserFocusToGameViewport();
+			PC->GetGameplayHUDWidget()->SetVisibility(ESlateVisibility::Collapsed);
+			if (!PC->IsCameraOverviewActive())
+			{
+				PC->ToggleCameraOverview();
+			}
+		}
+		if (WaitFrames == 44)
+		{
+			const FString FilePath = FPaths::Combine(OutDir, FString::Printf(TEXT("T_Thumb_Chamber%02d.png"), Index));
+			FScreenshotRequest::RequestScreenshot(FilePath, false, false);
+		}
+		if (WaitFrames >= 52)
+		{
+			++Index;
+			WaitFrames = 0;
+			bMapRequested = false;
+		}
+		return false;
+	}
+
+private:
+	FAutomationTestBase* Test;
+	int32 Index = 0;
+	int32 WaitFrames = 0;
+	bool bMapRequested = false;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamCaptureProductionThumbnailsTest,
+	"JamStarter.Presentation.CaptureProductionThumbnails",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamCaptureProductionThumbnailsTest::RunTest(const FString& Parameters)
+{
+	if (FPlatformMisc::GetEnvironmentVariable(TEXT("JAM_THUMB_DIR")).IsEmpty())
+	{
+		return true;
+	}
+	AutomationOpenMap(TEXT("/Game/Maps/L_Level00"));
+	ADD_LATENT_AUTOMATION_COMMAND(FCaptureProductionThumbnailsCommand(this));
+	ADD_LATENT_AUTOMATION_COMMAND(FExitGameCommand());
+	return true;
+}
+
+// =============================================================================
+// Stage F — Integrated 8-Chamber Production Campaign Visual & Functional Suite
+// =============================================================================
+class FStageFProductionShowcaseCommand : public IAutomationLatentCommand
+{
+public:
+	explicit FStageFProductionShowcaseCommand(FAutomationTestBase* InTest)
+		: Test(InTest)
+	{
+	}
+
+	bool CaptureUIOrWorld(UWorld* World, const FString& RelName, int32 TriggerFrame = 8, int32 EndFrame = 16)
+	{
+		const FString ShotDir = FPlatformMisc::GetEnvironmentVariable(TEXT("JAM_STAGEF_DIR"));
+		if (ShotDir.IsEmpty())
+		{
+			return true;
+		}
+		if (CaptureTicks == 0)
+		{
+			if (GEngine)
+			{
+				GEngine->Exec(World, TEXT("DisableAllScreenMessages"));
+				GEngine->Exec(World, TEXT("r.MotionBlurQuality 0"));
+			}
+			FSlateApplication::Get().SetAllUserFocusToGameViewport();
+		}
+		++CaptureTicks;
+		if (CaptureTicks == TriggerFrame)
+		{
+			FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotDir, RelName), true, false);
+		}
+		if (CaptureTicks >= EndFrame)
+		{
+			CaptureTicks = 0;
+			return true;
+		}
+		return false;
+	}
+
+	bool WaitForLevel(UWorld* World, const FString& ExpectedName)
+	{
+		if (UGameplayStatics::GetCurrentLevelName(World, true) != ExpectedName)
+		{
+			++StageWaitTicks;
+			if (StageWaitTicks > 360)
+			{
+				Test->AddError(FString::Printf(TEXT("[StageF Step %d] Timed out waiting for %s (cur=%s)"),
+					Step, *ExpectedName, *UGameplayStatics::GetCurrentLevelName(World, true)));
+				Step = 999;
+				return true;
+			}
+			return false;
+		}
+		StageWaitTicks = 0;
+		return true;
+	}
+
+	static APropertyBlock* FindBlockByGroup(UWorld* World, EPuzzleGroup Group)
+	{
+		for (TActorIterator<APropertyBlock> It(World); It; ++It)
+		{
+			if (It->GetGroup() == Group && It->IsAlive())
+			{
+				return *It;
+			}
+		}
+		return nullptr;
+	}
+
+	virtual bool Update() override
+	{
+		UWorld* World = JamPresentationTestHelpers::FindGameOrPIEWorld();
+		if (!World || Step >= 999)
+		{
+			return Step >= 999;
+		}
+
+		UGameInstance* GI = World->GetGameInstance();
+		UJamRunSubsystem* RunSub = GI ? GI->GetSubsystem<UJamRunSubsystem>() : nullptr;
+		UJamPresentationSubsystem* Pres = GI ? GI->GetSubsystem<UJamPresentationSubsystem>() : nullptr;
+		if (!RunSub || !Pres)
+		{
+			return false;
+		}
+
+		// Step 0: Main Menu (clear save), Controls, Settings, Credits, then launch New Journey -> L_Level00
+		if (Step == 0)
+		{
+			if (!WaitForLevel(World, TEXT("L_MainMenu"))) return Step >= 999;
+			AJamMainMenuPlayerController* PC = Cast<AJamMainMenuPlayerController>(UGameplayStatics::GetPlayerController(World, 0));
+			UJamMainMenuWidget* MenuW = PC ? Cast<UJamMainMenuWidget>(PC->GetMainMenuWidget()) : nullptr;
+			if (!PC || !MenuW) return false;
+
+			if (SubStep == 0)
+			{
+				RunSub->ResetCampaignRoomsToDefault();
+				Pres->ClearCampaignSave();
+				MenuW->RefreshSaveDependentActions();
+				Test->TestEqual(TEXT("[StageE] Production campaign has 8 chambers"), RunSub->GetTotalRoomCount(), 8);
+				if (CaptureUIOrWorld(World, TEXT("01_main_menu.png")))
+				{
+					MenuW->ShowControlsScreen(true);
+					SubStep = 1;
+				}
+				return false;
+			}
+			if (SubStep == 1)
+			{
+				if (CaptureUIOrWorld(World, TEXT("02_controls.png")))
+				{
+					MenuW->ShowSettingsScreen(true);
+					SubStep = 2;
+				}
+				return false;
+			}
+			if (SubStep == 2)
+			{
+				if (CaptureUIOrWorld(World, TEXT("03_settings.png")))
+				{
+					MenuW->ShowCreditsScreen(true);
+					SubStep = 3;
+				}
+				return false;
+			}
+			if (SubStep == 3)
+			{
+				if (CaptureUIOrWorld(World, TEXT("04_credits.png")))
+				{
+					MenuW->ShowCreditsScreen(false);
+					Test->TestTrue(TEXT("[StageE] StartNewJourney launches production campaign"), Pres->StartNewJourney(false, true));
+					Test->TestTrue(TEXT("[StageE] ShouldRequireConfirmationToAdvance enabled"), RunSub->ShouldRequireConfirmationToAdvance());
+					SubStep = 0;
+					Step = 1;
+				}
+				return false;
+			}
+		}
+
+		// Step 1: L_Level00 — Tutorial modal + Blue-only HUD + hand Blue laser + Chamber Complete (reward once + Continue Journey -> L_Level01)
+		if (Step == 1)
+		{
+			if (!WaitForLevel(World, TEXT("L_Level00"))) return Step >= 999;
+			AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(UGameplayStatics::GetPlayerController(World, 0));
+			AJamPuzzleCharacter* Char = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0));
+			UJamGameHUDWidget* HUD = PC ? Cast<UJamGameHUDWidget>(PC->GetGameplayHUDWidget()) : nullptr;
+			UManipulationComponent* Manip = Char ? Char->GetManipulationComponent() : nullptr;
+			UJamPresentationWorldSubsystem* WorldPres = World->GetSubsystem<UJamPresentationWorldSubsystem>();
+			if (!PC || !Char || !HUD || !Manip || !WorldPres) return false;
+
+			if (SubStep == 0)
+			{
+				++ActionTicks;
+				if (ActionTicks < 6) return false;
+				Test->TestTrue(TEXT("[StageE] L_Level00 opens with Tut_BlueSupport tutorial active"), RunSub->IsTutorialModalActive());
+				if (CaptureUIOrWorld(World, TEXT("05_tutorial_L00.png")))
+				{
+					RunSub->DismissActiveTutorial();
+					ActionTicks = 0;
+					SubStep = 1;
+				}
+				return false;
+			}
+			if (SubStep == 1)
+			{
+				if (ActionTicks == 0)
+				{
+					const uint8 Mask = Manip->GetAllowedPropertiesMask();
+					Test->TestFalse(TEXT("[StageE] Red locked in L_Level00"), (Mask & JamPuzzleUtils::PropertyToMaskBit(EPuzzleProperty::Red)) != 0);
+					Test->TestTrue(TEXT("[StageE] Blue allowed in L_Level00"), (Mask & JamPuzzleUtils::PropertyToMaskBit(EPuzzleProperty::Blue)) != 0);
+					Test->TestFalse(TEXT("[StageE] Green locked in L_Level00"), (Mask & JamPuzzleUtils::PropertyToMaskBit(EPuzzleProperty::Green)) != 0);
+					Manip->SelectProperty(EPuzzleProperty::Blue);
+					++ActionTicks;
+				}
+				if (CaptureUIOrWorld(World, TEXT("06_hud_L00_blue_only.png")))
+				{
+					ActionTicks = 0;
+					SubStep = 2;
+				}
+				return false;
+			}
+			if (SubStep == 2)
+			{
+				APropertyBlock* XBlock = FindBlockByGroup(World, EPuzzleGroup::X);
+				if (XBlock)
+				{
+					const FVector TargetLoc = XBlock->GetActorLocation();
+					const float LeftEdgeX = TargetLoc.X - XBlock->GetBlockDimensions().X * 0.5f;
+					if (CaptureTicks == 0)
+					{
+						Char->SetActorLocation(FVector(LeftEdgeX - 65.0f, 0.0f, Char->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+						Manip->SelectProperty(EPuzzleProperty::Blue);
+					}
+					Manip->UpdateTargetingFromWorldRay(FVector(LeftEdgeX + 45.0f, 800.0f, TargetLoc.Z + 10.0f), FVector(0.0f, -1.0f, 0.0f));
+				}
+				if (CaptureUIOrWorld(World, TEXT("07_laser_blue_L00.png"), 12, 18))
+				{
+					Test->TestTrue(TEXT("[StageE] Confirm X->Blue in L_Level00"), Manip->ConfirmManipulation());
+					ARoomExitActor* ExitActor = nullptr;
+					for (TActorIterator<ARoomExitActor> It(World); It; ++It) { ExitActor = *It; break; }
+					const int32 PreCompletePts = RunSub->GetManipulationPoints();
+					Test->TestTrue(TEXT("[StageE] Trigger L_Level00 completion with confirmation"), RunSub->TriggerRoomCompletion(ExitActor, NAME_None, 0));
+					Test->TestFalse(TEXT("[StageE] Repeat completion rejected (reward granted once)"), RunSub->TriggerRoomCompletion(ExitActor, NAME_None, 0));
+					Test->TestEqual(TEXT("[StageE] Completion reward (+1) granted exactly once"), RunSub->GetManipulationPoints(), PreCompletePts + 1);
+					SubStep = 3;
+				}
+				return false;
+			}
+			if (SubStep == 3)
+			{
+				if (CaptureUIOrWorld(World, TEXT("08_chamber_complete_L00.png")))
+				{
+					Test->TestTrue(TEXT("[StageE] AdvanceFromCompletedRoom advances L_Level00 -> L_Level01"), RunSub->AdvanceFromCompletedRoom());
+					SubStep = 0;
+					Step = 2;
+				}
+				return false;
+			}
+		}
+
+		// Step 2: L_Level01 — Character showcase (collision, left/right, jump/land), Red laser + Shatter + Stairwell + Pause menu -> Open L_Level02
+		if (Step == 2)
+		{
+			if (!WaitForLevel(World, TEXT("L_Level01"))) return Step >= 999;
+			AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(UGameplayStatics::GetPlayerController(World, 0));
+			AJamPuzzleCharacter* Char = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0));
+			UManipulationComponent* Manip = Char ? Char->GetManipulationComponent() : nullptr;
+			if (!PC || !Char || !Manip) return false;
+
+			if (RunSub->IsTutorialModalActive())
+			{
+				RunSub->DismissActiveTutorial();
+			}
+			if (SubStep == 0)
+			{
+				if (ActionTicks == 0)
+				{
+					SafeStartLoc_L01 = Char->GetActorLocation();
+					if (GEngine && GEngine->GameViewport)
+					{
+						GEngine->GameViewport->EngineShowFlags.SetCollision(true);
+					}
+				}
+				++ActionTicks;
+				DrawDebugCapsule(World, Char->GetActorLocation(), 90.0f, 42.0f, FQuat::Identity, FColor::Cyan, false, 0.25f, 1, 2.0f);
+				if (ActionTicks < 6) return false;
+				if (CaptureUIOrWorld(World, TEXT("09_char_idle_right_collision.png"), 4, 9))
+				{
+					if (GEngine && GEngine->GameViewport) GEngine->GameViewport->EngineShowFlags.SetCollision(false);
+					ActionTicks = 0;
+					SubStep = 1;
+				}
+				return false;
+			}
+			if (SubStep == 1)
+			{
+				++ActionTicks;
+				Char->AddMovementInput(FVector(-1.0f, 0.0f, 0.0f), 1.0f);
+				if (ActionTicks < 8) return false;
+				if (CaptureUIOrWorld(World, TEXT("10_char_walk_left.png"), 3, 7))
+				{
+					ActionTicks = 0;
+					SubStep = 2;
+				}
+				return false;
+			}
+			if (SubStep == 2)
+			{
+				++ActionTicks;
+				Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+				if (ActionTicks < 8) return false;
+				if (CaptureUIOrWorld(World, TEXT("11_char_idle_left.png"), 3, 7))
+				{
+					ActionTicks = 0;
+					SubStep = 3;
+				}
+				return false;
+			}
+			if (SubStep == 3)
+			{
+				++ActionTicks;
+				Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
+				if (ActionTicks < 8) return false;
+				if (CaptureUIOrWorld(World, TEXT("12_char_walk_right.png"), 3, 7))
+				{
+					ActionTicks = 0;
+					SubStep = 4;
+				}
+				return false;
+			}
+			if (SubStep == 4)
+			{
+				++ActionTicks;
+				if (ActionTicks == 1)
+				{
+					Char->SetActorLocation(SafeStartLoc_L01, false, nullptr, ETeleportType::TeleportPhysics);
+					Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+					Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
+					Char->Jump();
+				}
+				if (ActionTicks < 6) return false;
+				if (CaptureUIOrWorld(World, TEXT("13_char_jump_air.png"), 2, 5))
+				{
+					ActionTicks = 0;
+					SubStep = 5;
+				}
+				return false;
+			}
+			if (SubStep == 5)
+			{
+				++ActionTicks;
+				if ((!Char->GetCharacterMovement()->IsFalling() && ActionTicks >= 4) || ActionTicks >= 160)
+				{
+					if (CaptureUIOrWorld(World, TEXT("14_char_land.png"), 3, 7))
+					{
+						ActionTicks = 0;
+						SubStep = 6;
+					}
+				}
+				return false;
+			}
+			if (SubStep == 6)
+			{
+				APropertyBlock* TriBlock = FindBlockByGroup(World, EPuzzleGroup::Triangle);
+				if (TriBlock)
+				{
+					const FVector TL = TriBlock->GetActorLocation();
+					if (ActionTicks == 0)
+					{
+						Char->SetActorLocation(FVector(TL.X - 180.0f, 0.0f, SafeStartLoc_L01.Z), false, nullptr, ETeleportType::TeleportPhysics);
+						++ActionTicks;
+					}
+					Manip->SelectProperty(EPuzzleProperty::Red);
+					Manip->UpdateTargetingFromWorldRay(FVector(TL.X, 800.0f, TL.Z), FVector(0.0f, -1.0f, 0.0f));
+				}
+				if (CaptureUIOrWorld(World, TEXT("15_laser_red_L01.png"), 12, 18))
+				{
+					if (TriBlock && Manip->ConfirmManipulation())
+					{
+						Char->SetActorLocation(FVector(TriBlock->GetActorLocation().X - TriBlock->GetBlockDimensions().X * 0.5f - 52.0f, 0.0f, TriBlock->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+						Manip->Interact();
+					}
+					ActionTicks = 0;
+					SubStep = 7;
+				}
+				return false;
+			}
+			if (SubStep == 7)
+			{
+				if (CaptureUIOrWorld(World, TEXT("16_red_shatter_L01.png"), 2, 7))
+				{
+					AWallStairwellActor* Stair = nullptr;
+					for (TActorIterator<AWallStairwellActor> It(World); It; ++It) { Stair = *It; break; }
+					if (Stair)
+					{
+						const FVector Bot = Stair->GetBottomThresholdWorld();
+						Char->SetActorLocation(FVector(Bot.X, 0.0f, Bot.Z + 90.0f), false, nullptr, ETeleportType::TeleportPhysics);
+						Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
+						Char->TryEnterWallStairwell(true);
+					}
+					SubStep = 8;
+				}
+				return false;
+			}
+			if (SubStep == 8)
+			{
+				++ActionTicks;
+				if (ActionTicks < 6) return false;
+				if (CaptureUIOrWorld(World, TEXT("17_char_stairwell_L01.png"), 3, 7))
+				{
+					PC->RequestPauseGame();
+					ActionTicks = 0;
+					SubStep = 9;
+				}
+				return false;
+			}
+			if (SubStep == 9)
+			{
+				if (CaptureUIOrWorld(World, TEXT("18_pause_menu.png"), 6, 12))
+				{
+					PC->RequestResumeGame();
+					UGameplayStatics::OpenLevel(World, TEXT("L_Level02"));
+					SubStep = 0;
+					Step = 3;
+				}
+				return false;
+			}
+		}
+
+		// Step 3: L_Level02 — All 3 properties HUD + Target Preview + Green laser & push/pull + invalid OOR -> Open L_Level04
+		if (Step == 3)
+		{
+			if (!WaitForLevel(World, TEXT("L_Level02"))) return Step >= 999;
+			AJamPuzzleCharacter* Char = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0));
+			UManipulationComponent* Manip = Char ? Char->GetManipulationComponent() : nullptr;
+			if (!Char || !Manip) return false;
+
+			if (RunSub->IsTutorialModalActive())
+			{
+				RunSub->DismissActiveTutorial();
+			}
+			APropertyBlock* CircleBlock = FindBlockByGroup(World, EPuzzleGroup::Circle);
+			if (SubStep == 0)
+			{
+				if (CircleBlock)
+				{
+					const FVector CL = CircleBlock->GetActorLocation();
+					if (ActionTicks == 0)
+					{
+						const uint8 Mask = Manip->GetAllowedPropertiesMask();
+						Test->TestTrue(TEXT("[StageE] All 3 properties unlocked in L_Level02"),
+							(Mask & JamPuzzleUtils::AllPropertiesMask) == JamPuzzleUtils::AllPropertiesMask);
+						Char->SetActorLocation(FVector(CL.X - 180.0f, 0.0f, CL.Z), false, nullptr, ETeleportType::TeleportPhysics);
+						++ActionTicks;
+					}
+					Manip->SelectProperty(EPuzzleProperty::Green);
+					Manip->UpdateTargetingFromWorldRay(FVector(CL.X, 800.0f, CL.Z), FVector(0.0f, -1.0f, 0.0f));
+				}
+				if (CaptureUIOrWorld(World, TEXT("19_hud_L02_all_props_preview.png"), 12, 18))
+				{
+					if (CircleBlock && Manip->ConfirmManipulation())
+					{
+						Char->SetActorLocation(FVector(CircleBlock->GetActorLocation().X - CircleBlock->GetBlockDimensions().X * 0.5f - 52.0f, 0.0f, CircleBlock->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+						Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
+						Manip->Interact();
+					}
+					ActionTicks = 0;
+					SubStep = 1;
+				}
+				return false;
+			}
+			if (SubStep == 1)
+			{
+				++ActionTicks;
+				Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
+				if (ActionTicks < 6) return false;
+				if (CaptureUIOrWorld(World, TEXT("20_green_push_L02.png"), 3, 7))
+				{
+					ActionTicks = 0;
+					SubStep = 2;
+				}
+				return false;
+			}
+			if (SubStep == 2)
+			{
+				++ActionTicks;
+				Char->AddMovementInput(FVector(-1.0f, 0.0f, 0.0f), 1.0f);
+				if (ActionTicks < 6) return false;
+				if (CaptureUIOrWorld(World, TEXT("21_green_pull_L02.png"), 3, 7))
+				{
+					if (Manip->IsHoldingBlock()) Manip->Interact();
+					APropertyBlock* FarBlock = FindBlockByGroup(World, EPuzzleGroup::X);
+					if (!FarBlock) FarBlock = CircleBlock;
+					if (FarBlock)
+					{
+						const FVector FB = FarBlock->GetActorLocation();
+						Char->SetActorLocation(FVector(FB.X - 460.0f, 0.0f, Char->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+						Manip->UpdateTargetingFromWorldRay(FVector(FB.X, 800.0f, FB.Z), FVector(0.0f, -1.0f, 0.0f));
+					}
+					ActionTicks = 0;
+					SubStep = 3;
+				}
+				return false;
+			}
+			if (SubStep == 3)
+			{
+				APropertyBlock* FarBlock = FindBlockByGroup(World, EPuzzleGroup::X);
+				if (!FarBlock) FarBlock = CircleBlock;
+				if (FarBlock)
+				{
+					const FVector FB = FarBlock->GetActorLocation();
+					Manip->UpdateTargetingFromWorldRay(FVector(FB.X, 800.0f, FB.Z), FVector(0.0f, -1.0f, 0.0f));
+				}
+				if (CaptureUIOrWorld(World, TEXT("22_laser_invalid_oor.png"), 12, 18))
+				{
+					UGameplayStatics::OpenLevel(World, TEXT("L_Level04"));
+					SubStep = 0;
+					Step = 4;
+				}
+				return false;
+			}
+		}
+
+		// Step 4: L_Level04 — Timed Plate HUD -> Open L_Level07
+		if (Step == 4)
+		{
+			if (!WaitForLevel(World, TEXT("L_Level04"))) return Step >= 999;
+			AJamPuzzleCharacter* Char = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0));
+			UManipulationComponent* Manip = Char ? Char->GetManipulationComponent() : nullptr;
+			if (!Char || !Manip) return false;
+
+			if (RunSub->IsTutorialModalActive())
+			{
+				RunSub->DismissActiveTutorial();
+			}
+			if (ActionTicks == 0)
+			{
+				APuzzlePressurePlate* TimedPlate = nullptr;
+				for (TActorIterator<APuzzlePressurePlate> It(World); It; ++It)
+				{
+					if (It->GetPlateMode() == EPressurePlateMode::Timed) { TimedPlate = *It; break; }
+				}
+				if (RunSub->IsTutorialModalActive())
+			{
+				RunSub->DismissActiveTutorial();
+			}
+			APropertyBlock* CircleBlock = FindBlockByGroup(World, EPuzzleGroup::Circle);
+				if (TimedPlate && CircleBlock)
+				{
+					if (RunSub->GetGroupProperty(EPuzzleGroup::Circle) != EPuzzleProperty::Green)
+					{
+						Manip->SelectProperty(EPuzzleProperty::Green);
+						Manip->UpdateTargetingFromWorldRay(CircleBlock->GetActorLocation() + FVector(0, 800, 0), FVector(0, -1, 0));
+						Manip->ConfirmManipulation();
+					}
+					CircleBlock->SetActorLocation(TimedPlate->GetActorLocation() + FVector(0.0f, 0.0f, CircleBlock->GetBlockDimensions().Z * 0.5f + 2.0f), false, nullptr, ETeleportType::TeleportPhysics);
+					Char->SetActorLocation(TimedPlate->GetActorLocation() + FVector(-140.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+				}
+				++ActionTicks;
+				return false;
+			}
+			if (CaptureUIOrWorld(World, TEXT("23_hud_L04_timed_plate.png"), 5, 10))
+			{
+				ActionTicks = 0;
+				UGameplayStatics::OpenLevel(World, TEXT("L_Level07"));
+				Step = 5;
+			}
+			return false;
+		}
+
+		// Step 5: L_Level07 — Permanent lock HUD + Journey Complete -> Return to Main Menu (Select Chamber & Replay isolation)
+		if (Step == 5)
+		{
+			if (!WaitForLevel(World, TEXT("L_Level07"))) return Step >= 999;
+			AJamPuzzleCharacter* Char = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0));
+			UManipulationComponent* Manip = Char ? Char->GetManipulationComponent() : nullptr;
+			if (!Char || !Manip) return false;
+
+			if (SubStep == 0)
+			{
+				if (ActionTicks == 0)
+				{
+					APropertyBlock* XBlock = FindBlockByGroup(World, EPuzzleGroup::X);
+					if (XBlock)
+					{
+						Manip->SelectProperty(EPuzzleProperty::Blue);
+						Manip->UpdateTargetingFromWorldRay(XBlock->GetActorLocation() + FVector(0, 800, 0), FVector(0, -1, 0));
+						Manip->ConfirmManipulation();
+					}
+					++ActionTicks;
+				}
+				if (CaptureUIOrWorld(World, TEXT("24_hud_L07_perm_lock.png"), 5, 10))
+				{
+					ARoomExitActor* ExitActor = nullptr;
+					for (TActorIterator<ARoomExitActor> It(World); It; ++It) { ExitActor = *It; break; }
+					Test->TestTrue(TEXT("[StageE] L_Level07 triggers Journey Complete"), RunSub->TriggerRoomCompletion(ExitActor, NAME_None, 0));
+					ActionTicks = 0;
+					SubStep = 1;
+				}
+				return false;
+			}
+			if (SubStep == 1)
+			{
+				if (CaptureUIOrWorld(World, TEXT("25_journey_complete.png"), 6, 12))
+				{
+					SubStep = 0;
+					RunSub->ReturnToMainMenu();
+					Step = 6;
+				}
+				return false;
+			}
+		}
+
+		// Step 6: Back at L_MainMenu — Verify Continue enabled + Select Chamber shows real thumbnails & Verify Replay Isolation!
+		if (Step == 6)
+		{
+			if (!WaitForLevel(World, TEXT("L_MainMenu"))) return Step >= 999;
+			AJamMainMenuPlayerController* MenuPC = Cast<AJamMainMenuPlayerController>(UGameplayStatics::GetPlayerController(World, 0));
+			UJamMainMenuWidget* MenuW = MenuPC ? Cast<UJamMainMenuWidget>(MenuPC->GetMainMenuWidget()) : nullptr;
+			if (!MenuW) return false;
+
+			if (SubStep == 0)
+			{
+				MenuW->RefreshSaveDependentActions();
+				Test->TestTrue(TEXT("[StageE] Continue Journey enabled after saving"), Pres->HasValidCampaignSave());
+				MenuW->ShowSelectChamberScreen(true);
+				SubStep = 1;
+				return false;
+			}
+			if (SubStep == 1)
+			{
+				if (CaptureUIOrWorld(World, TEXT("26_select_chamber_production.png"), 8, 15))
+				{
+					const FJamCampaignSummaryData BeforeSummary = Pres->GetCampaignSummaryData();
+					Test->TestTrue(TEXT("[StageE] LaunchChamberReplay(0) succeeds from snapshot"), Pres->LaunchChamberReplay(0));
+					Test->TestTrue(TEXT("[StageE] Replay session flag active"), Pres->IsReplaySessionActive());
+					Step = 7;
+					SubStep = BeforeSummary.RemainingEnergy;
+					ActionTicks = BeforeSummary.ChambersCompleted;
+				}
+				return false;
+			}
+		}
+
+		// Step 7: L_Level00 Replay Mode — Spend points & verify active campaign save untouched!
+		if (Step == 7)
+		{
+			if (!WaitForLevel(World, TEXT("L_Level00"))) return Step >= 999;
+			AJamPuzzleCharacter* Char = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0));
+			UManipulationComponent* Manip = Char ? Char->GetManipulationComponent() : nullptr;
+			if (!Char || !Manip) return false;
+
+			if (RunSub->IsTutorialModalActive())
+			{
+				RunSub->DismissActiveTutorial();
+			}
+			APropertyBlock* XBlock = FindBlockByGroup(World, EPuzzleGroup::X);
+			if (XBlock)
+			{
+				Manip->SelectProperty(EPuzzleProperty::Blue);
+				Manip->UpdateTargetingFromWorldRay(XBlock->GetActorLocation() + FVector(0, 800, 0), FVector(0, -1, 0));
+				Manip->ConfirmManipulation();
+			}
+			ARoomExitActor* ExitActor = nullptr;
+			for (TActorIterator<ARoomExitActor> It(World); It; ++It) { ExitActor = *It; break; }
+			RunSub->TriggerRoomCompletion(ExitActor, NAME_None, 0);
+
+			const FJamCampaignSummaryData AfterSummary = Pres->GetCampaignSummaryData();
+			Test->TestEqual(TEXT("[StageE] Replay did not mutate saved campaign energy"), AfterSummary.RemainingEnergy, SubStep);
+			Test->TestEqual(TEXT("[StageE] Replay did not mutate completed count"), AfterSummary.ChambersCompleted, ActionTicks);
+
+			Pres->EndReplaySession();
+			Pres->ClearCampaignSave();
+			RunSub->ResetCampaignRoomsToDefault();
+			RunSub->ResetRunState();
+			return true;
+		}
+
+		return false;
+	}
+
+private:
+	FAutomationTestBase* Test;
+	int32 Step = 0;
+	int32 SubStep = 0;
+	int32 ActionTicks = 0;
+	int32 CaptureTicks = 0;
+	int32 StageWaitTicks = 0;
+	FVector SafeStartLoc_L01 = FVector::ZeroVector;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamStageFProductionCampaignShowcaseTest,
+	"JamStarter.Presentation.StageF_ProductionCampaignShowcase",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamStageFProductionCampaignShowcaseTest::RunTest(const FString& Parameters)
+{
+	AutomationOpenMap(TEXT("/Game/Maps/L_MainMenu"));
+	ADD_LATENT_AUTOMATION_COMMAND(FStageFProductionShowcaseCommand(this));
 	ADD_LATENT_AUTOMATION_COMMAND(FExitGameCommand());
 	return true;
 }

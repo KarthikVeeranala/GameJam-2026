@@ -149,6 +149,7 @@ bool FVerifyArchitecturePrototypeCommand::Update()
 	// StepAction 1: Static geometry, camera, LOS, and initial Left Entry setup
 	if (StepAction == 1)
 	{
+		RunSub->ConfigureCampaignRooms({});
 		RunSub->ResetRunState();
 
 		Test->TestEqual(TEXT("[L_ArchitecturePrototype] 6 puzzle blocks registered"), RoomMgr->GetRegisteredBlockCount(), 6);

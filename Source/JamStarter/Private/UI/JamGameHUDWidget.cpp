@@ -380,12 +380,19 @@ void UJamGameHUDWidget::ApplyPresentationDefaults()
 	if (bHeadingOverridden)
 	{
 		JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomNumber, HeadingFont, FLinearColor(0.76f, 0.67f, 0.49f, 1.0f), false);
+		JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomName, HeadingFont, PrimaryTextColor, true);
 	}
-	else if (Txt_RoomNumber)
+	else
 	{
-		Txt_RoomNumber->SetColorAndOpacity(FSlateColor(FLinearColor(0.76f, 0.67f, 0.49f, 1.0f)));
+		if (Txt_RoomNumber)
+		{
+			Txt_RoomNumber->SetColorAndOpacity(FSlateColor(FLinearColor(0.76f, 0.67f, 0.49f, 1.0f)));
+		}
+		if (Txt_RoomName)
+		{
+			Txt_RoomName->SetColorAndOpacity(FSlateColor(PrimaryTextColor));
+		}
 	}
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomName, HeadingFont, PrimaryTextColor, true);
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomObjective, BodyFont, SecondaryTextColor, true);
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PointsRemainingValue, NumericFont, PrimaryTextColor, true);
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PointsRemainingLabel, HeadingFont, FLinearColor(0.76f, 0.67f, 0.49f, 1.0f), true);
@@ -1247,8 +1254,16 @@ void UJamGameHUDWidget::RefreshModeAndModalOverlays()
 
 	if (bTutorialActive)
 	{
+		if (TutorialModalWidget)
+		{
+			const FTutorialDefinition ActiveDef = RunSub->GetActiveTutorialDefinition();
+			if (TutorialModalWidget->GetCurrentTutorialId() != ActiveDef.TutorialId && !ActiveDef.TutorialId.IsNone())
+			{
+				TutorialModalWidget->ShowTutorialDefinition(ActiveDef, false, false);
+			}
+			TutorialModalWidget->SetVisibility(ESlateVisibility::Visible);
+		}
 		Border_ModalBackdrop->SetVisibility(ESlateVisibility::Visible);
-		if (TutorialModalWidget) TutorialModalWidget->SetVisibility(ESlateVisibility::Visible);
 		if (PauseMenuWidget) PauseMenuWidget->SetVisibility(ESlateVisibility::Collapsed);
 		if (FailureScreenWidget) FailureScreenWidget->SetVisibility(ESlateVisibility::Collapsed);
 		if (RoomCompleteScreenWidget) RoomCompleteScreenWidget->SetVisibility(ESlateVisibility::Collapsed);
@@ -1942,6 +1957,12 @@ void UJamGameHUDWidget::HandleManipulationFeedback(bool bSucceeded, EManipulatio
 		const FString DisplayMsg = (RejectionReason == EManipulationRejectionReason::InvalidForAction && !FeedbackMessage.IsEmpty())
 			? FeedbackMessage
 			: JamUIPresentationHelpers::GetFriendlyRejectionMessage(RejectionReason);
+		if (DisplayMsg.Equals(TEXT("Game Paused"), ESearchCase::IgnoreCase)
+			&& ((BoundRunSubsystem.IsValid() && BoundRunSubsystem->IsTutorialModalActive())
+				|| (BoundController.IsValid() && BoundController->IsGamePausedState())))
+		{
+			return;
+		}
 		ShowTransientFeedback(DisplayMsg, WarningColor, true);
 	}
 	else if (!FeedbackMessage.IsEmpty() && !FeedbackMessage.Contains(TEXT("->")))
@@ -1958,6 +1979,10 @@ void UJamGameHUDWidget::HandleHeldBlockChanged(APropertyBlock* NewHeldBlock)
 
 void UJamGameHUDWidget::HandleManipulationLockChanged(bool bLocked)
 {
+	if (!bLocked && Txt_FeedbackBanner && Txt_FeedbackBanner->GetText().ToString().Equals(TEXT("Game Paused"), ESearchCase::IgnoreCase))
+	{
+		ClearTransientFeedback();
+	}
 	RefreshPreviewPanel();
 	RefreshContextualPromptAndWorldPos();
 }

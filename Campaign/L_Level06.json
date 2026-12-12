@@ -1,0 +1,482 @@
+{
+  "schema_version": 1,
+  "level_id": "L_Level06",
+  "map_path": "/Game/Maps/L_Level06",
+  "title": "Level 06 — The Fork",
+  "bounds": {
+    "min_x": -2400.0,
+    "max_x": 2400.0,
+    "min_z": -240.0,
+    "max_z": 860.0
+  },
+  "room_manager": {
+    "label": "L06_RoomManager",
+    "position": [-1350.0, 0.0, 180.0],
+    "room_id": "L06_TheFork",
+    "room_display_name": "Level 06: The Fork",
+    "room_objective": "Ascend to the upper terrace via the Triangle Hold mechanism on the right, or stack Circle onto X to scale the central stone step.",
+    "enable_kill_z_failure": true,
+    "kill_z_threshold": -500.0,
+    "override_allowed_properties": true,
+    "allowed_properties": ["Red", "Blue", "Green"]
+  },
+  "player_start": {
+    "label": "L06_PlayerStart",
+    "position": [-1200.0, 0.0, 92.0]
+  },
+  "camera": {
+    "label": "L06_RoomCamera",
+    "position": [0.0, 1400.0, 320.0],
+    "room_min_x": -1800.0,
+    "room_max_x": 1800.0,
+    "room_min_z": 120.0,
+    "room_max_z": 580.0,
+    "follow_distance_y": 1400.0,
+    "follow_offset_z": 110.0,
+    "overview_distance_y": 5400.0,
+    "overview_offset_z": 280.0,
+    "overview_min_x": -400.0,
+    "overview_max_x": 400.0
+  },
+  "lighting": {
+    "sun_pitch": -45.0,
+    "sun_yaw": -72.0,
+    "sun_intensity": 4.5,
+    "sky_intensity": 2.0
+  },
+  "regions": [
+    {
+      "region_id": "L06_Reg_Workshop",
+      "kind": "floor",
+      "min_x": -2400.0,
+      "max_x": -1800.0,
+      "surface_z": 200.0
+    },
+    {
+      "region_id": "L06_Reg_LowerMain",
+      "kind": "floor",
+      "min_x": -1800.0,
+      "max_x": -540.0,
+      "surface_z": 0.0
+    },
+    {
+      "region_id": "L06_Reg_StoneStep",
+      "kind": "floor",
+      "min_x": -540.0,
+      "max_x": -420.0,
+      "surface_z": 100.0,
+      "jump_step_accessible": true
+    },
+    {
+      "region_id": "L06_Reg_LowerRight",
+      "kind": "floor",
+      "min_x": -420.0,
+      "max_x": 1298.0,
+      "surface_z": 0.0
+    },
+    {
+      "region_id": "L06_Reg_PocketBarrier",
+      "kind": "pocket",
+      "min_x": 1298.0,
+      "max_x": 1402.0,
+      "surface_z": -120.0,
+      "blocked_by_block_id": "L06_T_Barrier"
+    },
+    {
+      "region_id": "L06_Reg_LowerEast",
+      "kind": "floor",
+      "min_x": 1402.0,
+      "max_x": 2400.0,
+      "surface_z": 0.0
+    },
+    {
+      "region_id": "L06_Reg_ExitTerrace",
+      "kind": "floor",
+      "min_x": -300.0,
+      "max_x": 1000.0,
+      "surface_z": 300.0
+    }
+  ],
+  "floors": [
+    {
+      "label": "L06_Floor_WorkshopDeck",
+      "min_x": -2400.0,
+      "max_x": -1800.0,
+      "min_z": 160.0,
+      "max_z": 200.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L06_Pier_WorkshopPlinth",
+      "min_x": -2400.0,
+      "max_x": -1800.0,
+      "min_z": -240.0,
+      "max_z": 160.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "wall"
+    },
+    {
+      "label": "L06_Floor_LowerMain",
+      "min_x": -1800.0,
+      "max_x": -540.0,
+      "min_z": -40.0,
+      "max_z": 0.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L06_Floor_StoneStep",
+      "min_x": -540.0,
+      "max_x": -420.0,
+      "min_z": -40.0,
+      "max_z": 100.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "trim"
+    },
+    {
+      "label": "L06_Floor_LowerRight",
+      "min_x": -420.0,
+      "max_x": 1298.0,
+      "min_z": -40.0,
+      "max_z": 0.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L06_PocketFloor_Barrier",
+      "min_x": 1298.0,
+      "max_x": 1402.0,
+      "min_z": -160.0,
+      "max_z": -120.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "trim"
+    },
+    {
+      "label": "L06_Floor_LowerEast_L",
+      "min_x": 1402.0,
+      "max_x": 2190.0,
+      "min_z": -40.0,
+      "max_z": 0.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L06_PocketFloor_Hold",
+      "min_x": 2190.0,
+      "max_x": 2310.0,
+      "min_z": -40.0,
+      "max_z": -16.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "trim"
+    },
+    {
+      "label": "L06_Floor_LowerEast_R",
+      "min_x": 2310.0,
+      "max_x": 2400.0,
+      "min_z": -40.0,
+      "max_z": 0.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    },
+    {
+      "label": "L06_Floor_FoundationSlab",
+      "min_x": -1800.0,
+      "max_x": 2400.0,
+      "min_z": -240.0,
+      "max_z": -40.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "wall"
+    },
+    {
+      "label": "L06_Floor_ExitTerrace",
+      "min_x": -300.0,
+      "max_x": 1000.0,
+      "min_z": 260.0,
+      "max_z": 300.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "floor"
+    }
+  ],
+  "walls": [
+    {
+      "label": "L06_Wall_Left",
+      "min_x": -2540.0,
+      "max_x": -2400.0,
+      "min_z": -240.0,
+      "max_z": 860.0,
+      "min_y": -120.0,
+      "max_y": 120.0,
+      "material": "wall"
+    },
+    {
+      "label": "L06_Wall_Right",
+      "min_x": 2400.0,
+      "max_x": 2540.0,
+      "min_z": -240.0,
+      "max_z": 860.0,
+      "min_y": -120.0,
+      "max_y": 120.0,
+      "material": "wall"
+    },
+    {
+      "label": "L06_Wall_BarrierLintel",
+      "min_x": 1298.0,
+      "max_x": 1402.0,
+      "min_z": 200.0,
+      "max_z": 780.0,
+      "min_y": -100.0,
+      "max_y": 100.0,
+      "material": "wall"
+    }
+  ],
+  "staircases": [],
+  "wall_stairwells": [
+    {
+      "label": "L06_WallStairwell_Workshop",
+      "bottom_threshold": [-1550.0, 0.0, 0.0],
+      "top_threshold": [-2250.0, 0.0, 200.0],
+      "from_region": "L06_Reg_LowerMain",
+      "to_region": "L06_Reg_Workshop",
+      "interior_depth_y": -120.0,
+      "allow_descend_from_top": true,
+      "input_plate_ids": [],
+      "condition_mode": "AllActive"
+    },
+    {
+      "label": "L06_WallStairwell_Direct",
+      "bottom_threshold": [1900.0, 0.0, 0.0],
+      "top_threshold": [800.0, 0.0, 300.0],
+      "from_region": "L06_Reg_LowerEast",
+      "to_region": "L06_Reg_ExitTerrace",
+      "interior_depth_y": -120.0,
+      "allow_descend_from_top": true,
+      "input_plate_ids": ["L06_P_HOLD"],
+      "condition_mode": "AllActive"
+    }
+  ],
+  "blocks": [
+    {
+      "block_id": "L06_X_StackBase",
+      "label": "L06_X_StackBase",
+      "group": "X",
+      "center": [-1700.0, 0.0, 50.0],
+      "dimensions": [200.0, 180.0, 100.0],
+      "can_lock": false,
+      "allowed_lock_properties": [],
+      "has_floor_support": true
+    },
+    {
+      "block_id": "L06_C_Rider",
+      "label": "L06_C_Rider",
+      "group": "Circle",
+      "center": [-2000.0, 0.0, 250.0],
+      "dimensions": [200.0, 180.0, 100.0],
+      "can_lock": false,
+      "allowed_lock_properties": [],
+      "has_floor_support": true
+    },
+    {
+      "block_id": "L06_T_Barrier",
+      "label": "L06_T_Barrier",
+      "group": "Triangle",
+      "center": [1350.0, 0.0, 40.0],
+      "dimensions": [100.0, 180.0, 320.0],
+      "can_lock": false,
+      "allowed_lock_properties": [],
+      "has_floor_support": true
+    },
+    {
+      "block_id": "L06_T_Act",
+      "label": "L06_T_Act",
+      "group": "Triangle",
+      "center": [2250.0, 0.0, 50.0],
+      "dimensions": [100.0, 100.0, 100.0],
+      "can_lock": false,
+      "allowed_lock_properties": [],
+      "has_floor_support": true
+    }
+  ],
+  "plates": [
+    {
+      "plate_id": "L06_P_HOLD",
+      "label": "L06_P_HOLD",
+      "mode": "Hold",
+      "surface_pos": [2250.0, 0.0, 0.0],
+      "dimensions": [120.0, 100.0, 16.0],
+      "timed_duration_seconds": 5.0
+    }
+  ],
+  "gates": [],
+  "push_targets": [
+    {
+      "region_id": "L06_Reg_LowerMain",
+      "target_x": -1700.0,
+      "target_z": 50.0
+    },
+    {
+      "region_id": "L06_Reg_LowerMain",
+      "target_x": -700.0,
+      "target_z": 50.0
+    }
+  ],
+  "drop_zones": [
+    {
+      "from_region": "L06_Reg_Workshop",
+      "target_x": -1700.0,
+      "target_z": 50.0,
+      "stack_if_base_within_x": [-1780.0, -1620.0],
+      "stack_base_floor_z": 0.0
+    }
+  ],
+  "stack_ascents": [
+    {
+      "from_region": "L06_Reg_LowerMain",
+      "step_region": "L06_Reg_StoneStep",
+      "to_region": "L06_Reg_ExitTerrace",
+      "stack_x": -700.0,
+      "stack_z_base": 0.0,
+      "required_stack_height": 200.0
+    }
+  ],
+  "hazards": [],
+  "tutorials": [],
+  "exit": {
+    "label": "L06_Exit",
+    "position": [500.0, 0.0, 300.0],
+    "next_map_name": "L_Level07",
+    "require_grounded": true,
+    "completion_bonus_points": 1
+  },
+  "architecture_decor": [
+    {
+      "type": "back_wall",
+      "label": "L06_Decor_BackWall",
+      "min_x": -2440.0,
+      "max_x": 2440.0,
+      "min_z": -280.0,
+      "max_z": 860.0,
+      "min_y": -320.0,
+      "max_y": -280.0,
+      "material": "wall"
+    },
+    {
+      "type": "recess_bay",
+      "label": "L06_Decor_Recess_Workshop",
+      "min_x": -2360.0,
+      "max_x": -1840.0,
+      "min_z": 220.0,
+      "max_z": 740.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "recess_bay",
+      "label": "L06_Decor_Recess_Center",
+      "min_x": -1700.0,
+      "max_x": -580.0,
+      "min_z": 20.0,
+      "max_z": 740.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "recess_bay",
+      "label": "L06_Decor_Recess_Terrace",
+      "min_x": -240.0,
+      "max_x": 960.0,
+      "min_z": 320.0,
+      "max_z": 760.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "recess_bay",
+      "label": "L06_Decor_Recess_East",
+      "min_x": 1460.0,
+      "max_x": 2340.0,
+      "min_z": 20.0,
+      "max_z": 740.0,
+      "front_y": -115.0,
+      "back_y": -275.0
+    },
+    {
+      "type": "pillar_column",
+      "label": "L06_Decor_Pillar_1",
+      "position": [0.0, -90.0, 0.0],
+      "max_z": 260.0
+    },
+    {
+      "type": "pillar_column",
+      "label": "L06_Decor_Pillar_2",
+      "position": [600.0, -90.0, 0.0],
+      "max_z": 260.0
+    },
+    {
+      "type": "pillar_column",
+      "label": "L06_Decor_Pillar_3",
+      "position": [950.0, -90.0, 0.0],
+      "max_z": 260.0
+    },
+    {
+      "type": "archway",
+      "label": "L06_Decor_ExitArch",
+      "position": [500.0, -110.0, 450.0],
+      "scale": [1.0, 1.0, 1.0]
+    }
+  ],
+  "walkthroughs": [
+    {
+      "name": "optimized_stack",
+      "category": "Optimized",
+      "entry_tuple": ["Green", "Blue", "Green"],
+      "expected_exit_tuple": ["Green", "Blue", "Green"],
+      "expected_cost": 0,
+      "steps": [
+        {"action": "walk_to", "region_id": "L06_Reg_LowerMain", "x": -1550.0, "z": 92.0},
+        {"action": "stairwell_traverse", "stairwell_id": "L06_WallStairwell_Workshop", "target_region": "L06_Reg_Workshop", "x": -2250.0, "z": 292.0},
+        {"action": "grab_green", "target_block_id": "L06_C_Rider", "player_x": -2144.0, "player_z": 292.0},
+        {"action": "stack_drop_to_stack", "target_block_id": "L06_C_Rider", "base_block_id": "L06_X_StackBase", "player_x": -1860.0, "player_z": 292.0},
+        {"action": "walk_to", "region_id": "L06_Reg_Workshop", "x": -2250.0, "z": 292.0},
+        {"action": "stairwell_traverse", "stairwell_id": "L06_WallStairwell_Workshop", "target_region": "L06_Reg_LowerMain", "x": -1550.0, "z": 92.0},
+        {"action": "grab_green", "target_block_id": "L06_X_StackBase", "player_x": -1556.0, "player_z": 92.0},
+        {"action": "pull_stack_to", "target_block_id": "L06_X_StackBase", "target_x": -700.0, "target_z": 50.0},
+        {"action": "release_green", "target_block_id": "L06_X_StackBase"},
+        {"action": "walk_to", "region_id": "L06_Reg_StoneStep", "x": -480.0, "z": 192.0},
+        {"action": "climb_stack_to", "target_region": "L06_Reg_ExitTerrace", "x": 500.0, "z": 392.0},
+        {"action": "enter_exit"}
+      ]
+    },
+    {
+      "name": "intended_direct",
+      "category": "Intended",
+      "entry_tuple": ["Green", "Blue", "Green"],
+      "expected_exit_tuple": ["Green", "Green", "Green"],
+      "expected_cost": 2,
+      "steps": [
+        {"action": "walk_to", "region_id": "L06_Reg_StoneStep", "x": -480.0, "z": 192.0},
+        {"action": "walk_to", "region_id": "L06_Reg_LowerRight", "x": 1150.0, "z": 92.0},
+        {"action": "aim_and_transform", "target_block_id": "L06_T_Barrier", "target_property": "Red"},
+        {"action": "interact_red", "target_block_id": "L06_T_Barrier"},
+        {"action": "walk_to", "region_id": "L06_Reg_PocketBarrier", "x": 1350.0, "z": -28.0},
+        {"action": "walk_to", "region_id": "L06_Reg_LowerEast", "x": 2080.0, "z": 92.0},
+        {"action": "aim_and_transform", "target_block_id": "L06_T_Act", "target_property": "Green"},
+        {"action": "walk_to", "region_id": "L06_Reg_LowerEast", "x": 1900.0, "z": 92.0},
+        {"action": "stairwell_traverse", "stairwell_id": "L06_WallStairwell_Direct", "target_region": "L06_Reg_ExitTerrace", "x": 800.0, "z": 392.0},
+        {"action": "walk_to", "region_id": "L06_Reg_ExitTerrace", "x": 500.0, "z": 392.0},
+        {"action": "enter_exit"}
+      ]
+    }
+  ]
+}

@@ -500,10 +500,15 @@ def rebuild_all_menus(asset_sub, asset_tools, styles, fonts, icons, sfx):
     v4b.set_hbox_slot(sb_det, padding=(28, 0, 0, 0))
     vb_det = v3.add_w(sel_wbp, unreal.VerticalBox, "VBox_Detail", "SizeBox_Detail")
 
-    img_thumb = v3.add_w(sel_wbp, unreal.Image, "Img_SelectedThumbnail", "VBox_Detail")
-    img_thumb.set_desired_size_override(unreal.Vector2D(360.0, 202.0))
+    sb_thumb = v3.add_w(sel_wbp, unreal.SizeBox, "SizeBox_Thumbnail", "VBox_Detail")
+    sb_thumb.set_width_override(340.0)
+    sb_thumb.set_height_override(191.0)
+    sb_thumb.set_max_desired_width(340.0)
+    v3.set_vbox_slot(sb_thumb, padding=(0, 0, 0, 12), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT)
+
+    img_thumb = v3.add_w(sel_wbp, unreal.Image, "Img_SelectedThumbnail", "SizeBox_Thumbnail")
+    img_thumb.set_desired_size_override(unreal.Vector2D(340.0, 191.0))
     img_thumb.set_editor_property("visibility", unreal.SlateVisibility.COLLAPSED)
-    v3.set_vbox_slot(img_thumb, padding=(0, 0, 0, 12), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT)
 
     st = v3.add_w(sel_wbp, unreal.TextBlock, "Txt_SelectedTitle", "VBox_Detail")
     style_tb(st, "CHAMBER 00 — THE BEGINNING", fonts["SpaceGrotesk"], 18, "SemiBold", PAL_GOLD, wrap=True)
@@ -1149,7 +1154,7 @@ def rebuild_game_hud_stage_d(asset_sub, asset_tools, styles, fonts, icons, subwi
     v3.set_vbox_slot(txt_room_num, padding=(0, 0, 0, 2), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT)
 
     txt_room_name = v3.add_w(wbp, unreal.TextBlock, "Txt_RoomName", "VBox_RoomInfo")
-    style_tb(txt_room_name, "THE BEGINNING", fonts["Cormorant"], 22, "SemiBold", PAL_IVORY, wrap=True)
+    style_tb(txt_room_name, "LEVEL 00: THE BEGINNING", fonts["SpaceGrotesk"], 18, "SemiBold", PAL_IVORY, wrap=True)
     v3.set_vbox_slot(txt_room_name, padding=(0, 0, 0, 4), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT)
 
     txt_obj = v3.add_w(wbp, unreal.TextBlock, "Txt_RoomObjective", "VBox_RoomInfo")

@@ -364,6 +364,11 @@ bool UJamPresentationSubsystem::StartNewJourney(bool bPlayOpeningCinematic, bool
 
 	if (RunSub)
 	{
+		if (RunSub->GetCampaignRooms().Num() <= 1)
+		{
+			RunSub->ResetCampaignRoomsToDefault();
+		}
+		RunSub->SetRequireConfirmationToAdvance(true);
 		RunSub->StartNewRun(bOpenFirstMapIfAvailable && DoesMapAssetExist(FreshSave->CurrentMapName));
 		return true;
 	}
@@ -395,19 +400,17 @@ bool UJamPresentationSubsystem::ContinueSavedJourney()
 		return false;
 	}
 
-	RunSub->ResetRunState();
-	RunSub->SetCurrentRoomIndex(CachedCampaignSave->CurrentRoomIndex);
-	RunSub->SetCurrentAllowedPropertiesMask(CachedCampaignSave->RoomEntryAllowedPropertiesMask);
-
-#if !UE_BUILD_SHIPPING
-	// In non-shipping builds before final UJamRunSubsystem::RestoreSavedRoomEntryState integration,
-	// mirror saved group tuple and balance cleanly; shipping integration adds explicit subsystem setter.
-	RunSub->DebugSetManipulationPoints(CachedCampaignSave->CampaignManipulationPoints);
-	for (int32 i = 0; i < 3 && i < CachedCampaignSave->RoomEntryGroupProperties.Num(); ++i)
+	if (RunSub->GetCampaignRooms().Num() <= 1)
 	{
-		RunSub->DebugSetGroupProperty(static_cast<EPuzzleGroup>(i), CachedCampaignSave->RoomEntryGroupProperties[i], true);
+		RunSub->ResetCampaignRoomsToDefault();
 	}
-#endif
+	RunSub->SetRequireConfirmationToAdvance(true);
+	RunSub->ResetRunState();
+	RunSub->RestoreSavedRoomEntryState(
+		CachedCampaignSave->CurrentRoomIndex,
+		CachedCampaignSave->CampaignManipulationPoints,
+		CachedCampaignSave->RoomEntryGroupProperties,
+		CachedCampaignSave->RoomEntryAllowedPropertiesMask);
 
 	if (UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr)
 	{
@@ -465,14 +468,11 @@ bool UJamPresentationSubsystem::LaunchChamberReplay(int32 ChapterIndex)
 	RunSub->ConfigureCampaignRooms({ ReplayRoom });
 	RunSub->SetRequireConfirmationToAdvance(true);
 	RunSub->ResetRunState();
-
-#if !UE_BUILD_SHIPPING
-	RunSub->DebugSetManipulationPoints(Snapshot->EntryPoints);
-	for (int32 i = 0; i < 3 && i < Snapshot->EntryGroupProperties.Num(); ++i)
-	{
-		RunSub->DebugSetGroupProperty(static_cast<EPuzzleGroup>(i), Snapshot->EntryGroupProperties[i], true);
-	}
-#endif
+	RunSub->RestoreSavedRoomEntryState(
+		0,
+		Snapshot->EntryPoints,
+		Snapshot->EntryGroupProperties,
+		Snapshot->AllowedPropertiesMask);
 
 	if (UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr)
 	{
@@ -484,8 +484,16 @@ bool UJamPresentationSubsystem::LaunchChamberReplay(int32 ChapterIndex)
 
 void UJamPresentationSubsystem::EndReplaySession()
 {
+	const bool bWasReplay = bIsReplaySessionActive;
 	bIsReplaySessionActive = false;
 	ActiveReplayChapterIndex = INDEX_NONE;
+	if (bWasReplay)
+	{
+		if (UJamRunSubsystem* RunSub = BoundRunSubsystem.Get())
+		{
+			RunSub->ResetCampaignRoomsToDefault();
+		}
+	}
 }
 
 void UJamPresentationSubsystem::GetChapterProgressInfo(int32 ChapterIndex, bool& bOutUnlocked, bool& bOutCompleted, bool& bOutHasReplaySnapshot, int32& OutBestSpend, bool& bOutMapAvailable) const

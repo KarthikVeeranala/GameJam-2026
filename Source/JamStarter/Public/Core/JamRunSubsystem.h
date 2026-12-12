@@ -243,6 +243,9 @@ public:
 	/** Updates the tracked room index on room transitions. */
 	void SetCurrentRoomIndex(int32 NewRoomIndex);
 
+	/** Restores saved room entry state (index, balance, group tuple, allowed properties) across campaign continue & replay in all configs. */
+	void RestoreSavedRoomEntryState(int32 NewRoomIndex, int32 SavedPoints, const TArray<EPuzzleProperty>& SavedGroups, uint8 AllowedPropertiesMask);
+
 	/** Resets all groups to Neutral and restores default prototype starting points without changing map. */
 	void ResetRunState();
 

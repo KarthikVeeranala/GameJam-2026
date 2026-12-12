@@ -218,7 +218,13 @@ void UJamSelectChamberWidget::SelectChapterIndex(int32 ChapterIndex)
 			: nullptr;
 		if (Thumb)
 		{
-			Img_SelectedThumbnail->SetBrushFromTexture(Thumb, false);
+			FSlateBrush ThumbBrush;
+			ThumbBrush.SetResourceObject(Thumb);
+			ThumbBrush.ImageSize = FVector2D(340.0f, 191.0f);
+			ThumbBrush.DrawAs = ESlateBrushDrawType::Image;
+			ThumbBrush.TintColor = FSlateColor(FLinearColor::White);
+			Img_SelectedThumbnail->SetBrush(ThumbBrush);
+			Img_SelectedThumbnail->SetDesiredSizeOverride(FVector2D(340.0f, 191.0f));
 			Img_SelectedThumbnail->SetVisibility(ESlateVisibility::HitTestInvisible);
 		}
 		else

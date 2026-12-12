@@ -236,6 +236,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Manipulation|UI")
 	bool CanInteractWithTarget() const;
 
+	/** Hides the built-in debug LaserBeamMesh cube while preserving beam updates for presentation subsystems. */
+	void SetSuppressLegacyLaserBeamMesh(bool bInSuppress);
+
 protected:
 	virtual void OnRegister() override;
 	virtual void BeginPlay() override;
@@ -300,6 +303,8 @@ private:
 	bool bHasValidDirectTarget = false;
 	bool bHasActiveBeam = false;
 	bool bHoldingInWallStairwell = false;
+	bool bSuppressLegacyLaserBeamMesh = false;
+	bool bHasExplicitTargetingFrame = false;
 	bool bIsTearingDown = false;
 	float LastTargetDistance = 0.0f;
 	float SlideSoundDistanceAccum = 0.0f;

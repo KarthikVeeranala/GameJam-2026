@@ -100,7 +100,10 @@ void UManipulationComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		}
 	}
 
-	UpdateTargetingFromPlayerCursor();
+	if (LastExplicitTargetingFrame != GFrameCounter)
+	{
+		UpdateTargetingFromPlayerCursor();
+	}
 }
 
 void UManipulationComponent::SetManipulationLockReason(EManipulationLockReason Reason, bool bLocked)
@@ -168,6 +171,16 @@ void UManipulationComponent::ClearAllManipulationLocks()
 void UManipulationComponent::SetManipulationLocked(bool bLocked)
 {
 	SetManipulationLockReason(EManipulationLockReason::External, bLocked);
+}
+
+void UManipulationComponent::SetSuppressLegacyLaserBeamMesh(bool bInSuppress)
+{
+	bSuppressLegacyLaserBeamMesh = bInSuppress;
+	if (bSuppressLegacyLaserBeamMesh && LaserBeamMesh)
+	{
+		LaserBeamMesh->SetVisibility(false, false);
+		LaserBeamMesh->SetHiddenInGame(true, false);
+	}
 }
 
 FString UManipulationComponent::GetActiveLockFeedbackMessage() const
@@ -240,7 +253,7 @@ FVector UManipulationComponent::GetManipulationOrigin() const
 
 void UManipulationComponent::UpdateTargetingFromPlayerCursor()
 {
-	if (IsManipulationLocked())
+	if (IsManipulationLocked() || (bHasExplicitTargetingFrame && GFrameCounter <= LastExplicitTargetingFrame + 1))
 	{
 		return;
 	}
@@ -267,6 +280,7 @@ void UManipulationComponent::UpdateTargetingFromPlayerCursor()
 
 void UManipulationComponent::UpdateTargetingFromWorldRay(const FVector& RayOrigin, const FVector& RayDirection)
 {
+	bHasExplicitTargetingFrame = true;
 	LastExplicitTargetingFrame = GFrameCounter;
 	EvaluateTargetingFromWorldRay(RayOrigin, RayDirection);
 }
@@ -475,7 +489,7 @@ bool UManipulationComponent::ConfirmManipulation()
 		return false;
 	}
 
-	if (LastExplicitTargetingFrame != GFrameCounter)
+	if (!bHasExplicitTargetingFrame || GFrameCounter > LastExplicitTargetingFrame + 1)
 	{
 		UpdateTargetingFromPlayerCursor();
 	}
@@ -580,7 +594,7 @@ bool UManipulationComponent::Interact()
 		return true;
 	}
 
-	if (LastExplicitTargetingFrame != GFrameCounter)
+	if (!bHasExplicitTargetingFrame || GFrameCounter > LastExplicitTargetingFrame + 1)
 	{
 		UpdateTargetingFromPlayerCursor();
 	}
@@ -2207,7 +2221,7 @@ void UManipulationComponent::UpdateLaserBeamVisual(const FVector& StartPoint, co
 
 	if (LaserBeamMesh)
 	{
-		if (!bHasActiveBeam)
+		if (!bHasActiveBeam || bSuppressLegacyLaserBeamMesh)
 		{
 			LaserBeamMesh->SetHiddenInGame(true);
 		}
