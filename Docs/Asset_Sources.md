@@ -57,3 +57,27 @@
 - **Horror / Psychological Survival:** Freesound CC0 room tones + creaks, ambientCG 2K concrete/wood/plaster (`_NormalDX`), Mixamo/Quaternius characters, `Inter` font.
 - **Sci-Fi / Space / Action:** Kenney `Sci-Fi Sounds` + `Interface Sounds`, `Orbitron` font, Epic `Niagara Examples Pack` sparks/impacts, selective Fab/ambientCG 2K panels.
 - **Stylized / Arcade / Puzzle / Platformer:** Kenney `Nature/City/Furniture/UI` kits, Quaternius or KayKit characters + animations, Kenney `Impact Sounds`, `Space Grotesk` font.
+
+---
+
+## F. Jam Imported Assets Inventory (`dev2/asset-gathering`)
+
+- **UI Assets (`/Game/UI/Assets/`):**
+  - `Fonts/`: `SpaceGrotesk`, `Inter` (Google Fonts, SIL OFL 1.1)
+  - `Icons/`: 14 white-on-transparent `256×256` PNGs (`T_Icon_Group_X/Triangle/Circle`, `T_Icon_Prop_Neutral/Red/Blue/Green`, `T_Icon_HUD_Points/Lock/Pause/Retry/Exit/Hazard/Audio`) + `T_UI_PanelFrame_9Slice` (CC0 1.0)
+  - `KeyPrompts/`: 14 curated PNGs from Kenney `Input Prompts` (`T_Key_A/D/W/S/Space/1/2/3/E/R/Tab/Esc/LMB/Scroll`, CC0 1.0)
+- **Environment & Materials (`/Game/Art/Environment/` & `/Game/Art/Materials/`):**
+  - `Textures/`: 1K `_Color`, `_NormalDX`, `_Roughness`, `_AmbientOcclusion` from ambientCG `Bricks008`, `Travertine001`, `Tiles144` (CC0 1.0)
+  - `Materials/`: `M_Stone_Master`, `MI_Stone_AshlarWall`, `MI_Stone_LimestoneTrim`, `MI_Stone_FloorSlab`
+  - `Meshes/`: `SM_Arch_FloorSlab`, `SM_Arch_WallPanel`, `SM_Arch_Pillar`, `SM_Arch_Balustrade`, `SM_Arch_Doorframe`, `SM_Arch_Archway`
+- **Puzzle Blocks (`/Game/Art/PuzzleBlocks/`):**
+  - `Meshes/SM_PuzzleBlock_Beveled` (`100×100×100 cm` centered-pivot beveled cube)
+  - `M_PuzzleBlock_Styled` (`Color`, `HighlightColor`, `HighlightStrength` compatible with `M_PuzzleBlock_Base`)
+  - `Textures/T_Emblem_X/Triangle/Circle` + `M_Emblem_Decal` + `MI_Emblem_X/Triangle/Circle` (separate from cube UVs)
+- **Character (`/Game/Art/Character/SK_CapsuleBot_Unified/`):**
+  - `SkeletalMeshes/SK_CapsuleBot` + `SK_CapsuleBot_Skeleton` + 14 animation sequences (`Idle`, `Walking`, `Running`, `Jump`, `WalkJump`, `Punch`, `Death`, etc., CC0 1.0)
+- **Audio (`/Game/Audio/`):**
+  - `SFX/`: 20 curated 16-bit 48 kHz `.wav` clips from Kenney `Interface Sounds`, `Impact Sounds`, `Sci-Fi Sounds` (CC0 1.0)
+  - `Ambient/`: `A_Ambient_ChamberLoop` (looping 48 kHz `.wav`, CC0 1.0)
+- **VFX (`/Game/VFX/`):**
+  - `NS_BeamSpark`, `NS_PropertyPulse`, `NS_RedShatter`, `NS_ExitShimmer` (UE5 Engine Niagara Lightweight Templates)
