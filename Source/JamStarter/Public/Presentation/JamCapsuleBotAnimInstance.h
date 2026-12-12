@@ -1,0 +1,146 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimInstanceProxy.h"
+#include "JamCapsuleBotAnimInstance.generated.h"
+
+class UAnimSequence;
+class UBlendSpace;
+
+/**
+ * Thread-safe animation proxy for SK_CapsuleBot.
+ * Evaluates BS_CapsuleBot_Locomotion (or Idle/Walk/Run fallback), Jump/WalkJump airborne poses,
+ * Death pose on room failure, and subtle cosmetic push/pull lean without altering capsule physics.
+ */
+USTRUCT()
+struct JAMSTARTER_API FJamCapsuleBotAnimInstanceProxy : public FAnimInstanceProxy
+{
+	GENERATED_BODY()
+
+public:
+	FJamCapsuleBotAnimInstanceProxy() = default;
+	explicit FJamCapsuleBotAnimInstanceProxy(UAnimInstance* Instance) : FAnimInstanceProxy(Instance) {}
+
+	virtual void Initialize(UAnimInstance* InAnimInstance) override;
+	virtual void PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds) override;
+	virtual bool Evaluate(FPoseContext& Output) override;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBlendSpace> LocomotionBlendSpace;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> IdleAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> WalkAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> RunAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> JumpAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> WalkJumpAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> DeathAnim;
+
+	float HorizontalSpeed = 0.0f;
+	bool bIsInAir = false;
+	bool bWasInAir = false;
+	bool bIsFailedOrDead = false;
+	bool bIsPushingOrPulling = false;
+	float CosmeticLeanDegrees = 0.0f;
+
+	float LocomotionTime = 0.0f;
+	float AirTime = 0.0f;
+	float DeathTime = 0.0f;
+	float AirBlendAlpha = 0.0f;
+	float LandSquashTime = 0.0f;
+
+	TArray<FBlendSampleData> BlendSampleCache;
+	int32 CachedTriangulationIndex = INDEX_NONE;
+};
+
+/**
+ * Native AnimInstance for SK_CapsuleBot.
+ * Reads authoritative movement, airborne, stairwell, and Green push/pull states from
+ * AJamPuzzleCharacter and computes cosmetic locomotion/lean variables without altering physics.
+ */
+UCLASS(Blueprintable, BlueprintType)
+class JAMSTARTER_API UJamCapsuleBotAnimInstance : public UAnimInstance
+{
+	GENERATED_BODY()
+
+public:
+	virtual void NativeInitializeAnimation() override;
+	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets")
+	TObjectPtr<UBlendSpace> LocomotionBlendSpace;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets")
+	TObjectPtr<UAnimSequence> IdleSequence;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets")
+	TObjectPtr<UAnimSequence> WalkingSequence;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets")
+	TObjectPtr<UAnimSequence> RunningSequence;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets")
+	TObjectPtr<UAnimSequence> JumpSequence;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets")
+	TObjectPtr<UAnimSequence> WalkJumpSequence;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets")
+	TObjectPtr<UAnimSequence> DeathSequence;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Locomotion")
+	float HorizontalSpeed = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Locomotion")
+	float SignedVelocityX = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Locomotion")
+	float VerticalVelocityZ = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Locomotion")
+	bool bIsMoving = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Locomotion")
+	bool bIsInAir = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Interaction")
+	bool bIsHoldingBlock = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Interaction")
+	bool bIsPushingBlock = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Interaction")
+	bool bIsPullingBlock = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Interaction")
+	bool bIsTraversingWallStairwell = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|State")
+	bool bIsFailedOrDead = false;
+
+	/** Subtle cosmetic torso/body lean angle (degrees) for acceleration and Green push/pull effort. */
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Procedural")
+	float CosmeticLeanDegrees = 0.0f;
+
+	/** Smoothly interpolated character mesh facing yaw (+0 = +X right, 180 = -X left). */
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Procedural")
+	float TargetFacingYaw = 0.0f;
+
+protected:
+	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
+	virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* InProxy) override;
+
+private:
+	void EnsureDefaultAnimationsLoaded();
+};

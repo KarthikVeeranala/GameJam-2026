@@ -49,6 +49,9 @@ public:
 	TObjectPtr<UTextBlock> Txt_CompletedRoomInfo;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|RoomComplete")
+	TObjectPtr<UTextBlock> Txt_EntryEnergyValue;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|RoomComplete")
 	TObjectPtr<UTextBlock> Txt_PointsSpentValue;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|RoomComplete")

@@ -237,6 +237,8 @@ namespace JamUIPresentationHelpers
 				Style.Pressed = Style.Hovered;
 			}
 
+			Style.Disabled = Style.Normal;
+
 			Style.NormalPadding = ButtonPadding;
 			Style.PressedPadding = FMargin(ButtonPadding.Left, ButtonPadding.Top + 1.0f, ButtonPadding.Right, FMath::Max(0.0f, ButtonPadding.Bottom - 1.0f));
 			Button->SetStyle(Style);

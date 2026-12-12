@@ -3,13 +3,18 @@
 #include "Components/Button.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "Presentation/JamPresentationSubsystem.h"
+#include "Presentation/JamPresentationTypes.h"
 #include "UI/JamUIPresentationHelpers.h"
 
 UJamRoomCompleteScreenWidget::UJamRoomCompleteScreenWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	SetIsFocusable(true);
-	RoomCompleteHeadingText = FText::FromString(TEXT("CHAMBER CLEARED"));
+	RoomCompleteHeadingText = FText::FromString(TEXT("CHAMBER COMPLETE"));
+	PrimaryTextColor = JamPresentationPalette::Ivory();
+	SecondaryTextColor = JamPresentationPalette::MutedIvory();
+	RewardAccentColor = JamPresentationPalette::AntiqueGold();
 }
 
 void UJamRoomCompleteScreenWidget::NativePreConstruct()
@@ -59,7 +64,8 @@ void UJamRoomCompleteScreenWidget::ApplyPresentationDefaults()
 		Txt_RoomCompleteHeading->SetText(RoomCompleteHeadingText);
 	}
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomCompleteHeading, HeadingFont, PrimaryTextColor);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_CompletedRoomInfo, BodyFont, PrimaryTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_CompletedRoomInfo, BodyFont, JamPresentationPalette::AntiqueGold());
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_EntryEnergyValue, BodyFont, SecondaryTextColor);
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PointsSpentValue, BodyFont, SecondaryTextColor);
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PointsRemainingValue, BodyFont, PrimaryTextColor);
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RewardEarned, BodyFont, RewardAccentColor);
@@ -70,38 +76,63 @@ void UJamRoomCompleteScreenWidget::ApplyPresentationDefaults()
 		CustomButtonTexture, ButtonNineSliceMargin);
 
 	JamUIPresentationHelpers::ApplyButtonPresentation(
-		Btn_ReturnMainMenu, Txt_MainMenuLabel, HeadingFont, PrimaryTextColor,
+		Btn_ReturnMainMenu, Txt_MainMenuLabel, HeadingFont, SecondaryTextColor,
 		ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
 		CustomButtonTexture, ButtonNineSliceMargin);
 }
 
 void UJamRoomCompleteScreenWidget::SetRoomCompleteData(int32 RoomNumber, int32 TotalRooms, const FText& RoomName, int32 SpentInRoom, int32 RemainingPoints, int32 RewardPoints, bool bShowContinueButton, bool bCanReturnToMainMenu)
 {
+	int32 EntryEnergy = FMath::Max(0, RemainingPoints - RewardPoints + SpentInRoom);
+	bool bIsReplay = false;
+	FText ResolvedTitle = RoomName;
+
+	if (const UJamPresentationSubsystem* Pres = UJamPresentationSubsystem::Get(this))
+	{
+		const FJamRoomEnergySummary Summary = Pres->GetLastRoomEnergySummary();
+		bIsReplay = Summary.bIsReplay;
+		if (Summary.EntryEnergy > 0 || SpentInRoom == Summary.ConsumedEnergy)
+		{
+			EntryEnergy = Summary.EntryEnergy;
+		}
+		if (!Summary.ChapterTitle.IsEmpty() && RoomName.IsEmpty())
+		{
+			ResolvedTitle = Summary.ChapterTitle;
+		}
+	}
+
 	if (Txt_RoomCompleteHeading)
 	{
-		Txt_RoomCompleteHeading->SetText(RoomCompleteHeadingText);
+		Txt_RoomCompleteHeading->SetText(bIsReplay
+			? FText::FromString(TEXT("CHAMBER REPLAY COMPLETE"))
+			: RoomCompleteHeadingText);
 	}
 	if (Txt_CompletedRoomInfo)
 	{
-		const FString NamePart = RoomName.IsEmpty() ? TEXT("") : FString::Printf(TEXT(" — %s"), *RoomName.ToString());
+		const FString NamePart = ResolvedTitle.IsEmpty() ? TEXT("") : FString::Printf(TEXT(" — %s"), *ResolvedTitle.ToString());
 		Txt_CompletedRoomInfo->SetText(FText::FromString(FString::Printf(
 			TEXT("Chamber %02d / %02d%s"), RoomNumber, TotalRooms, *NamePart)));
+	}
+	if (Txt_EntryEnergyValue)
+	{
+		Txt_EntryEnergyValue->SetText(FText::FromString(FString::Printf(
+			TEXT("Entry Resonance Energy: %02d"), EntryEnergy)));
 	}
 	if (Txt_PointsSpentValue)
 	{
 		Txt_PointsSpentValue->SetText(FText::FromString(FString::Printf(
-			TEXT("Points Spent in Chamber: %02d"), FMath::Max(0, SpentInRoom))));
+			TEXT("Energy Consumed: %02d"), FMath::Max(0, SpentInRoom))));
 	}
 	if (Txt_PointsRemainingValue)
 	{
 		Txt_PointsRemainingValue->SetText(FText::FromString(FString::Printf(
-			TEXT("Points Remaining: %02d"), FMath::Max(0, RemainingPoints))));
+			TEXT("Energy Carried Forward: %02d"), FMath::Max(0, RemainingPoints))));
 	}
 	if (Txt_RewardEarned)
 	{
-		if (RewardPoints > 0)
+		if (RewardPoints > 0 && !bIsReplay)
 		{
-			Txt_RewardEarned->SetText(FText::FromString(FString::Printf(TEXT("Completion Reward: +%d pt"), RewardPoints)));
+			Txt_RewardEarned->SetText(FText::FromString(FString::Printf(TEXT("Energy Recovered: +%d"), RewardPoints)));
 			Txt_RewardEarned->SetVisibility(ESlateVisibility::HitTestInvisible);
 		}
 		else
@@ -111,7 +142,11 @@ void UJamRoomCompleteScreenWidget::SetRoomCompleteData(int32 RoomNumber, int32 T
 	}
 	if (Btn_Continue)
 	{
-		Btn_Continue->SetVisibility(bShowContinueButton ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		Btn_Continue->SetVisibility(bShowContinueButton && !bIsReplay ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	}
+	if (Txt_ContinueLabel && bShowContinueButton && !bIsReplay)
+	{
+		Txt_ContinueLabel->SetText(FText::FromString(TEXT("CONTINUE JOURNEY")));
 	}
 	if (Btn_ReturnMainMenu)
 	{

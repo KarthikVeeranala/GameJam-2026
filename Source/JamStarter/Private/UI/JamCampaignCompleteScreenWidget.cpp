@@ -3,13 +3,18 @@
 #include "Components/Button.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "Presentation/JamPresentationSubsystem.h"
+#include "Presentation/JamPresentationTypes.h"
 #include "UI/JamUIPresentationHelpers.h"
 
 UJamCampaignCompleteScreenWidget::UJamCampaignCompleteScreenWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	SetIsFocusable(true);
-	CampaignHeadingText = FText::FromString(TEXT("CAMPAIGN COMPLETED"));
+	CampaignHeadingText = FText::FromString(TEXT("JOURNEY COMPLETE"));
+	PrimaryTextColor = JamPresentationPalette::Ivory();
+	SecondaryTextColor = JamPresentationPalette::MutedIvory();
+	AccentColor = JamPresentationPalette::AntiqueGold();
 }
 
 void UJamCampaignCompleteScreenWidget::NativePreConstruct()
@@ -59,11 +64,18 @@ void UJamCampaignCompleteScreenWidget::ApplyPresentationDefaults()
 		Txt_CampaignHeading->SetText(CampaignHeadingText);
 	}
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_CampaignHeading, HeadingFont, AccentColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_Tagline, BodyFont, JamPresentationPalette::AntiqueGold());
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomsCompletedValue, BodyFont, PrimaryTextColor);
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_FinalPointsValue, HeadingFont, PrimaryTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_DurationValue, BodyFont, SecondaryTextColor);
 
 	JamUIPresentationHelpers::ApplyButtonPresentation(
 		Btn_PlayAgain, Txt_PlayAgainLabel, HeadingFont, PrimaryTextColor,
+		ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
+		CustomButtonTexture, ButtonNineSliceMargin);
+
+	JamUIPresentationHelpers::ApplyButtonPresentation(
+		Btn_Credits, Txt_CreditsLabel, HeadingFont, SecondaryTextColor,
 		ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
 		CustomButtonTexture, ButtonNineSliceMargin);
 
@@ -79,6 +91,10 @@ void UJamCampaignCompleteScreenWidget::SetCampaignCompleteData(int32 CompletedRo
 	{
 		Txt_CampaignHeading->SetText(CampaignHeadingText);
 	}
+	if (Txt_Tagline)
+	{
+		Txt_Tagline->SetText(FText::FromString(TEXT("And still, we begin.")));
+	}
 	if (Txt_RoomsCompletedValue)
 	{
 		Txt_RoomsCompletedValue->SetText(FText::FromString(FString::Printf(
@@ -87,7 +103,28 @@ void UJamCampaignCompleteScreenWidget::SetCampaignCompleteData(int32 CompletedRo
 	if (Txt_FinalPointsValue)
 	{
 		Txt_FinalPointsValue->SetText(FText::FromString(FString::Printf(
-			TEXT("Final Remaining Manipulation Points: %02d"), FMath::Max(0, FinalRemainingPoints))));
+			TEXT("Remaining Resonance Energy: %02d"), FMath::Max(0, FinalRemainingPoints))));
+	}
+	if (Txt_DurationValue)
+	{
+		bool bShowDur = false;
+		if (const UJamPresentationSubsystem* Pres = UJamPresentationSubsystem::Get(this))
+		{
+			const FJamCampaignSummaryData Summary = Pres->GetCampaignSummaryData();
+			if (Summary.bHasReliableDuration && Summary.ElapsedSeconds > 0.5f)
+			{
+				const int32 TotalSec = FMath::RoundToInt(Summary.ElapsedSeconds);
+				const int32 Mins = TotalSec / 60;
+				const int32 Secs = TotalSec % 60;
+				Txt_DurationValue->SetText(FText::FromString(FString::Printf(TEXT("Journey Duration: %02d:%02d"), Mins, Secs)));
+				Txt_DurationValue->SetVisibility(ESlateVisibility::HitTestInvisible);
+				bShowDur = true;
+			}
+		}
+		if (!bShowDur)
+		{
+			Txt_DurationValue->SetVisibility(ESlateVisibility::Collapsed);
+		}
 	}
 	if (Btn_ReturnMainMenu)
 	{

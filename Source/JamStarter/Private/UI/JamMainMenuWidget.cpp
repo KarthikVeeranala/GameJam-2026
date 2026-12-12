@@ -10,7 +10,12 @@
 #include "Input/Events.h"
 #include "InputCoreTypes.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Presentation/JamPresentationSubsystem.h"
+#include "Presentation/JamPresentationTypes.h"
 #include "UI/JamControlsScreenWidget.h"
+#include "UI/JamCreditsWidget.h"
+#include "UI/JamSelectChamberWidget.h"
+#include "UI/JamSettingsWidget.h"
 #include "UI/JamUIPresentationHelpers.h"
 
 UJamMainMenuWidget::UJamMainMenuWidget(const FObjectInitializer& ObjectInitializer)
@@ -18,8 +23,11 @@ UJamMainMenuWidget::UJamMainMenuWidget(const FObjectInitializer& ObjectInitializ
 {
 	SetIsFocusable(true);
 	GameTitleText = FText::FromString(TEXT("SMALL BEGINNINGS"));
-	GameSubtitleText = FText::FromString(TEXT("Architectural 2.5D Puzzle Platformer"));
-	FooterHintText = FText::FromString(TEXT("Placeholder Title — Theme Prototype Build"));
+	GameSubtitleText = FText::FromString(TEXT("And still, we begin."));
+	FooterHintText = FText::GetEmpty();
+	PrimaryTextColor = JamPresentationPalette::Ivory();
+	SecondaryTextColor = JamPresentationPalette::MutedIvory();
+	BackdropDimAlpha = 0.18f;
 }
 
 void UJamMainMenuWidget::NativePreConstruct()
@@ -36,11 +44,36 @@ void UJamMainMenuWidget::NativeConstruct()
 	{
 		AudioSub->StopChamberAmbient();
 	}
+	if (UJamPresentationSubsystem* Pres = UJamPresentationSubsystem::Get(this))
+	{
+		Pres->EndReplaySession();
+		Pres->OnMusicSectionRequested.Broadcast(EJamMusicSection::MenuOpening, 1.5f);
+	}
 
 	if (Btn_Play)
 	{
 		Btn_Play->OnClicked.AddUniqueDynamic(this, &UJamMainMenuWidget::HandlePlayClicked);
 		Btn_Play->OnHovered.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleButtonHovered);
+	}
+	if (Btn_ContinueJourney)
+	{
+		Btn_ContinueJourney->OnClicked.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleContinueClicked);
+		Btn_ContinueJourney->OnHovered.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleButtonHovered);
+	}
+	if (Btn_SelectChamber)
+	{
+		Btn_SelectChamber->OnClicked.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleSelectChamberClicked);
+		Btn_SelectChamber->OnHovered.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleButtonHovered);
+	}
+	if (Btn_Settings)
+	{
+		Btn_Settings->OnClicked.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleSettingsClicked);
+		Btn_Settings->OnHovered.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleButtonHovered);
+	}
+	if (Btn_Credits)
+	{
+		Btn_Credits->OnClicked.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleCreditsClicked);
+		Btn_Credits->OnHovered.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleButtonHovered);
 	}
 	if (Btn_Controls)
 	{
@@ -52,13 +85,35 @@ void UJamMainMenuWidget::NativeConstruct()
 		Btn_Quit->OnClicked.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleQuitClicked);
 		Btn_Quit->OnHovered.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleButtonHovered);
 	}
+	if (Btn_ConfirmNewJourneyYes)
+	{
+		Btn_ConfirmNewJourneyYes->OnClicked.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleConfirmNewJourneyYes);
+	}
+	if (Btn_ConfirmNewJourneyCancel)
+	{
+		Btn_ConfirmNewJourneyCancel->OnClicked.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleConfirmNewJourneyCancel);
+	}
+
 	if (ControlsScreenHost)
 	{
 		ControlsScreenHost->OnControlsClosed.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleControlsClosed);
 	}
+	if (SelectChamberHost)
+	{
+		SelectChamberHost->OnClosed.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleSubScreenClosed);
+	}
+	if (SettingsHost)
+	{
+		SettingsHost->OnClosed.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleSubScreenClosed);
+	}
+	if (CreditsHost)
+	{
+		CreditsHost->OnClosed.AddUniqueDynamic(this, &UJamMainMenuWidget::HandleSubScreenClosed);
+	}
 
 	ApplyPresentationDefaults();
-	ShowControlsScreen(false);
+	CloseAllSubScreens();
+	RefreshSaveDependentActions();
 	FocusInitialButton();
 }
 
@@ -68,6 +123,18 @@ void UJamMainMenuWidget::NativeDestruct()
 	{
 		ControlsScreenHost->OnControlsClosed.RemoveDynamic(this, &UJamMainMenuWidget::HandleControlsClosed);
 	}
+	if (SelectChamberHost)
+	{
+		SelectChamberHost->OnClosed.RemoveDynamic(this, &UJamMainMenuWidget::HandleSubScreenClosed);
+	}
+	if (SettingsHost)
+	{
+		SettingsHost->OnClosed.RemoveDynamic(this, &UJamMainMenuWidget::HandleSubScreenClosed);
+	}
+	if (CreditsHost)
+	{
+		CreditsHost->OnClosed.RemoveDynamic(this, &UJamMainMenuWidget::HandleSubScreenClosed);
+	}
 	Super::NativeDestruct();
 }
 
@@ -75,9 +142,10 @@ FReply UJamMainMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FK
 {
 	if (InKeyEvent.GetKey() == EKeys::Escape)
 	{
-		if (!InKeyEvent.IsRepeat() && IsControlsScreenOpen())
+		if (!InKeyEvent.IsRepeat() && IsAnySubScreenOpen())
 		{
-			ShowControlsScreen(false);
+			CloseAllSubScreens();
+			FocusInitialButton();
 		}
 		// Never quit or pass Esc through from root Main Menu.
 		return FReply::Handled();
@@ -103,7 +171,7 @@ void UJamMainMenuWidget::ApplyPresentationDefaults()
 
 	if (Border_BackdropTint)
 	{
-		Border_BackdropTint->SetBrushColor(FLinearColor(0.03f, 0.04f, 0.06f, FMath::Clamp(BackdropDimAlpha, 0.0f, 1.0f)));
+		Border_BackdropTint->SetBrushColor(JamPresentationPalette::Charcoal(FMath::Clamp(BackdropDimAlpha, 0.0f, 1.0f)));
 	}
 
 	JamUIPresentationHelpers::ApplyBorderPresentation(
@@ -133,7 +201,12 @@ void UJamMainMenuWidget::ApplyPresentationDefaults()
 	{
 		Txt_GameSubtitle->SetText(GameSubtitleText);
 		Txt_GameSubtitle->SetVisibility(GameSubtitleText.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
-		JamUIPresentationHelpers::ApplyFontIfValid(Txt_GameSubtitle, BodyFont, SecondaryTextColor);
+		JamUIPresentationHelpers::ApplyFontIfValid(Txt_GameSubtitle, BodyFont, JamPresentationPalette::AntiqueGold());
+	}
+	if (Txt_Tagline)
+	{
+		Txt_Tagline->SetText(FText::FromString(TEXT("And still, we begin.")));
+		JamUIPresentationHelpers::ApplyFontIfValid(Txt_Tagline, BodyFont, JamPresentationPalette::AntiqueGold());
 	}
 	if (Txt_FooterHint)
 	{
@@ -142,57 +215,160 @@ void UJamMainMenuWidget::ApplyPresentationDefaults()
 		JamUIPresentationHelpers::ApplyFontIfValid(Txt_FooterHint, BodyFont, SecondaryTextColor);
 	}
 
-	JamUIPresentationHelpers::ApplyButtonPresentation(
-		Btn_Play, Txt_PlayLabel, HeadingFont, PrimaryTextColor,
-		ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
-		CustomButtonTexture, ButtonNineSliceMargin, FMargin(24.0f, 11.0f, 24.0f, 11.0f));
+	const FMargin BtnPad(20.0f, 9.0f, 20.0f, 9.0f);
+	for (TPair<UButton*, UTextBlock*> Pair : {
+		TPair<UButton*, UTextBlock*>(Btn_Play, Txt_PlayLabel),
+		TPair<UButton*, UTextBlock*>(Btn_ContinueJourney, Txt_ContinueJourneyLabel),
+		TPair<UButton*, UTextBlock*>(Btn_SelectChamber, Txt_SelectChamberLabel),
+		TPair<UButton*, UTextBlock*>(Btn_Controls, Txt_ControlsLabel),
+		TPair<UButton*, UTextBlock*>(Btn_Settings, Txt_SettingsLabel),
+		TPair<UButton*, UTextBlock*>(Btn_Credits, Txt_CreditsLabel),
+		TPair<UButton*, UTextBlock*>(Btn_ConfirmNewJourneyYes, Txt_ConfirmNewJourneyYesLabel),
+		TPair<UButton*, UTextBlock*>(Btn_ConfirmNewJourneyCancel, Txt_ConfirmNewJourneyCancelLabel)
+	})
+	{
+		JamUIPresentationHelpers::ApplyButtonPresentation(
+			Pair.Key, Pair.Value, HeadingFont, PrimaryTextColor,
+			ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
+			CustomButtonTexture, ButtonNineSliceMargin, BtnPad);
+	}
 
 	JamUIPresentationHelpers::ApplyButtonPresentation(
-		Btn_Controls, Txt_ControlsLabel, HeadingFont, PrimaryTextColor,
-		ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
-		CustomButtonTexture, ButtonNineSliceMargin, FMargin(24.0f, 11.0f, 24.0f, 11.0f));
-
-	JamUIPresentationHelpers::ApplyButtonPresentation(
-		Btn_Quit, Txt_QuitLabel, HeadingFont, PrimaryTextColor,
+		Btn_Quit, Txt_QuitLabel, HeadingFont, SecondaryTextColor,
 		QuitButtonBrushAsset ? QuitButtonBrushAsset.Get() : ButtonDefaultBrushAsset.Get(),
 		ButtonHoverBrushAsset, ButtonPressedBrushAsset,
-		CustomButtonTexture, ButtonNineSliceMargin, FMargin(24.0f, 11.0f, 24.0f, 11.0f));
+		CustomButtonTexture, ButtonNineSliceMargin, BtnPad);
+
+	auto PropagateStyle = [&](auto* Host)
+	{
+		if (!Host) return;
+		Host->PanelOuterBrushAsset = PanelOuterBrushAsset;
+		Host->PanelInnerBrushAsset = PanelInnerBrushAsset;
+		Host->ButtonDefaultBrushAsset = ButtonDefaultBrushAsset;
+		Host->ButtonHoverBrushAsset = ButtonHoverBrushAsset;
+		Host->ButtonPressedBrushAsset = ButtonPressedBrushAsset;
+		Host->UIClickSound = UIClickSound;
+		Host->ApplyPresentationDefaults();
+	};
 
 	if (ControlsScreenHost)
 	{
-		ControlsScreenHost->PanelOuterBrushAsset = PanelOuterBrushAsset;
-		ControlsScreenHost->PanelInnerBrushAsset = PanelInnerBrushAsset;
-		ControlsScreenHost->ButtonDefaultBrushAsset = ButtonDefaultBrushAsset;
-		ControlsScreenHost->ButtonHoverBrushAsset = ButtonHoverBrushAsset;
-		ControlsScreenHost->ButtonPressedBrushAsset = ButtonPressedBrushAsset;
 		ControlsScreenHost->CustomBackgroundTexture = CustomPanelTexture;
 		ControlsScreenHost->CustomButtonTexture = CustomButtonTexture;
-		ControlsScreenHost->UIClickSound = UIClickSound;
-		ControlsScreenHost->ApplyPresentationDefaults();
+		PropagateStyle(ControlsScreenHost.Get());
 	}
+	PropagateStyle(SelectChamberHost.Get());
+	PropagateStyle(SettingsHost.Get());
+	PropagateStyle(CreditsHost.Get());
+}
+
+void UJamMainMenuWidget::RefreshSaveDependentActions()
+{
+	bool bHasSave = false;
+	if (const UJamPresentationSubsystem* Pres = UJamPresentationSubsystem::Get(this))
+	{
+		bHasSave = Pres->HasValidCampaignSave();
+	}
+
+	if (Btn_ContinueJourney)
+	{
+		Btn_ContinueJourney->SetIsEnabled(bHasSave);
+	}
+	if (Txt_ContinueJourneyLabel)
+	{
+		Txt_ContinueJourneyLabel->SetColorAndOpacity(FSlateColor(bHasSave ? PrimaryTextColor : JamPresentationPalette::MutedIvory(0.85f)));
+	}
+}
+
+void UJamMainMenuWidget::CloseAllSubScreens()
+{
+	if (ControlsScreenHost) { ControlsScreenHost->SetVisibility(ESlateVisibility::Collapsed); }
+	if (SelectChamberHost) { SelectChamberHost->SetVisibility(ESlateVisibility::Collapsed); }
+	if (SettingsHost) { SettingsHost->SetVisibility(ESlateVisibility::Collapsed); }
+	if (CreditsHost) { CreditsHost->SetVisibility(ESlateVisibility::Collapsed); }
+	if (Border_ConfirmNewJourney) { Border_ConfirmNewJourney->SetVisibility(ESlateVisibility::Collapsed); }
+	if (Border_MainCardOuter) { Border_MainCardOuter->SetVisibility(ESlateVisibility::Visible); }
+}
+
+bool UJamMainMenuWidget::IsAnySubScreenOpen() const
+{
+	return IsControlsScreenOpen()
+		|| (SelectChamberHost && SelectChamberHost->GetVisibility() == ESlateVisibility::Visible)
+		|| (SettingsHost && SettingsHost->GetVisibility() == ESlateVisibility::Visible)
+		|| (CreditsHost && CreditsHost->GetVisibility() == ESlateVisibility::Visible)
+		|| (Border_ConfirmNewJourney && Border_ConfirmNewJourney->GetVisibility() == ESlateVisibility::Visible);
 }
 
 void UJamMainMenuWidget::ShowControlsScreen(bool bShow)
 {
-	if (ControlsScreenHost)
+	CloseAllSubScreens();
+	if (ControlsScreenHost && bShow)
 	{
-		if (bShow)
-		{
-			ControlsScreenHost->RefreshDynamicGameplayInfo();
-			ControlsScreenHost->SetVisibility(ESlateVisibility::Visible);
-			ControlsScreenHost->FocusInitialButton();
-		}
-		else
-		{
-			ControlsScreenHost->SetVisibility(ESlateVisibility::Collapsed);
-		}
+		ControlsScreenHost->RefreshDynamicGameplayInfo();
+		ControlsScreenHost->SetVisibility(ESlateVisibility::Visible);
+		ControlsScreenHost->FocusInitialButton();
 	}
-
 	if (Border_MainCardOuter)
 	{
 		Border_MainCardOuter->SetVisibility(bShow ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
 	}
+	if (!bShow)
+	{
+		FocusInitialButton();
+	}
+}
 
+void UJamMainMenuWidget::ShowSelectChamberScreen(bool bShow)
+{
+	CloseAllSubScreens();
+	if (SelectChamberHost && bShow)
+	{
+		SelectChamberHost->RefreshChapterList();
+		SelectChamberHost->SetVisibility(ESlateVisibility::Visible);
+		SelectChamberHost->FocusInitialButton();
+	}
+	if (Border_MainCardOuter)
+	{
+		Border_MainCardOuter->SetVisibility(bShow ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+	}
+	if (!bShow)
+	{
+		FocusInitialButton();
+	}
+}
+
+void UJamMainMenuWidget::ShowSettingsScreen(bool bShow)
+{
+	CloseAllSubScreens();
+	if (SettingsHost && bShow)
+	{
+		SettingsHost->LoadFromSubsystem();
+		SettingsHost->SetVisibility(ESlateVisibility::Visible);
+		SettingsHost->FocusInitialButton();
+	}
+	if (Border_MainCardOuter)
+	{
+		Border_MainCardOuter->SetVisibility(bShow ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+	}
+	if (!bShow)
+	{
+		FocusInitialButton();
+	}
+}
+
+void UJamMainMenuWidget::ShowCreditsScreen(bool bShow)
+{
+	CloseAllSubScreens();
+	if (CreditsHost && bShow)
+	{
+		CreditsHost->PopulateDefaultCredits();
+		CreditsHost->SetVisibility(ESlateVisibility::Visible);
+		CreditsHost->FocusInitialButton();
+	}
+	if (Border_MainCardOuter)
+	{
+		Border_MainCardOuter->SetVisibility(bShow ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+	}
 	if (!bShow)
 	{
 		FocusInitialButton();
@@ -210,6 +386,10 @@ void UJamMainMenuWidget::FocusInitialButton()
 	{
 		ControlsScreenHost->FocusInitialButton();
 	}
+	else if (Btn_ContinueJourney && Btn_ContinueJourney->GetIsEnabled() && Btn_ContinueJourney->GetVisibility() == ESlateVisibility::Visible)
+	{
+		Btn_ContinueJourney->SetKeyboardFocus();
+	}
 	else if (Btn_Play && Btn_Play->GetIsEnabled())
 	{
 		Btn_Play->SetKeyboardFocus();
@@ -226,6 +406,11 @@ void UJamMainMenuWidget::TriggerPlayAction()
 			if (UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
 			{
 				RunSub->SetMainMenuMapName(TEXT("L_MainMenu"));
+				if (UJamPresentationSubsystem* Pres = GI->GetSubsystem<UJamPresentationSubsystem>())
+				{
+					// StartNewRun preserves active CampaignRooms configured by tests/campaign.
+					Pres->StartNewJourney(true, false);
+				}
 				RunSub->StartNewRun(true);
 			}
 		}
@@ -240,7 +425,66 @@ void UJamMainMenuWidget::TriggerQuitAction()
 
 void UJamMainMenuWidget::HandlePlayClicked()
 {
+	if (const UJamPresentationSubsystem* Pres = UJamPresentationSubsystem::Get(this))
+	{
+		if (Pres->HasValidCampaignSave() && Border_ConfirmNewJourney)
+		{
+			JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
+			Border_ConfirmNewJourney->SetVisibility(ESlateVisibility::Visible);
+			if (Btn_ConfirmNewJourneyCancel)
+			{
+				Btn_ConfirmNewJourneyCancel->SetKeyboardFocus();
+			}
+			return;
+		}
+	}
 	TriggerPlayAction();
+}
+
+void UJamMainMenuWidget::HandleContinueClicked()
+{
+	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
+	if (UJamPresentationSubsystem* Pres = UJamPresentationSubsystem::Get(this))
+	{
+		Pres->ContinueSavedJourney();
+	}
+}
+
+void UJamMainMenuWidget::HandleSelectChamberClicked()
+{
+	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
+	ShowSelectChamberScreen(true);
+}
+
+void UJamMainMenuWidget::HandleSettingsClicked()
+{
+	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
+	ShowSettingsScreen(true);
+}
+
+void UJamMainMenuWidget::HandleCreditsClicked()
+{
+	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
+	ShowCreditsScreen(true);
+}
+
+void UJamMainMenuWidget::HandleConfirmNewJourneyYes()
+{
+	if (Border_ConfirmNewJourney)
+	{
+		Border_ConfirmNewJourney->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	TriggerPlayAction();
+}
+
+void UJamMainMenuWidget::HandleConfirmNewJourneyCancel()
+{
+	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
+	if (Border_ConfirmNewJourney)
+	{
+		Border_ConfirmNewJourney->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	FocusInitialButton();
 }
 
 void UJamMainMenuWidget::HandleControlsClicked()
@@ -257,6 +501,13 @@ void UJamMainMenuWidget::HandleQuitClicked()
 void UJamMainMenuWidget::HandleControlsClosed()
 {
 	ShowControlsScreen(false);
+}
+
+void UJamMainMenuWidget::HandleSubScreenClosed()
+{
+	CloseAllSubScreens();
+	RefreshSaveDependentActions();
+	FocusInitialButton();
 }
 
 void UJamMainMenuWidget::HandleButtonHovered()

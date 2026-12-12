@@ -9,6 +9,9 @@ class UButton;
 class UCanvasPanel;
 class UImage;
 class UJamControlsScreenWidget;
+class UJamCreditsWidget;
+class UJamSelectChamberWidget;
+class UJamSettingsWidget;
 class USlateBrushAsset;
 class USoundBase;
 class UTextBlock;
@@ -75,6 +78,60 @@ public:
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
 	TObjectPtr<UJamControlsScreenWidget> ControlsScreenHost;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UJamSelectChamberWidget> SelectChamberHost;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UJamSettingsWidget> SettingsHost;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UJamCreditsWidget> CreditsHost;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UButton> Btn_ContinueJourney;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UTextBlock> Txt_ContinueJourneyLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UButton> Btn_SelectChamber;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UTextBlock> Txt_SelectChamberLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UButton> Btn_Settings;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UTextBlock> Txt_SettingsLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UButton> Btn_Credits;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UTextBlock> Txt_CreditsLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UBorder> Border_ConfirmNewJourney;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UTextBlock> Txt_ConfirmNewJourneyPrompt;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UButton> Btn_ConfirmNewJourneyYes;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UTextBlock> Txt_ConfirmNewJourneyYesLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UButton> Btn_ConfirmNewJourneyCancel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UTextBlock> Txt_ConfirmNewJourneyCancelLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|MainMenu")
+	TObjectPtr<UTextBlock> Txt_Tagline;
 
 	// --- Configurable Title & Background Content ---
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Title")
@@ -178,6 +235,18 @@ public:
 	bool IsControlsScreenOpen() const;
 
 	UFUNCTION(BlueprintCallable, Category = "UI|MainMenu")
+	void ShowSelectChamberScreen(bool bShow);
+
+	UFUNCTION(BlueprintCallable, Category = "UI|MainMenu")
+	void ShowSettingsScreen(bool bShow);
+
+	UFUNCTION(BlueprintCallable, Category = "UI|MainMenu")
+	void ShowCreditsScreen(bool bShow);
+
+	UFUNCTION(BlueprintCallable, Category = "UI|MainMenu")
+	void RefreshSaveDependentActions();
+
+	UFUNCTION(BlueprintCallable, Category = "UI|MainMenu")
 	void FocusInitialButton();
 
 	UFUNCTION(BlueprintCallable, Category = "UI|MainMenu")
@@ -193,8 +262,23 @@ protected:
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
 private:
+	void CloseAllSubScreens();
+	bool IsAnySubScreenOpen() const;
+
 	UFUNCTION()
 	void HandlePlayClicked();
+
+	UFUNCTION()
+	void HandleContinueClicked();
+
+	UFUNCTION()
+	void HandleSelectChamberClicked();
+
+	UFUNCTION()
+	void HandleSettingsClicked();
+
+	UFUNCTION()
+	void HandleCreditsClicked();
 
 	UFUNCTION()
 	void HandleControlsClicked();
@@ -203,7 +287,16 @@ private:
 	void HandleQuitClicked();
 
 	UFUNCTION()
+	void HandleConfirmNewJourneyYes();
+
+	UFUNCTION()
+	void HandleConfirmNewJourneyCancel();
+
+	UFUNCTION()
 	void HandleControlsClosed();
+
+	UFUNCTION()
+	void HandleSubScreenClosed();
 
 	UFUNCTION()
 	void HandleButtonHovered();

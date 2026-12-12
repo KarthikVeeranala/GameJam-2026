@@ -45,16 +45,28 @@ public:
 	TObjectPtr<UTextBlock> Txt_CampaignHeading;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|CampaignComplete")
+	TObjectPtr<UTextBlock> Txt_Tagline;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|CampaignComplete")
 	TObjectPtr<UTextBlock> Txt_RoomsCompletedValue;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|CampaignComplete")
 	TObjectPtr<UTextBlock> Txt_FinalPointsValue;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|CampaignComplete")
+	TObjectPtr<UTextBlock> Txt_DurationValue;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|CampaignComplete")
 	TObjectPtr<UButton> Btn_PlayAgain;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|CampaignComplete")
 	TObjectPtr<UTextBlock> Txt_PlayAgainLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|CampaignComplete")
+	TObjectPtr<UButton> Btn_Credits;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|CampaignComplete")
+	TObjectPtr<UTextBlock> Txt_CreditsLabel;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|CampaignComplete")
 	TObjectPtr<UButton> Btn_ReturnMainMenu;
