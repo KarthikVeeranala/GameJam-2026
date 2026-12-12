@@ -833,34 +833,38 @@ void UJamGameHUDWidget::RefreshContextualPromptAndWorldPos(bool bAllowLocationUp
 		return;
 	}
 
-	// Priority 3: Eligible direct target for [E] Destroy (Red) or [E] Grab (Green)
-	if (Manip->HasValidDirectTarget() && !Manip->IsManipulationLocked() && Manip->CanInteractWithTarget())
+	// Priority 3: Adjacent Green block (contact grab) or laser-targeted Red block (destroy)
+	if (!Manip->IsManipulationLocked())
 	{
-		if (const APropertyBlock* Target = Manip->GetTargetBlock())
+		if (const APropertyBlock* AdjGreen = Manip->GetAdjacentGrabbableBlock())
 		{
-			if (Target->GetCurrentProperty() == EPuzzleProperty::Red)
+			Prompt_WorldContextual->SetPromptContent(TEXT("E"), TEXT("Grab"), KeyPrompt_E);
+			bHasActiveWorldPromptAnchor = true;
+			ActiveWorldPromptAnchor = AdjGreen->GetActorLocation() + FVector(0.0f, 0.0f, AdjGreen->GetBlockDimensions().Z * 0.5f + 50.0f);
+			Prompt_WorldContextual->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			if (bAllowLocationUpdate)
 			{
-				Prompt_WorldContextual->SetPromptContent(TEXT("E"), TEXT("Destroy"), KeyPrompt_E);
-				bHasActiveWorldPromptAnchor = true;
-				ActiveWorldPromptAnchor = Target->GetActorLocation() + FVector(0.0f, 0.0f, Target->GetBlockDimensions().Z * 0.5f + 50.0f);
-				Prompt_WorldContextual->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-				if (bAllowLocationUpdate)
-				{
-					UpdateProjectedPromptPosition();
-				}
-				return;
+				UpdateProjectedPromptPosition();
 			}
-			if (Target->GetCurrentProperty() == EPuzzleProperty::Green)
+			return;
+		}
+
+		if (Manip->HasValidDirectTarget())
+		{
+			if (const APropertyBlock* Target = Manip->GetTargetBlock())
 			{
-				Prompt_WorldContextual->SetPromptContent(TEXT("E"), TEXT("Grab"), KeyPrompt_E);
-				bHasActiveWorldPromptAnchor = true;
-				ActiveWorldPromptAnchor = Target->GetActorLocation() + FVector(0.0f, 0.0f, Target->GetBlockDimensions().Z * 0.5f + 50.0f);
-				Prompt_WorldContextual->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-				if (bAllowLocationUpdate)
+				if (Target->GetCurrentProperty() == EPuzzleProperty::Red)
 				{
-					UpdateProjectedPromptPosition();
+					Prompt_WorldContextual->SetPromptContent(TEXT("E"), TEXT("Destroy"), KeyPrompt_E);
+					bHasActiveWorldPromptAnchor = true;
+					ActiveWorldPromptAnchor = Target->GetActorLocation() + FVector(0.0f, 0.0f, Target->GetBlockDimensions().Z * 0.5f + 50.0f);
+					Prompt_WorldContextual->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+					if (bAllowLocationUpdate)
+					{
+						UpdateProjectedPromptPosition();
+					}
+					return;
 				}
-				return;
 			}
 		}
 	}

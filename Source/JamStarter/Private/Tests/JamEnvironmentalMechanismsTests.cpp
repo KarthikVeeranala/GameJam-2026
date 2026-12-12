@@ -265,6 +265,8 @@ bool FJamD2PropertyLockingAndAtomicTransactionsTest::RunTest(const FString& Para
 	Jam1DTestHelpers::AimAtLocation(Manip, TLockGreen->GetActorLocation());
 	TestTrue(TEXT("Confirm Triangle -> Green (locks TLockGreen)"), Manip->ConfirmManipulation());
 	TestTrue(TEXT("TLockGreen is locked Green"), TLockGreen->IsPropertyLocked() && TLockGreen->GetCurrentProperty() == EPuzzleProperty::Green);
+	// Move beside TLockGreen (-140, halfX=50 -> right face -90; X=-38 -> 10 cm gap) then grab!
+	Char->SetActorLocation(FVector(-38.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
 	TestTrue(TEXT("Grab locked Green block via E"), Manip->Interact());
 	TestTrue(TEXT("Now holding TLockGreen"), Manip->GetHeldBlock() == TLockGreen);
 

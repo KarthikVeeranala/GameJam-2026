@@ -36,9 +36,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Manipulation|Config", meta = (ClampMin = "50.0"))
 	float DirectManipulationRange = 300.0f;
 
-	/** Maximum distance (cm) allowed between player origin and an attached Green block. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Manipulation|Config", meta = (ClampMin = "50.0"))
-	float MaxGrabRadius = 300.0f;
+	/** Maximum horizontal air gap (cm) between player capsule side and a Green block face to allow contact-only grab/push/pull. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Manipulation|Config", meta = (ClampMin = "5.0"))
+	float MaxGrabRadius = 25.0f;
+
+	/** Target flush contact gap (cm) between player capsule side and block face when snapping on Green grab. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Manipulation|Config", meta = (ClampMin = "0.5", ClampMax = "15.0"))
+	float GrabFlushPadding = 2.0f;
 
 	/** Fixed gameplay plane Y coordinate matching UJamCharacterMovementComponent::FixedPlaneY. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Manipulation|Config")
@@ -195,13 +199,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Manipulation|Grab")
 	bool IsHoldingBlock() const { return HeldBlock.IsValid(); }
 
+	/** Returns the closest alive, platform-supported Green block currently in physical side-contact range (or nullptr if none). */
+	UFUNCTION(BlueprintPure, Category = "Manipulation|Grab")
+	APropertyBlock* GetAdjacentGrabbableBlock() const;
+
+	/** Returns true when Block is a supported Green cube immediately beside the player capsule (within MaxGrabRadius). */
+	bool IsBlockInGrabContact(const APropertyBlock* Block, float* OutFaceGap = nullptr, bool bAllowHeldSlack = false) const;
+
 	/** Marks/clears whether HeldBlock is actively being carried through an off-plane wall stairwell. */
 	void SetHoldingInWallStairwell(bool bInStairwell);
 
 	UFUNCTION(BlueprintPure, Category = "Manipulation|UI")
 	FString GetLastFeedbackMessage() const { return LastFeedbackMessage; }
 
-	/** Returns true when current valid direct target supports the Interact action (supported Green grab or Red break). */
+	/** Returns true when current state supports the Interact action (holding block, adjacent Green grab, or laser-targeted Red break). */
 	UFUNCTION(BlueprintPure, Category = "Manipulation|UI")
 	bool CanInteractWithTarget() const;
 

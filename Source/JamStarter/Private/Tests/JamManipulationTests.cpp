@@ -312,11 +312,25 @@ bool FJamSprint1BB3GreenPlatformPushPullTest::RunTest(const FString& Parameters)
 		WorldWrapper.TickTestWorld(1.0f / 60.0f);
 	}
 
-	// 2) Aim at platform-resting XFloorCrate -> E attaches block to player
+	// 2) Remote laser-aimed Green grab MUST fail when player is not sticking to the block; proximity E grabs without laser aim & snaps flush!
 	Manip->UpdateTargetingFromWorldRay(FVector(180.0f, 1000.0f, 50.0f), FVector(0.0f, -1.0f, 0.0f));
-	TestTrue(TEXT("Attach platform-resting XFloorCrate with E"), Manip->Interact());
+	TestFalse(TEXT("Remote laser-aimed Green block cannot be grabbed from 88 cm gap"), Manip->Interact());
+	TestFalse(TEXT("GetAdjacentGrabbableBlock null when 88 cm away"), Manip->GetAdjacentGrabbableBlock() != nullptr);
+
+	// Walk up next to XFloorCrate (X=72 -> 16 cm side gap) and point mouse cursor in empty sky -> proximity E still grabs & snaps flush (~2 cm gap)!
+	Char->SetActorLocation(FVector(72.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	for (int32 i = 0; i < 3; ++i)
+	{
+		WorldWrapper.TickTestWorld(1.0f / 60.0f);
+	}
+	Manip->UpdateTargetingFromWorldRay(FVector(-900.0f, 1000.0f, 800.0f), FVector(0.0f, -1.0f, 0.0f));
+	TestEqual(TEXT("GetAdjacentGrabbableBlock detects XFloorCrate within contact gap"), Manip->GetAdjacentGrabbableBlock(), XFloorCrate);
+	TestTrue(TEXT("Proximity E grabs adjacent Green block without cursor aim"), Manip->Interact());
 	TestTrue(TEXT("Holding XFloorCrate"), Manip->IsHoldingBlock());
 	TestEqual(TEXT("HeldBlock == XFloorCrate"), Manip->GetHeldBlock(), XFloorCrate);
+	TestTrue(TEXT("Grab snapped player flush (~2 cm gap at X=86)"), FMath::IsNearlyEqual(Char->GetActorLocation().X, 86.0f, 1.5f));
+	TestTrue(TEXT("Grab oriented player facing +X toward crate"), Char->GetActorForwardVector().X > 0.9f);
 
 	// 3) Push right (+X) along platform cleanly -> moves synchronously along platform Z=50
 	const float StartPlayerX = Char->GetActorLocation().X;
@@ -333,7 +347,8 @@ bool FJamSprint1BB3GreenPlatformPushPullTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Block stayed attached at fixed offset right of player"),
 		FMath::IsNearlyEqual(XFloorCrate->GetActorLocation().X - Char->GetActorLocation().X, StartBlockX - StartPlayerX, 1.0f));
 
-	// 4b) Regression: Flush stance (~2 cm gap from crate left face) pulling LEFT (-X) via MoveAttachedBlockAndPlayerHorizontally
+	// 4b) Regression: Nudge clear of OBlockStop, release, stand flush (~2 cm gap from crate left face), re-grab, and pull LEFT (-X)
+	TestTrue(TEXT("Push slightly right clear of OBlockStop before flush pull test"), Manip->MovePlayerAndHeldBlockByDeltaX(80.0f));
 	TestTrue(TEXT("Release before flush pull test"), Manip->Interact());
 	const float CrateLeftFaceX = XFloorCrate->GetActorLocation().X - 50.0f;
 	Char->SetActorLocation(FVector(CrateLeftFaceX - 44.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
@@ -534,8 +549,8 @@ bool FJamSprint1BB5CameraFollowAndOverviewLockTest::RunTest(const FString& Param
 	const FVector DesiredFollow = Cam->ComputeDesiredCameraLocation();
 	TestTrue(TEXT("Follow camera X clamped at RoomMaxX"), FMath::IsNearlyEqual(DesiredFollow.X, 600.0f, 0.1f));
 
-	// Return character, select Green, grab Crate, then activate Overview Mode Lock
-	Char->SetActorLocation(FVector(0.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	// Return character beside Crate (16 cm side gap), select Green, grab Crate, then activate Overview Mode Lock
+	Char->SetActorLocation(FVector(55.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
 	WorldWrapper.TickTestWorld(1.0f / 60.0f);
 	Manip->SelectProperty(EPuzzleProperty::Green);
 	Manip->UpdateTargetingFromWorldRay(FVector(160.0f, 1000.0f, 50.0f), FVector(0.0f, -1.0f, 0.0f));
@@ -608,8 +623,10 @@ bool FVerifySprint1BMidHoldMapTravelCommand::Update()
 		}
 		const TArray<APropertyBlock*> XBlocks = RoomMgr->GetLivingBlocksForGroup(EPuzzleGroup::X);
 		Test->TestTrue(TEXT("L_GameplayTest has living X blocks"), XBlocks.Num() >= 1);
-		// Position player cleanly on Floor Slab 1 between Perm_Plat_100cm_Step (-850) and GT_X_Narrow (-700)
-		Char->SetActorLocation(FVector(-800.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		// Position player beside GT_X_Narrow on Floor Slab 1
+		const APropertyBlock* FirstX = XBlocks.Num() >= 1 ? XBlocks[0] : nullptr;
+		const float BesideX = FirstX ? (FirstX->GetActorLocation().X - FirstX->GetBlockDimensions().X * 0.5f - 48.0f) : -800.0f;
+		Char->SetActorLocation(FVector(BesideX, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
 		Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
 		Manip->SelectProperty(EPuzzleProperty::Green);
 		Manip->UpdateTargetingFromWorldRay(FVector(-700.0f, 1000.0f, 50.0f), FVector(0.0f, -1.0f, 0.0f));

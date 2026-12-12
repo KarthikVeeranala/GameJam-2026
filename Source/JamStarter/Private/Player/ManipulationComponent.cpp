@@ -6,6 +6,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
@@ -66,6 +67,14 @@ void UManipulationComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	if (IsManipulationLocked())
 	{
 		return;
+	}
+
+	if (APropertyBlock* ActiveHeld = HeldBlock.Get())
+	{
+		if (!bHoldingInWallStairwell && (!ActiveHeld->IsAlive() || !ActiveHeld->CanGrab() || !ValidateHeldBlockStillReachable()))
+		{
+			ReleaseHeldBlock();
+		}
 	}
 
 	UpdateTargetingFromPlayerCursor();
@@ -512,13 +521,12 @@ bool UManipulationComponent::CanInteractWithTarget() const
 	}
 
 	const APropertyBlock* Target = CurrentTargetBlock.Get();
-	if (!IsValid(Target) || !Target->IsAlive() || !bHasValidDirectTarget)
+	if (IsValid(Target) && Target->IsAlive() && bHasValidDirectTarget && Target->GetCurrentProperty() == EPuzzleProperty::Red)
 	{
-		return false;
+		return true;
 	}
 
-	const EPuzzleProperty Prop = Target->GetCurrentProperty();
-	return Prop == EPuzzleProperty::Red || (Prop == EPuzzleProperty::Green && IsBlockSupportedOnPlatform(Target, Target->GetActorLocation()));
+	return GetAdjacentGrabbableBlock() != nullptr;
 }
 
 bool UManipulationComponent::Interact()
@@ -542,27 +550,9 @@ bool UManipulationComponent::Interact()
 		UpdateTargetingFromPlayerCursor();
 	}
 
+	// Priority 1: Laser-targeted individual Red destruction (remains laser-ranged).
 	APropertyBlock* Target = CurrentTargetBlock.Get();
-	if (!IsValid(Target) || !Target->IsAlive())
-	{
-		LastFeedbackMessage = JamPuzzleUtils::GetRejectionDisplayText(EManipulationRejectionReason::NoTarget);
-		OnManipulationFeedback.Broadcast(false, EManipulationRejectionReason::NoTarget, LastFeedbackMessage);
-		return false;
-	}
-
-	if (!bHasValidDirectTarget)
-	{
-		LastFeedbackMessage = JamPuzzleUtils::GetRejectionDisplayText(CurrentTargetRejection);
-		OnManipulationFeedback.Broadcast(false, CurrentTargetRejection, LastFeedbackMessage);
-		return false;
-	}
-
-	if (Target->CanGrab())
-	{
-		return TryGrabBlock(Target);
-	}
-
-	if (Target->GetCurrentProperty() == EPuzzleProperty::Red)
+	if (IsValid(Target) && Target->IsAlive() && bHasValidDirectTarget && Target->GetCurrentProperty() == EPuzzleProperty::Red)
 	{
 		const FName BrokenId = Target->GetBlockId();
 		Target->DestroyInstance();
@@ -573,9 +563,187 @@ bool UManipulationComponent::Interact()
 		return true;
 	}
 
-	LastFeedbackMessage = JamPuzzleUtils::GetRejectionDisplayText(EManipulationRejectionReason::InvalidForAction);
-	OnManipulationFeedback.Broadcast(false, EManipulationRejectionReason::InvalidForAction, LastFeedbackMessage);
+	// Priority 2: Physical side-contact Green grab (purely proximity-based, no laser aim required).
+	if (APropertyBlock* AdjacentGreen = GetAdjacentGrabbableBlock())
+	{
+		return TryGrabBlock(AdjacentGreen);
+	}
+
+	// Provide clear contextual rejection feedback if player aimed laser at an out-of-contact Green block or invalid target.
+	if (IsValid(Target) && Target->IsAlive())
+	{
+		if (Target->GetCurrentProperty() == EPuzzleProperty::Green)
+		{
+			const ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
+			const UCharacterMovementComponent* MoveComp = OwnerChar ? OwnerChar->GetCharacterMovement() : nullptr;
+			if (!MoveComp || !MoveComp->IsMovingOnGround())
+			{
+				LastFeedbackMessage = TEXT("Stand on Solid Ground to Hold Block");
+			}
+			else if (Target->IsFallingUnderGravity() || !IsBlockSupportedOnPlatform(Target, Target->GetActorLocation()))
+			{
+				LastFeedbackMessage = TEXT("Block Must Rest on Ground or Stairs");
+			}
+			else if (MoveComp->CurrentFloor.HitResult.GetActor() == Target || DoesBlockOverlapPlayerCapsule(Target, Target->GetActorLocation()))
+			{
+				LastFeedbackMessage = TEXT("Step Beside Green Block to Grab");
+			}
+			else
+			{
+				LastFeedbackMessage = TEXT("Move Next to Green Block to Grab");
+			}
+			OnManipulationFeedback.Broadcast(false, EManipulationRejectionReason::InvalidForAction, LastFeedbackMessage);
+			return false;
+		}
+
+		if (!bHasValidDirectTarget)
+		{
+			LastFeedbackMessage = JamPuzzleUtils::GetRejectionDisplayText(CurrentTargetRejection);
+			OnManipulationFeedback.Broadcast(false, CurrentTargetRejection, LastFeedbackMessage);
+			return false;
+		}
+	}
+
+	LastFeedbackMessage = JamPuzzleUtils::GetRejectionDisplayText(
+		IsValid(Target) && Target->IsAlive() ? EManipulationRejectionReason::InvalidForAction : EManipulationRejectionReason::NoTarget);
+	OnManipulationFeedback.Broadcast(false,
+		IsValid(Target) && Target->IsAlive() ? EManipulationRejectionReason::InvalidForAction : EManipulationRejectionReason::NoTarget,
+		LastFeedbackMessage);
 	return false;
+}
+
+bool UManipulationComponent::IsBlockInGrabContact(const APropertyBlock* Block, float* OutFaceGap, bool bAllowHeldSlack) const
+{
+	if (OutFaceGap)
+	{
+		*OutFaceGap = TNumericLimits<float>::Max();
+	}
+	const UWorld* World = GetWorld();
+	if (!World || !IsValid(Block) || !Block->IsAlive() || !Block->CanGrab())
+	{
+		return false;
+	}
+
+	const ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
+	const UCapsuleComponent* Capsule = OwnerChar ? OwnerChar->GetCapsuleComponent() : nullptr;
+	const UCharacterMovementComponent* MoveComp = OwnerChar ? OwnerChar->GetCharacterMovement() : nullptr;
+	if (!Capsule || !MoveComp || !MoveComp->IsMovingOnGround())
+	{
+		return false;
+	}
+
+	if (MoveComp->CurrentFloor.HitResult.GetActor() == Block)
+	{
+		return false;
+	}
+
+	if (Block->IsFallingUnderGravity() || !IsBlockSupportedOnPlatform(Block, Block->GetActorLocation()))
+	{
+		return false;
+	}
+
+	const FVector PlayerLoc = OwnerChar->GetActorLocation();
+	const float CapRadius = Capsule->GetScaledCapsuleRadius();
+	const float CapHalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+	const FVector BlockLoc = Block->GetActorLocation();
+	const FVector HalfExt = Block->GetBlockDimensions() * 0.5f;
+
+	// Player must be standing beside the left or right face (never directly above/below the block center).
+	const float CenterDeltaX = FMath::Abs(PlayerLoc.X - BlockLoc.X);
+	const float SideThresholdX = HalfExt.X + CapRadius - 4.0f;
+	if (CenterDeltaX < SideThresholdX)
+	{
+		return false;
+	}
+
+	const float AllowedGap = MaxGrabRadius + (bAllowHeldSlack ? 15.0f : 0.0f);
+	const float FaceGapX = CenterDeltaX - (HalfExt.X + CapRadius);
+	if (FaceGapX > AllowedGap)
+	{
+		return false;
+	}
+
+	// Vertical intervals must overlap so player is beside the block on the same working floor/stair elevation.
+	const float PlayerBottomZ = PlayerLoc.Z - CapHalfHeight;
+	const float PlayerTopZ = PlayerLoc.Z + CapHalfHeight;
+	const float BlockBottomZ = BlockLoc.Z - HalfExt.Z;
+	const float BlockTopZ = BlockLoc.Z + HalfExt.Z;
+	const float OverlapMinZ = FMath::Max(PlayerBottomZ, BlockBottomZ);
+	const float OverlapMaxZ = FMath::Min(PlayerTopZ, BlockTopZ);
+	const float MinOverlapZ = bAllowHeldSlack ? 5.0f : 15.0f;
+	if ((OverlapMaxZ - OverlapMinZ) < MinOverlapZ)
+	{
+		return false;
+	}
+
+	if (DoesBlockOverlapPlayerCapsule(Block, BlockLoc))
+	{
+		return false;
+	}
+
+	// Ensure no permanent wall separates the player capsule side from the block face.
+	const float TraceZ = 0.5f * (OverlapMinZ + OverlapMaxZ);
+	FCollisionQueryParams LOSParams(SCENE_QUERY_STAT(AdjacentGrabLOS), false, OwnerChar);
+	LOSParams.AddIgnoredActor(Block);
+	FHitResult Hit;
+	if (World->LineTraceSingleByChannel(Hit, FVector(PlayerLoc.X, PlaneY, TraceZ), FVector(BlockLoc.X, PlaneY, TraceZ), ECC_Visibility, LOSParams))
+	{
+		return false;
+	}
+
+	if (OutFaceGap)
+	{
+		*OutFaceGap = FMath::Max(0.0f, FaceGapX);
+	}
+	return true;
+}
+
+APropertyBlock* UManipulationComponent::GetAdjacentGrabbableBlock() const
+{
+	UWorld* World = GetWorld();
+	if (!World || IsManipulationLocked())
+	{
+		return nullptr;
+	}
+
+	APropertyBlock* BestBlock = nullptr;
+	float BestGap = TNumericLimits<float>::Max();
+	const APropertyBlock* PreferredTarget = CurrentTargetBlock.Get();
+
+	auto ConsiderBlock = [this, &BestBlock, &BestGap, PreferredTarget](APropertyBlock* Block)
+	{
+		float Gap = 0.0f;
+		if (!IsBlockInGrabContact(Block, &Gap, false))
+		{
+			return;
+		}
+		if (!BestBlock || Gap < BestGap - 2.0f || (FMath::Abs(Gap - BestGap) <= 2.0f && Block == PreferredTarget))
+		{
+			BestBlock = Block;
+			BestGap = Gap;
+		}
+	};
+
+	if (ARoomManager* RoomMgr = ARoomManager::FindForWorld(World))
+	{
+		const EPuzzleGroup Groups[] = { EPuzzleGroup::X, EPuzzleGroup::Triangle, EPuzzleGroup::Circle };
+		for (const EPuzzleGroup Group : Groups)
+		{
+			for (APropertyBlock* Block : RoomMgr->GetLivingBlocksForGroup(Group))
+			{
+				ConsiderBlock(Block);
+			}
+		}
+	}
+	else
+	{
+		for (TActorIterator<APropertyBlock> It(World); It; ++It)
+		{
+			ConsiderBlock(*It);
+		}
+	}
+
+	return BestBlock;
 }
 
 bool UManipulationComponent::TryGrabBlock(APropertyBlock* Block)
@@ -585,9 +753,10 @@ bool UManipulationComponent::TryGrabBlock(APropertyBlock* Block)
 		return false;
 	}
 
-	const ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
+	ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
+	const UCapsuleComponent* Capsule = OwnerChar ? OwnerChar->GetCapsuleComponent() : nullptr;
 	const UCharacterMovementComponent* MoveComp = OwnerChar ? OwnerChar->GetCharacterMovement() : nullptr;
-	if (!MoveComp || !MoveComp->IsMovingOnGround())
+	if (!OwnerChar || !Capsule || !MoveComp || !MoveComp->IsMovingOnGround())
 	{
 		LastFeedbackMessage = TEXT("Stand on Solid Ground to Hold Block");
 		OnManipulationFeedback.Broadcast(false, EManipulationRejectionReason::InvalidForAction, LastFeedbackMessage);
@@ -607,6 +776,41 @@ bool UManipulationComponent::TryGrabBlock(APropertyBlock* Block)
 		OnManipulationFeedback.Broadcast(false, EManipulationRejectionReason::InvalidForAction, LastFeedbackMessage);
 		return false;
 	}
+
+	float FaceGap = 0.0f;
+	if (!IsBlockInGrabContact(Block, &FaceGap, false))
+	{
+		LastFeedbackMessage = TEXT("Move Next to Green Block to Grab");
+		OnManipulationFeedback.Broadcast(false, EManipulationRejectionReason::InvalidForAction, LastFeedbackMessage);
+		return false;
+	}
+
+	// Snap player flush to the block face (~GrabFlushPadding cm) and orient toward it for clean push/pull animations.
+	const FVector OwnerLoc = OwnerChar->GetActorLocation();
+	const FVector BlockLoc = Block->GetActorLocation();
+	const float CapRadius = Capsule->GetScaledCapsuleRadius();
+	const float HalfX = Block->GetBlockDimensions().X * 0.5f;
+	const float SideSign = (OwnerLoc.X < BlockLoc.X) ? -1.0f : 1.0f;
+	const float DesiredFlushX = BlockLoc.X + SideSign * (HalfX + CapRadius + GrabFlushPadding);
+	const float SnapDeltaX = DesiredFlushX - OwnerLoc.X;
+
+	if (FMath::Abs(SnapDeltaX) > 0.25f)
+	{
+		FVector SnappedLoc = OwnerLoc;
+		if (StepPlayerHorizontallyWithStairs(OwnerLoc, SnapDeltaX, Block, SnappedLoc) &&
+			IsPlayerSupportedAtLocation(SnappedLoc, Block, 45.0f))
+		{
+			const FVector OldLoc = OwnerChar->GetActorLocation();
+			OwnerChar->SetActorLocation(SnappedLoc, false, nullptr, ETeleportType::TeleportPhysics);
+			if (DoesBlockOverlapPlayerCapsule(Block, BlockLoc))
+			{
+				OwnerChar->SetActorLocation(OldLoc, false, nullptr, ETeleportType::TeleportPhysics);
+			}
+		}
+	}
+
+	const FRotator FacingRot = (SideSign < 0.0f) ? FRotator(0.0f, 0.0f, 0.0f) : FRotator(0.0f, 180.0f, 0.0f);
+	OwnerChar->SetActorRotation(FacingRot, ETeleportType::TeleportPhysics);
 
 	HeldBlock = Block;
 	bHoldingInWallStairwell = false;
@@ -671,10 +875,7 @@ bool UManipulationComponent::IsBlockSupportedOnPlatform(const APropertyBlock* Bl
 bool UManipulationComponent::ValidateHeldBlockStillReachable() const
 {
 	const APropertyBlock* Block = HeldBlock.Get();
-	const UWorld* World = GetWorld();
-	const ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
-	const UCharacterMovementComponent* MoveComp = OwnerChar ? OwnerChar->GetCharacterMovement() : nullptr;
-	if (!IsValid(Block) || !Block->IsAlive() || !Block->CanGrab() || !World)
+	if (!IsValid(Block) || !Block->IsAlive() || !Block->CanGrab())
 	{
 		return false;
 	}
@@ -684,34 +885,7 @@ bool UManipulationComponent::ValidateHeldBlockStillReachable() const
 		return true;
 	}
 
-	if (!MoveComp || !MoveComp->IsMovingOnGround() || MoveComp->CurrentFloor.HitResult.GetActor() == Block)
-	{
-		return false;
-	}
-
-	if (Block->IsFallingUnderGravity() || !IsBlockSupportedOnPlatform(Block, Block->GetActorLocation()))
-	{
-		return false;
-	}
-
-	const FVector PlayerOrigin = GetManipulationOrigin();
-	const FVector HalfExt = Block->GetBlockDimensions() * 0.5f;
-	const FVector BlockCenter = Block->GetActorLocation();
-	const FVector ClampedClosest(
-		FMath::Clamp(PlayerOrigin.X, BlockCenter.X - HalfExt.X, BlockCenter.X + HalfExt.X),
-		PlaneY,
-		FMath::Clamp(PlayerOrigin.Z, BlockCenter.Z - HalfExt.Z, BlockCenter.Z + HalfExt.Z));
-
-	if (FVector::Dist(PlayerOrigin, ClampedClosest) > MaxGrabRadius + 25.0f)
-	{
-		return false;
-	}
-
-	FCollisionQueryParams LOSParams(SCENE_QUERY_STAT(HeldBlockLOS), false, GetOwner());
-	LOSParams.AddIgnoredActor(Block);
-	FHitResult Hit;
-	const bool bBlocked = World->LineTraceSingleByChannel(Hit, PlayerOrigin, FVector(BlockCenter.X, PlaneY, BlockCenter.Z), ECC_Visibility, LOSParams);
-	return !bBlocked;
+	return IsBlockInGrabContact(Block, nullptr, true);
 }
 
 bool UManipulationComponent::DoesBlockOverlapPlayerCapsule(const APropertyBlock* Block, const FVector& CandidateLocation) const
@@ -1572,7 +1746,7 @@ void UManipulationComponent::UpdateLaserBeamVisual(const FVector& StartPoint, co
 {
 	const FVector Delta = EndPoint - StartPoint;
 	const float Length = Delta.Size();
-	bHasActiveBeam = !IsManipulationLocked() && (Length > 5.0f);
+	bHasActiveBeam = !IsManipulationLocked() && !IsHoldingBlock() && (Length > 5.0f);
 
 	if (LaserBeamMesh)
 	{

@@ -134,7 +134,7 @@ void UJamControlsScreenWidget::RefreshDynamicGameplayInfo()
 			"[2]       Select BLUE — Standable\n"
 			"[3]       Select GREEN — Movable\n"
 			"[LMB]     Confirm property change (Cost: %d pt per group change)\n"
-			"[E]       Destroy targeted RED block or attach/release GREEN block (within %.0f cm)\n"
+			"[E]       Destroy targeted RED block, or grab/release GREEN block when standing beside it (within %.0f cm)\n"
 			"[A / D]   Push or pull attached GREEN block along its platform"),
 			DirectRangeCm, ChangeCost, GrabRadiusCm);
 		Txt_ManipulationBody->SetText(FText::FromString(ManipText));

@@ -399,6 +399,11 @@ bool FVerifyArchitecturePrototypeCommand::Update()
 		{
 			Test->TestEqual(TEXT("Arch_O_UpperSibling propagated Green"), OUpper->GetCurrentProperty(), EPuzzleProperty::Green);
 		}
+		if (OPush)
+		{
+			Char->SetActorLocation(FVector(OPush->GetActorLocation().X - OPush->GetBlockDimensions().X * 0.5f - 52.0f, 0.0f, Char->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+			Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
+		}
 		Test->TestTrue(TEXT("Grab Arch_O_PushCrate with E"), Manip->Interact());
 		Manip->MovePlayerAndHeldBlockByDeltaX(320.0f);
 		if (OPush)
