@@ -1,0 +1,208 @@
+#include "UI/JamPropertySlotWidget.h"
+#include "UI/JamUIPresentationHelpers.h"
+#include "Components/Border.h"
+#include "Components/Image.h"
+#include "Components/TextBlock.h"
+#include "Engine/Texture2D.h"
+#include "Slate/SlateBrushAsset.h"
+
+void UJamPropertySlotWidget::NativePreConstruct()
+{
+	Super::NativePreConstruct();
+	ApplyPresentationDefaults();
+	SetSlotSelected(bIsSelected, false);
+}
+
+void UJamPropertySlotWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+	ApplyPresentationDefaults();
+	SetSlotSelected(bIsSelected, false);
+}
+
+void UJamPropertySlotWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+
+	if (SelectionAnimRemaining > 0.0f)
+	{
+		SelectionAnimRemaining = FMath::Max(0.0f, SelectionAnimRemaining - InDeltaTime);
+		const float Duration = FMath::Max(0.01f, SelectionTransitionDuration);
+		const float Alpha = 1.0f - (SelectionAnimRemaining / Duration);
+		const float Scale = 1.0f + 0.06f * FMath::Sin(Alpha * PI);
+		SetRenderScale(FVector2D(Scale, Scale));
+
+		if (SelectionAnimRemaining <= 0.0f)
+		{
+			SetRenderScale(FVector2D(1.0f, 1.0f));
+		}
+	}
+}
+
+void UJamPropertySlotWidget::ConfigureSlot(
+	const FString& ShortcutText,
+	const FString& ColorNameText,
+	const FString& MeaningText,
+	const FLinearColor& AccentColor,
+	UTexture2D* PropIcon,
+	UTexture2D* KeyIcon)
+{
+	PropertyAccentColor = AccentColor;
+	if (PropIcon)
+	{
+		PropertyIconTexture = PropIcon;
+	}
+	if (KeyIcon)
+	{
+		KeyPromptTexture = KeyIcon;
+	}
+
+	if (Txt_Shortcut)
+	{
+		Txt_Shortcut->SetText(FText::FromString(ShortcutText));
+	}
+	if (Txt_ColorName)
+	{
+		Txt_ColorName->SetText(FText::FromString(ColorNameText));
+	}
+	if (Txt_PropertyMeaning)
+	{
+		Txt_PropertyMeaning->SetText(FText::FromString(MeaningText));
+	}
+	if (Border_Swatch)
+	{
+		Border_Swatch->SetBrushColor(PropertyAccentColor);
+	}
+	if (Img_PropertyIcon)
+	{
+		if (PropertyIconTexture)
+		{
+			Img_PropertyIcon->SetBrushFromTexture(PropertyIconTexture, true);
+			Img_PropertyIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
+		}
+		else
+		{
+			Img_PropertyIcon->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+	if (Border_Keycap)
+	{
+		if (KeyPromptTexture)
+		{
+			Border_Keycap->SetBrushFromTexture(KeyPromptTexture);
+		}
+		else if (KeycapBrushAsset)
+		{
+			Border_Keycap->SetBrush(KeycapBrushAsset->Brush);
+		}
+	}
+}
+
+void UJamPropertySlotWidget::SetSlotSelected(bool bInSelected, bool bPlayTransition)
+{
+	const bool bChanged = (bIsSelected != bInSelected);
+	bIsSelected = bInSelected;
+
+	if (Border_SlotFrame)
+	{
+		if (bIsSelected)
+		{
+			if (SelectedFrameBrushAsset)
+			{
+				Border_SlotFrame->SetBrush(SelectedFrameBrushAsset->Brush);
+			}
+			else if (PanelInnerBrushAsset)
+			{
+				Border_SlotFrame->SetBrush(PanelInnerBrushAsset->Brush);
+			}
+		}
+		else
+		{
+			if (bUseOverridePanelBrush && OverridePanelBrush.DrawAs != ESlateBrushDrawType::NoDrawType)
+			{
+				Border_SlotFrame->SetBrush(OverridePanelBrush);
+			}
+			else if (CustomBackgroundTexture)
+			{
+				FSlateBrush TexBrush;
+				if (DefaultFrameBrushAsset)
+				{
+					TexBrush = DefaultFrameBrushAsset->Brush;
+				}
+				TexBrush.SetResourceObject(CustomBackgroundTexture);
+				TexBrush.DrawAs = ESlateBrushDrawType::Box;
+				TexBrush.Margin = PanelNineSliceMargin;
+				TexBrush.TintColor = FSlateColor(FLinearColor::White);
+				Border_SlotFrame->SetBrush(TexBrush);
+			}
+			else if (DefaultFrameBrushAsset)
+			{
+				Border_SlotFrame->SetBrush(DefaultFrameBrushAsset->Brush);
+			}
+			else if (PanelOuterBrushAsset)
+			{
+				Border_SlotFrame->SetBrush(PanelOuterBrushAsset->Brush);
+			}
+		}
+		Border_SlotFrame->SetPadding(ContentPadding);
+	}
+
+	if (bIsSelected && bChanged && bPlayTransition)
+	{
+		if (SelectionTransitionDuration > 0.0f)
+		{
+			SelectionAnimRemaining = SelectionTransitionDuration;
+		}
+		if (SelectionConfirmSound)
+		{
+			PlaySound(SelectionConfirmSound);
+		}
+		else if (UIActionSound)
+		{
+			PlaySound(UIActionSound);
+		}
+	}
+}
+
+void UJamPropertySlotWidget::ApplyPresentationDefaults()
+{
+	if (Border_SlotFrame)
+	{
+		Border_SlotFrame->SetPadding(ContentPadding);
+		Border_SlotFrame->SetRenderOpacity(FMath::Clamp(PanelOpacity, 0.0f, 1.0f));
+	}
+
+	if (Border_Keycap)
+	{
+		if (KeyPromptTexture)
+		{
+			Border_Keycap->SetBrushFromTexture(KeyPromptTexture);
+		}
+		else if (KeycapBrushAsset)
+		{
+			Border_Keycap->SetBrush(KeycapBrushAsset->Brush);
+		}
+	}
+
+	if (Border_Swatch)
+	{
+		Border_Swatch->SetBrushColor(PropertyAccentColor);
+	}
+
+	if (Img_PropertyIcon)
+	{
+		if (PropertyIconTexture)
+		{
+			Img_PropertyIcon->SetBrushFromTexture(PropertyIconTexture, true);
+			Img_PropertyIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
+		}
+		else
+		{
+			Img_PropertyIcon->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_Shortcut, NumericFont, PrimaryTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_ColorName, HeadingFont, PrimaryTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PropertyMeaning, BodyFont, SecondaryTextColor);
+}
