@@ -25,7 +25,9 @@ Copy this table into your submission page / in-game Credits screen:
 
 | Asset / Pack Name | Category | Creator / Source | Direct URL | License | Attribution Required? | Exact Credit Text |
 |---|---|---|---|---|---|---|
-| *(Example) UI Icons* | UI | Delapouite / Game-icons.net | https://game-icons.net/ | CC BY 3.0 | Yes | `Icons by Delapouite via game-icons.net (CC BY 3.0)` |
-| | | | | | | |
-| | | | | | | |
-| | | | | | | |
+| **Input Prompts (Curated 14 Key/Mouse PNGs)** | UI Key Prompts | Kenney | https://kenney.nl/assets/input-prompts | CC0 1.0 Universal | No (appreciated) | `Input Prompts by Kenney (CC0 1.0)` |
+| **Interface Sounds, Impact Sounds, Sci-Fi Sounds (20 SFX)** | Audio (SFX) | Kenney | https://kenney.nl/assets | CC0 1.0 Universal | No (appreciated) | `Sound effects by Kenney (CC0 1.0)` |
+| **Space Grotesk & Inter Fonts** | UI Fonts | Florian Karsten / Rasmus Andersson (Google Fonts) | https://fonts.google.com/ | SIL Open Font License 1.1 | Include OFL notice | `Fonts: Space Grotesk & Inter via Google Fonts (SIL OFL 1.1)` |
+| **Bricks008, Travertine001, Tiles144 (1K PBR)** | Environment Materials | ambientCG | https://ambientcg.com/ | CC0 1.0 Universal | No (appreciated) | `PBR Textures by ambientCG (CC0 1.0)` |
+| **RobotExpressive (`SK_CapsuleBot` + 14 Anims)** | Character | Tomás Laulhé / Quaternius | https://quaternius.com/ | CC0 1.0 Universal | No (appreciated) | `Robot character by Tomás Laulhé / Quaternius (CC0 1.0)` |
+| **UI Icons, Emblems, Modular Stone Kit, Chamber Loop, VFX** | UI / Art / Audio / VFX | Team Dev 2 / UE5 Engine Niagara Templates | — | CC0 1.0 / Fab Standard (UE5) | No | — |
