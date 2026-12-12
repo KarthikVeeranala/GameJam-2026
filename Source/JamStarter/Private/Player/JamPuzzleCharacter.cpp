@@ -4,10 +4,12 @@
 #include "Engine/StaticMesh.h"
 #include "EnhancedInputComponent.h"
 #include "InputActionValue.h"
+#include "Core/JamAudioSubsystem.h"
 #include "Materials/MaterialInterface.h"
 #include "Player/JamCharacterMovementComponent.h"
 #include "Player/JamPuzzlePlayerController.h"
 #include "Player/ManipulationComponent.h"
+#include "Sound/SoundBase.h"
 #include "World/PropertyBlock.h"
 #include "World/WallStairwellActor.h"
 #include "UObject/ConstructorHelpers.h"
@@ -42,6 +44,37 @@ AJamPuzzleCharacter::AJamPuzzleCharacter(const FObjectInitializer& ObjectInitial
 	}
 
 	ManipulationComponent = CreateDefaultSubobject<UManipulationComponent>(TEXT("ManipulationComponent"));
+
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultJumpSound(TEXT("/Game/Audio/SFX/SFX_Jump.SFX_Jump"));
+	if (DefaultJumpSound.Succeeded())
+	{
+		JumpSound = DefaultJumpSound.Get();
+	}
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultLandSound(TEXT("/Game/Audio/SFX/SFX_Land.SFX_Land"));
+	if (DefaultLandSound.Succeeded())
+	{
+		LandSound = DefaultLandSound.Get();
+	}
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultStairwellSound(TEXT("/Game/Audio/SFX/SFX_WallStairwell.SFX_WallStairwell"));
+	if (DefaultStairwellSound.Succeeded())
+	{
+		WallStairwellSound = DefaultStairwellSound.Get();
+	}
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultLockedStairSound(TEXT("/Game/Audio/SFX/SFX_ActionRejected.SFX_ActionRejected"));
+	if (DefaultLockedStairSound.Succeeded())
+	{
+		LockedStairwellSound = DefaultLockedStairSound.Get();
+	}
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultFootstep1(TEXT("/Game/Audio/SFX/SFX_Footstep_Stone_01.SFX_Footstep_Stone_01"));
+	if (DefaultFootstep1.Succeeded())
+	{
+		FootstepSounds.Add(DefaultFootstep1.Get());
+	}
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultFootstep2(TEXT("/Game/Audio/SFX/SFX_Footstep_Stone_02.SFX_Footstep_Stone_02"));
+	if (DefaultFootstep2.Succeeded())
+	{
+		FootstepSounds.Add(DefaultFootstep2.Get());
+	}
 }
 
 UJamCharacterMovementComponent* AJamPuzzleCharacter::GetJamMovementComponent() const
@@ -57,6 +90,9 @@ void AJamPuzzleCharacter::BeginPlay()
 	{
 		JamMovement->ApplyPlaneConstraintAndSnap();
 	}
+	LastFootstepActorX = GetActorLocation().X;
+	bHasFootstepSampleX = true;
+	FootstepDistanceAccum = 0.0f;
 	RefreshWallStairwellHint();
 }
 
@@ -282,6 +318,14 @@ void AJamPuzzleCharacter::HandlePanOverview(const FInputActionValue& Value)
 void AJamPuzzleCharacter::OnJumped_Implementation()
 {
 	Super::OnJumped_Implementation();
+	FootstepDistanceAccum = 0.0f;
+	if (JumpSound && HasActorBegunPlay())
+	{
+		if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+		{
+			AudioSub->PlayWorldSound(this, JumpSound, GetActorLocation(), TEXT("PlayerJump"));
+		}
+	}
 #if !UE_BUILD_SHIPPING
 	if (bLogJumpMetrics)
 	{
@@ -343,6 +387,24 @@ bool AJamPuzzleCharacter::TryEnterWallStairwell(bool bAscending)
 
 	if (!MatchedStairwell)
 	{
+		for (AActor* OverActor : OverlappingStairwells)
+		{
+			if (const AWallStairwellActor* Candidate = Cast<AWallStairwellActor>(OverActor))
+			{
+				FVector DummyDoorway = FVector::ZeroVector;
+				if (Candidate->IsActorAtLockedDoorway(this, DummyDoorway))
+				{
+					if (LockedStairwellSound && HasActorBegunPlay())
+					{
+						if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+						{
+							AudioSub->Play2DSound(this, LockedStairwellSound, TEXT("StairwellLocked"));
+						}
+					}
+					break;
+				}
+			}
+		}
 		return false;
 	}
 
@@ -388,6 +450,13 @@ bool AJamPuzzleCharacter::TryEnterWallStairwell(bool bAscending)
 	SetActorEnableCollision(false);
 
 	OnWallStairwellTraversalChanged.Broadcast(true);
+	if (WallStairwellSound && HasActorBegunPlay())
+	{
+		if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+		{
+			AudioSub->PlayWorldSound(this, WallStairwellSound, GetActorLocation(), TEXT("WallStairwell"));
+		}
+	}
 	RefreshWallStairwellHint();
 	return true;
 }
@@ -620,6 +689,47 @@ void AJamPuzzleCharacter::Tick(float DeltaSeconds)
 	if (bIsTraversingWallStairwell)
 	{
 		UpdateWallStairwellTraversal(DeltaSeconds);
+		FootstepDistanceAccum = 0.0f;
+		LastFootstepActorX = GetActorLocation().X;
+	}
+	else
+	{
+		const UJamCharacterMovementComponent* JamMove = GetJamMovementComponent();
+		const bool bHoldingCube = ManipulationComponent && ManipulationComponent->IsHoldingBlock();
+		const float CurrentX = GetActorLocation().X;
+		if (JamMove && JamMove->IsMovingOnGround() && !bHoldingCube)
+		{
+			if (!bHasFootstepSampleX)
+			{
+				LastFootstepActorX = CurrentX;
+				bHasFootstepSampleX = true;
+			}
+			const float StepAbsX = FMath::Abs(CurrentX - LastFootstepActorX);
+			LastFootstepActorX = CurrentX;
+			if (StepAbsX > 0.05f && FMath::Abs(GetVelocity().X) > 40.0f && FootstepSounds.Num() > 0)
+			{
+				FootstepDistanceAccum += StepAbsX;
+				if (FootstepDistanceAccum >= FMath::Max(40.0f, FootstepStrideDistance))
+				{
+					FootstepDistanceAccum = 0.0f;
+					USoundBase* StepSound = FootstepSounds[FootstepSoundIndex % FootstepSounds.Num()].Get();
+					FootstepSoundIndex = (FootstepSoundIndex + 1) % FootstepSounds.Num();
+					if (StepSound && HasActorBegunPlay())
+					{
+						if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+						{
+							const float HalfHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.0f;
+							AudioSub->PlayWorldSound(this, StepSound, GetActorLocation() - FVector(0.0f, 0.0f, HalfHeight), TEXT("Footstep"), FootstepVolume);
+						}
+					}
+				}
+			}
+		}
+		else
+		{
+			FootstepDistanceAccum = 0.0f;
+			LastFootstepActorX = CurrentX;
+		}
 	}
 	RefreshWallStairwellHint();
 #if !UE_BUILD_SHIPPING
@@ -633,6 +743,16 @@ void AJamPuzzleCharacter::Tick(float DeltaSeconds)
 void AJamPuzzleCharacter::Landed(const FHitResult& Hit)
 {
 	Super::Landed(Hit);
+	FootstepDistanceAccum = 0.0f;
+	LastFootstepActorX = GetActorLocation().X;
+	if (LandSound && HasActorBegunPlay() && !bIsTraversingWallStairwell)
+	{
+		if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+		{
+			const float HalfHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.0f;
+			AudioSub->PlayWorldSound(this, LandSound, GetActorLocation() - FVector(0.0f, 0.0f, HalfHeight), TEXT("PlayerLand"), 0.85f);
+		}
+	}
 #if !UE_BUILD_SHIPPING
 	if (bTrackingJump && bLogJumpMetrics)
 	{

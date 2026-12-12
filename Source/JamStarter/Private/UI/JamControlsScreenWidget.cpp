@@ -130,12 +130,10 @@ void UJamControlsScreenWidget::RefreshDynamicGameplayInfo()
 	{
 		const FString ManipText = FString::Printf(TEXT(
 			"[Mouse]   Aim laser (Range: %.0f cm, clear line of sight)\n"
-			"[1]       Select RED — Destructible\n"
-			"[2]       Select BLUE — Standable\n"
-			"[3]       Select GREEN — Movable\n"
-			"[LMB]     Confirm property change (Cost: %d pt per group change)\n"
-			"[E]       Destroy targeted RED block, or grab/release GREEN block when standing beside it (within %.0f cm)\n"
-			"[A / D]   Push or pull attached GREEN block along its platform"),
+			"[1] RED — Destructible  |  [2] BLUE — Standable  |  [3] GREEN — Movable (unlocked progressively)\n"
+			"[LMB]     Confirm group change (Cost: %d pt)  —  Gold-bordered blocks lock permanently\n"
+			"[E]       Break targeted RED block, or grab/drop adjacent GREEN cube (within %.0f cm)\n"
+			"[A / D]   Push/pull held GREEN cube across floors, ramps, ledges; [W / S] carry on wall stairs"),
 			DirectRangeCm, ChangeCost, GrabRadiusCm);
 		Txt_ManipulationBody->SetText(FText::FromString(ManipText));
 	}
@@ -145,18 +143,18 @@ void UJamControlsScreenWidget::RefreshDynamicGameplayInfo()
 		Txt_UtilityBody->SetText(FText::FromString(TEXT(
 			"[Tab]         Toggle room overview camera\n"
 			"[Mouse Wheel] Pan overview horizontally\n"
-			"[R]           Retry current chamber\n"
-			"[Esc]         Pause or resume")));
+			"[R]           Retry current chamber snapshot\n"
+			"[Esc]         Pause, dismiss Field Guide, or go back")));
 	}
 
 	if (Txt_RulesBody)
 	{
 		Txt_RulesBody->SetText(FText::FromString(TEXT(
-			"• Blocks sharing a symbol (X, \u25B3, \u25CB) belong to the same linked group.\n"
-			"• Changing one group updates all of its living blocks simultaneously.\n"
-			"• Destruction (Red) and repositioning (Green) affect individual instances only.\n"
-			"• Linked group properties and remaining points persist across chambers.\n"
-			"• Retry restores only the current chamber's entry snapshot.")));
+			"• Blocks sharing a symbol (X, \u25B3, \u25CB) form one linked group whose property persists across rooms.\n"
+			"• Permanently locked blocks keep their locked property while remaining valid group targets.\n"
+			"• Green cubes obey gravity, can be jumped over safely, and activate Hold / Timed plates.\n"
+			"• Latch plates stay ON once pressed; Hold plates require a Green cube; Timed plates reset when cleared.\n"
+			"• Replay unlocked tutorials anytime via Pause -> Tutorials. Zero points alone never fails a room.")));
 	}
 }
 

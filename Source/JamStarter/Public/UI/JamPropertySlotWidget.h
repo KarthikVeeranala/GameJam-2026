@@ -90,11 +90,26 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
 	TObjectPtr<USoundBase> SelectionConfirmSound;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Slot")
+	TObjectPtr<UTexture2D> LockIconTexture;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Colors")
+	FLinearColor LockedColor = FLinearColor(0.45f, 0.48f, 0.52f, 0.70f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
+	TObjectPtr<USoundBase> LockedSelectionSound;
+
 	UFUNCTION(BlueprintCallable, Category = "UI|PropertySlot")
 	void ConfigureSlot(const FString& ShortcutText, const FString& ColorNameText, const FString& MeaningText, const FLinearColor& AccentColor, UTexture2D* PropIcon = nullptr, UTexture2D* KeyIcon = nullptr);
 
 	UFUNCTION(BlueprintCallable, Category = "UI|PropertySlot")
 	void SetSlotSelected(bool bInSelected, bool bPlayTransition = false);
+
+	UFUNCTION(BlueprintCallable, Category = "UI|PropertySlot")
+	void SetPropertyAvailable(bool bInAvailable);
+
+	UFUNCTION(BlueprintPure, Category = "UI|PropertySlot")
+	bool IsPropertyAvailable() const { return bIsAvailable; }
 
 	UFUNCTION(BlueprintCallable, Category = "UI|Presentation")
 	void ApplyPresentationDefaults();
@@ -126,9 +141,19 @@ protected:
 	TObjectPtr<UImage> Img_PropertyIcon;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets")
+	TObjectPtr<UImage> Img_LockIcon;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets")
 	TObjectPtr<UTextBlock> Txt_PropertyMeaning;
 
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets")
+	TObjectPtr<UTextBlock> Txt_LockTag;
+
 private:
+	void UpdateAvailabilityVisuals();
+
+	FString BaseMeaningText;
+	bool bIsAvailable = true;
 	bool bIsSelected = false;
 	float SelectionAnimRemaining = 0.0f;
 };

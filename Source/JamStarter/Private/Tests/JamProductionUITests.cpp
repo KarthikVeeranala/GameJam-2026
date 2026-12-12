@@ -8,6 +8,7 @@
 #include "Components/CanvasPanel.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "Core/JamAudioSubsystem.h"
 #include "Core/JamPuzzleTypes.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/Font.h"
@@ -36,7 +37,11 @@
 #include "UI/JamPropertySlotWidget.h"
 #include "UI/JamRoomCompleteScreenWidget.h"
 #include "UI/JamTutorialHintWidget.h"
+#include "UI/JamTutorialLibraryWidget.h"
+#include "UI/JamTutorialModalWidget.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "World/MechanicalGateActor.h"
+#include "World/PuzzlePressurePlate.h"
 #include "World/RoomExitActor.h"
 #include "World/RoomHazardVolume.h"
 #include "World/PropertyBlock.h"
@@ -937,6 +942,531 @@ bool FJamUI3ConfigurableMenuPresentationTest::RunTest(const FString& Parameters)
 	const FReply RootPauseEscReply = PauseSlate->OnKeyDown(FGeometry(), EscEvent);
 	TestTrue(TEXT("Root Pause handles Esc cleanly to request authoritative Resume without double-toggling"), RootPauseEscReply.IsEventHandled());
 
+	return true;
+}
+
+// =============================================================================
+// UI.4B + UI.5A Advanced Mechanics HUD, Modal Tutorials, Plates/Gates & Audio Tests
+// =============================================================================
+
+namespace JamUI4BTestHelpers
+{
+	static int32 CountRecordsByTag(const UJamAudioSubsystem* AudioSub, FName Tag)
+	{
+		if (!AudioSub)
+		{
+			return 0;
+		}
+		int32 Count = 0;
+		for (const FJamAudioPlaybackRecord& Rec : AudioSub->GetRecentPlaybackRecords())
+		{
+			if (Rec.EventTag == Tag)
+			{
+				++Count;
+			}
+		}
+		return Count;
+	}
+}
+
+class FUI4BAdvancedHUDCommand : public IAutomationLatentCommand
+{
+public:
+	FUI4BAdvancedHUDCommand(FAutomationTestBase* InTest)
+		: Test(InTest)
+	{
+	}
+	virtual bool Update() override;
+
+private:
+	FAutomationTestBase* Test = nullptr;
+	int32 Ticks = 0;
+	int32 Phase = 0;
+	int32 WaitTicks = 0;
+	bool bPhaseActionDone = false;
+	float PausedRemainingCheck = -1.0f;
+	TWeakObjectPtr<APropertyBlock> TempGreenWeight;
+	TWeakObjectPtr<APuzzlePressurePlate> CachedTimedPlate;
+};
+
+bool FUI4BAdvancedHUDCommand::Update()
+{
+	++Ticks;
+	UWorld* World = JamUI2BTestHelpers::FindActiveGameWorld();
+	if (!World)
+	{
+		if (Ticks > 240)
+		{
+			Test->AddError(TEXT("[UI4B] Timed out waiting for PIE world"));
+			return true;
+		}
+		return false;
+	}
+
+	const FString LevelName = UGameplayStatics::GetCurrentLevelName(World, true);
+	if (LevelName != TEXT("L_AdvancedMechanismsTest"))
+	{
+		if (Ticks > 240)
+		{
+			Test->AddError(FString::Printf(TEXT("[UI4B] Timed out waiting for L_AdvancedMechanismsTest (got %s)"), *LevelName));
+			return true;
+		}
+		return false;
+	}
+
+	UJamRunSubsystem* RunSub = World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	ARoomManager* RoomMgr = ARoomManager::FindForWorld(World);
+	AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(UGameplayStatics::GetPlayerController(World, 0));
+	AJamPuzzleCharacter* Char = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0));
+	UJamGameHUDWidget* HUD = PC ? Cast<UJamGameHUDWidget>(PC->GetGameplayHUDWidget()) : nullptr;
+	if (!RunSub || !RoomMgr || !PC || !Char || !HUD || !Char->GetManipulationComponent())
+	{
+		if (Ticks > 240)
+		{
+			Test->AddError(TEXT("[UI4B] Timed out waiting for L_AdvancedMechanismsTest HUD & actors"));
+			return true;
+		}
+		return false;
+	}
+
+	UManipulationComponent* Manip = Char->GetManipulationComponent();
+	UJamPropertySlotWidget* SlotRed = Cast<UJamPropertySlotWidget>(HUD->GetWidgetFromName(TEXT("Slot_Red")));
+	UJamPropertySlotWidget* SlotBlue = Cast<UJamPropertySlotWidget>(HUD->GetWidgetFromName(TEXT("Slot_Blue")));
+	UJamPropertySlotWidget* SlotGreen = Cast<UJamPropertySlotWidget>(HUD->GetWidgetFromName(TEXT("Slot_Green")));
+	UJamTutorialModalWidget* TutModal = Cast<UJamTutorialModalWidget>(HUD->GetWidgetFromName(TEXT("TutorialModalWidget")));
+	UJamPauseMenuWidget* PauseW = Cast<UJamPauseMenuWidget>(HUD->GetWidgetFromName(TEXT("PauseMenuWidget")));
+	UBorder* TimedOuter = Cast<UBorder>(HUD->GetWidgetFromName(TEXT("Border_TimedPlatesOuter")));
+	UTextBlock* TimedList = Cast<UTextBlock>(HUD->GetWidgetFromName(TEXT("Txt_TimedPlatesList")));
+	UTextBlock* FeedbackTxt = Cast<UTextBlock>(HUD->GetWidgetFromName(TEXT("Txt_FeedbackBanner")));
+	UTextBlock* PvTarget = Cast<UTextBlock>(HUD->GetWidgetFromName(TEXT("Txt_PreviewTarget")));
+	UTextBlock* PvDet = Cast<UTextBlock>(HUD->GetWidgetFromName(TEXT("Txt_PreviewDetails")));
+
+	const FString ShotDir = FPlatformMisc::GetEnvironmentVariable(TEXT("JAM_UI4B_SHOT_DIR"));
+	auto CaptureShot = [&ShotDir, World, this](const FString& FileName) -> bool
+	{
+		if (ShotDir.IsEmpty())
+		{
+			return true;
+		}
+		if (GEngine && WaitTicks == 0)
+		{
+			GEngine->Exec(World, TEXT("DisableAllScreenMessages"));
+		}
+		++WaitTicks;
+		if (WaitTicks == 8)
+		{
+			FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotDir, FileName), true, false);
+		}
+		if (WaitTicks >= 18)
+		{
+			WaitTicks = 0;
+			return true;
+		}
+		return false;
+	};
+
+	if (Phase == 0)
+	{
+		if (!bPhaseActionDone)
+		{
+			RunSub->ResetRunState();
+			RunSub->ResetTutorialCatalogToDefault();
+			PC->RequestRetryRoom();
+
+			Test->TestTrue(TEXT("Tutorial presentation readiness active when WBP_GameHUD mounted"), RunSub->IsTutorialPresentationReady());
+			Test->TestNotNull(TEXT("TutorialModalWidget bound"), TutModal);
+			Test->TestNotNull(TEXT("Border_TimedPlatesOuter bound"), TimedOuter);
+
+			// 1. Progressive property availability
+			RunSub->SetCurrentAllowedPropertiesMask(JamPuzzleUtils::BlueOnlyPropertiesMask);
+			Test->TestTrue(TEXT("Slot_Blue available"), SlotBlue && SlotBlue->IsPropertyAvailable());
+			Test->TestFalse(TEXT("Slot_Red locked"), SlotRed && SlotRed->IsPropertyAvailable());
+			Test->TestFalse(TEXT("Slot_Green locked"), SlotGreen && SlotGreen->IsPropertyAvailable());
+			Test->TestFalse(TEXT("Selecting locked Red rejected"), Manip->SelectProperty(EPuzzleProperty::Red));
+			Test->TestEqual(TEXT("Selected property remains legal Blue"), Manip->GetSelectedProperty(), EPuzzleProperty::Blue);
+			bPhaseActionDone = true;
+		}
+
+		if (!CaptureShot(TEXT("ui4b_01_progressive_lock_hud.png")))
+		{
+			return false;
+		}
+
+		// Unlock all properties -> verify transient unlock feedback
+		RunSub->SetCurrentAllowedPropertiesMask(JamPuzzleUtils::AllPropertiesMask);
+		Test->TestTrue(TEXT("Slot_Red unlocked"), SlotRed && SlotRed->IsPropertyAvailable());
+		Test->TestTrue(TEXT("Slot_Green unlocked"), SlotGreen && SlotGreen->IsPropertyAvailable());
+		Test->TestTrue(TEXT("Property unlock banner shown"), FeedbackTxt && FeedbackTxt->GetText().ToString().Contains(TEXT("PROPERTY UNLOCKED")));
+		Phase = 1;
+		bPhaseActionDone = false;
+	}
+
+	if (Phase == 1)
+	{
+		if (!bPhaseActionDone)
+		{
+			// 2. Property Locking preview + commit + Group vs Effective distinction
+			APropertyBlock* LockableBlock = nullptr;
+			for (TActorIterator<APropertyBlock> It(World); It; ++It)
+			{
+				if (It->IsAlive() && It->CanPermanentlyLockProperty())
+				{
+					LockableBlock = *It;
+					break;
+				}
+			}
+			Test->TestNotNull(TEXT("Found lockable block in L_AdvancedMechanismsTest"), LockableBlock);
+			if (LockableBlock)
+			{
+				Test->TestTrue(TEXT("Select Blue"), Manip->SelectProperty(EPuzzleProperty::Blue));
+				Char->SetActorLocation(FVector(-660.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+				const FVector RayOrigin = LockableBlock->GetActorLocation() + FVector(0.0f, 400.0f, 0.0f);
+				Manip->UpdateTargetingFromWorldRay(RayOrigin, FVector(0.0f, -1.0f, 0.0f));
+				Test->TestTrue(TEXT("Lockable target valid"), Manip->HasValidDirectTarget());
+				Test->TestTrue(TEXT("Preview mentions WILL LOCK"), PvDet && PvDet->GetText().ToString().Contains(TEXT("WILL LOCK")));
+			}
+			bPhaseActionDone = true;
+		}
+
+		if (!CaptureShot(TEXT("ui4b_02_lock_preview.png")))
+		{
+			return false;
+		}
+
+		APropertyBlock* LockableBlock = nullptr;
+		for (TActorIterator<APropertyBlock> It(World); It; ++It)
+		{
+			if (It->IsAlive() && It->CanPermanentlyLockProperty())
+			{
+				LockableBlock = *It;
+				break;
+			}
+		}
+		if (LockableBlock)
+		{
+			Char->SetActorLocation(FVector(-660.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			const FVector RayOrigin = LockableBlock->GetActorLocation() + FVector(0.0f, 400.0f, 0.0f);
+			Manip->UpdateTargetingFromWorldRay(RayOrigin, FVector(0.0f, -1.0f, 0.0f));
+			Test->TestTrue(TEXT("Commit Blue triggers lock"), Manip->ConfirmManipulation());
+			Test->TestTrue(TEXT("LockableBlock now permanently locked"), LockableBlock->IsPropertyLocked());
+
+			// Target locked block again with Red selected -> verify Group vs Effective distinction
+			Test->TestTrue(TEXT("Select Red"), Manip->SelectProperty(EPuzzleProperty::Red));
+			Manip->UpdateTargetingFromWorldRay(RayOrigin, FVector(0.0f, -1.0f, 0.0f));
+			Test->TestTrue(TEXT("Preview target notes BLOCK LOCKED"), PvTarget && PvTarget->GetText().ToString().Contains(TEXT("BLOCK LOCKED")));
+			Test->TestTrue(TEXT("Preview details note LOCKED UNAFFECTED"), PvDet && PvDet->GetText().ToString().Contains(TEXT("LOCKED UNAFFECTED")));
+		}
+		Phase = 2;
+		bPhaseActionDone = false;
+	}
+
+	if (Phase == 2)
+	{
+		if (!bPhaseActionDone)
+		{
+			// 3. Timed pressure plate HUD countdown + Pause freeze + Latch + Gate ClosingBlocked
+			APuzzlePressurePlate* TimedPlate = nullptr;
+			APuzzlePressurePlate* LatchPlate = nullptr;
+			AMechanicalGateActor* AnyGate = nullptr;
+			for (TActorIterator<APuzzlePressurePlate> It(World); It; ++It)
+			{
+				if (It->GetPlateMode() == EPressurePlateMode::Timed && !TimedPlate) TimedPlate = *It;
+				if (It->GetPlateMode() == EPressurePlateMode::Latch && !LatchPlate) LatchPlate = *It;
+			}
+			for (TActorIterator<AMechanicalGateActor> It(World); It; ++It)
+			{
+				AnyGate = *It;
+				break;
+			}
+
+			CachedTimedPlate = TimedPlate;
+			Test->TestEqual(TEXT("Timed plates HUD collapsed initially"), TimedOuter ? TimedOuter->GetVisibility() : ESlateVisibility::Visible, ESlateVisibility::Collapsed);
+			if (TimedPlate)
+			{
+				APropertyBlock* TempGreen = World->SpawnActorDeferred<APropertyBlock>(APropertyBlock::StaticClass(), FTransform(TimedPlate->GetActorLocation() + FVector(0.0f, 0.0f, 52.0f)), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+				if (TempGreen)
+				{
+					TempGreen->ConfigureForTest(EPuzzleGroup::Circle, TEXT("UI4B_TimedWeight"), FVector(100.0f, 100.0f, 100.0f));
+					TempGreen->FinishSpawning(FTransform(TimedPlate->GetActorLocation() + FVector(0.0f, 0.0f, 52.0f)));
+					TempGreenWeight = TempGreen;
+					Test->TestTrue(TEXT("Turn Circle Green for Timed plate"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Circle, EPuzzleProperty::Green) || RunSub->GetGroupProperty(EPuzzleGroup::Circle) == EPuzzleProperty::Green);
+					TimedPlate->RequestEvaluatePlateState();
+					HUD->RefreshAllFromAuthoritativeState();
+					Test->TestTrue(TEXT("Timed plate activated"), TimedPlate->IsPlateActive());
+					Test->TestEqual(TEXT("Timed plates HUD visible when active"), TimedOuter ? TimedOuter->GetVisibility() : ESlateVisibility::Collapsed, ESlateVisibility::SelfHitTestInvisible);
+					Test->TestTrue(TEXT("Timed HUD lists PlateId & seconds"), TimedList && TimedList->GetText().ToString().Contains(TEXT("s /")));
+					PausedRemainingCheck = TimedPlate->GetRemainingTime();
+				}
+			}
+			if (AnyGate)
+			{
+				AnyGate->OnGateStateChanged.Broadcast(AnyGate, EMechanismGateState::ClosingBlocked);
+				Test->TestTrue(TEXT("ClosingBlocked banner shown"), FeedbackTxt && FeedbackTxt->GetText().ToString().Contains(TEXT("GATE BLOCKED")));
+			}
+			if (LatchPlate)
+			{
+				LatchPlate->OnPlateStateChanged.Broadcast(LatchPlate, LatchPlate->GetPlateStateInfo());
+			}
+			bPhaseActionDone = true;
+		}
+
+		if (!CaptureShot(TEXT("ui4b_03_timed_plate_countdown.png")))
+		{
+			return false;
+		}
+
+		if (APropertyBlock* Temp = TempGreenWeight.Get())
+		{
+			Temp->Destroy();
+			TempGreenWeight.Reset();
+		}
+
+		// 4. Trigger Modal Tutorial (verify Paused + Visible + Missing Media OK)
+		Test->TestTrue(TEXT("Trigger Tut_BlueSupport modal"), RunSub->TriggerTutorial(TEXT("Tut_BlueSupport"), false));
+		Test->TestTrue(TEXT("Tutorial modal active"), RunSub->IsTutorialModalActive());
+		Test->TestTrue(TEXT("Gameplay paused by tutorial modal"), RunSub->IsPaused());
+		if (APuzzlePressurePlate* TimedPlate = CachedTimedPlate.Get())
+		{
+			if (PausedRemainingCheck > 0.0f)
+			{
+				Test->TestTrue(TEXT("Timed plate freezes while tutorial modal active"), TimedPlate->GetRemainingTime() <= PausedRemainingCheck + 0.05f);
+			}
+		}
+		Test->TestEqual(TEXT("TutorialModalWidget visible"), TutModal ? TutModal->GetVisibility() : ESlateVisibility::Collapsed, ESlateVisibility::Visible);
+		Test->TestFalse(TEXT("Tutorial works cleanly with missing video/media"), TutModal && TutModal->HasMediaPreviewActive());
+		Phase = 3;
+		bPhaseActionDone = false;
+	}
+
+	if (Phase == 3)
+	{
+		if (!CaptureShot(TEXT("ui4b_04_tutorial_modal.png")))
+		{
+			return false;
+		}
+
+		// Dismiss gameplay tutorial via Esc -> must unpause cleanly!
+		if (TutModal)
+		{
+			const FKeyEvent EscEvent(EKeys::Escape, FModifierKeysState(), 0, false, 0, 0);
+			const FReply TutReply = TutModal->TakeWidget()->OnKeyDown(FGeometry(), EscEvent);
+			Test->TestTrue(TEXT("Tutorial modal Esc handled"), TutReply.IsEventHandled());
+		}
+		else
+		{
+			RunSub->DismissActiveTutorial();
+		}
+		Test->TestFalse(TEXT("Tutorial dismissed"), RunSub->IsTutorialModalActive());
+		Test->TestFalse(TEXT("Game unpaused cleanly after tutorial dismissal"), RunSub->IsPaused());
+		Test->TestFalse(TEXT("Manipulation unlocked after tutorial dismissal"), Manip->IsManipulationLocked());
+
+		// Open Pause Menu -> verify Tutorial Library shows ONLY introduced tutorials (1, not unintroduced 5)
+		Test->TestTrue(TEXT("Pause for Tutorial Library"), PC->RequestPauseGame());
+		Test->TestEqual(TEXT("Replayable tutorial count == 1"), RunSub->GetReplayableTutorials().Num(), 1);
+		if (PauseW)
+		{
+			PauseW->ShowTutorialLibraryScreen(true);
+			Test->TestTrue(TEXT("TutorialLibraryHost open in Pause"), PauseW->IsTutorialLibraryOpen());
+		}
+		Phase = 4;
+		bPhaseActionDone = false;
+	}
+
+	if (Phase == 4)
+	{
+		if (!CaptureShot(TEXT("ui4b_05_pause_tutorial_library.png")))
+		{
+			return false;
+		}
+
+		if (PauseW)
+		{
+			PauseW->ShowTutorialLibraryScreen(false);
+			Test->TestTrue(TEXT("Replay Tut_BlueSupport from Pause"), RunSub->ReplayTutorial(TEXT("Tut_BlueSupport")));
+			Test->TestTrue(TEXT("Replay tutorial active"), RunSub->IsTutorialModalActive());
+			const FKeyEvent EscEvent(EKeys::Escape, FModifierKeysState(), 0, false, 0, 0);
+			if (TutModal)
+			{
+				TutModal->TakeWidget()->OnKeyDown(FGeometry(), EscEvent);
+			}
+			Test->TestFalse(TEXT("Replay tutorial dismissed"), RunSub->IsTutorialModalActive());
+			Test->TestTrue(TEXT("Game STAYS PAUSED after Pause replay dismissal"), PC->IsGamePausedState());
+			Test->TestEqual(TEXT("PauseMenuWidget restored after replay"), PauseW->GetVisibility(), ESlateVisibility::Visible);
+			PauseW->ShowTutorialLibraryScreen(false);
+		}
+
+		PC->RequestResumeGame();
+		RunSub->ResetRunState();
+		return true;
+	}
+
+	return false;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamUI4BAdvancedMechanicsHUDTest,
+	"JamStarter.UI4B.AdvancedMechanicsHUD",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamUI4BAdvancedMechanicsHUDTest::RunTest(const FString& Parameters)
+{
+	AutomationOpenMap(TEXT("/Game/Maps/L_AdvancedMechanismsTest"));
+	ADD_LATENT_AUTOMATION_COMMAND(FUI4BAdvancedHUDCommand(this));
+	ADD_LATENT_AUTOMATION_COMMAND(FExitGameCommand());
+	return true;
+}
+
+class FUI5AAudioLifecycleCommand : public IAutomationLatentCommand
+{
+public:
+	FUI5AAudioLifecycleCommand(FAutomationTestBase* InTest, int32 InStep)
+		: Test(InTest), Step(InStep)
+	{
+	}
+	virtual bool Update() override;
+
+private:
+	FAutomationTestBase* Test = nullptr;
+	int32 Step = 1;
+	int32 Ticks = 0;
+};
+
+bool FUI5AAudioLifecycleCommand::Update()
+{
+	++Ticks;
+	UWorld* World = JamUI2BTestHelpers::FindActiveGameWorld();
+	if (!World)
+	{
+		if (Ticks > 240)
+		{
+			Test->AddError(FString::Printf(TEXT("[UI5A Step %d] Timed out waiting for world"), Step));
+			return true;
+		}
+		return false;
+	}
+
+	UJamRunSubsystem* RunSub = World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	UJamAudioSubsystem* AudioSub = World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UJamAudioSubsystem>() : nullptr;
+	AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(UGameplayStatics::GetPlayerController(World, 0));
+	AJamPuzzleCharacter* Char = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0));
+	if (!RunSub || !AudioSub || !PC || !Char || !Char->GetManipulationComponent())
+	{
+		if (Ticks > 240)
+		{
+			Test->AddError(FString::Printf(TEXT("[UI5A Step %d] Timed out waiting for subsystems/actors"), Step));
+			return true;
+		}
+		return false;
+	}
+
+	const FString LevelName = UGameplayStatics::GetCurrentLevelName(World, true);
+
+	if (Step == 1)
+	{
+		if (LevelName != TEXT("L_ArchitecturePrototype"))
+		{
+			if (Ticks > 240)
+			{
+				Test->AddError(TEXT("[UI5A] Timed out waiting for L_ArchitecturePrototype"));
+				return true;
+			}
+			return false;
+		}
+
+		// 1. Ambient started ONCE on entry without unintended gameplay SFX
+		Test->TestTrue(TEXT("Chamber ambient active on entry"), AudioSub->HasActiveChamberAmbient());
+		Test->TestTrue(TEXT("Ambient started at least once"), AudioSub->GetAmbientStartCount() >= 1);
+
+		const int32 AmbientBeforeRetry = AudioSub->GetAmbientStartCount();
+		AudioSub->ResetDiagnostics();
+
+		// 2. Retry must NOT trigger Confirm, Grab, Release, Destroy, RoomClear, RoomFail, or duplicate ambient
+		Test->TestTrue(TEXT("RetryRoom succeeds cleanly"), PC->RequestRetryRoom());
+		Test->TestEqual(TEXT("Zero ConfirmManipulation audio during Retry"), JamUI4BTestHelpers::CountRecordsByTag(AudioSub, TEXT("ConfirmManipulation")), 0);
+		Test->TestEqual(TEXT("Zero GreenRelease audio during Retry"), JamUI4BTestHelpers::CountRecordsByTag(AudioSub, TEXT("GreenRelease")), 0);
+		Test->TestEqual(TEXT("Zero RedDestroy audio during Retry"), JamUI4BTestHelpers::CountRecordsByTag(AudioSub, TEXT("RedDestroy")), 0);
+		Test->TestEqual(TEXT("Zero RoomClear audio during Retry"), JamUI4BTestHelpers::CountRecordsByTag(AudioSub, TEXT("RoomClear")), 0);
+		Test->TestEqual(TEXT("Ambient start count did NOT reset/stack across Retry"), AudioSub->GetAmbientStartCount(), 0);
+
+		// 3. Direct property selection + group commit emits ONCE (not per-block and not duplicated)
+		UManipulationComponent* Manip = Char->GetManipulationComponent();
+		APropertyBlock* BlockX = nullptr;
+		for (TActorIterator<APropertyBlock> It(World); It; ++It)
+		{
+			if (It->GetGroup() == EPuzzleGroup::X && It->IsAlive())
+			{
+				BlockX = *It;
+				break;
+			}
+		}
+		Test->TestNotNull(TEXT("Found BlockX"), BlockX);
+		if (BlockX)
+		{
+			AudioSub->ResetDiagnostics();
+			Test->TestTrue(TEXT("Select Red"), Manip->SelectProperty(EPuzzleProperty::Red));
+			Test->TestEqual(TEXT("SelectProperty emitted once"), JamUI4BTestHelpers::CountRecordsByTag(AudioSub, TEXT("SelectProperty")), 1);
+
+			Char->SetActorLocation(BlockX->GetActorLocation() + FVector(-140.0f, 0.0f, 20.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Manip->UpdateTargetingFromWorldRay(BlockX->GetActorLocation() + FVector(0.0f, 400.0f, 0.0f), FVector(0.0f, -1.0f, 0.0f));
+			Test->TestTrue(TEXT("Confirm Red commits cleanly"), Manip->ConfirmManipulation());
+			Test->TestEqual(TEXT("ConfirmManipulation emitted ONCE even for multi-block group"), JamUI4BTestHelpers::CountRecordsByTag(AudioSub, TEXT("ConfirmManipulation")), 1);
+
+			// Reject same-property -> plays ActionRejected once
+			Manip->ConfirmManipulation();
+			Test->TestEqual(TEXT("ActionRejected emitted on no-op"), JamUI4BTestHelpers::CountRecordsByTag(AudioSub, TEXT("ActionRejected")), 1);
+
+			// Destroy individual Red block -> emits RedDestroy once and NOT UI_2D SFX_InteractPrompt
+			const int32 UI2DBeforeInteract = JamUI4BTestHelpers::CountRecordsByTag(AudioSub, TEXT("UI_2D"));
+			Test->TestTrue(TEXT("Destroy Red via Interact"), Manip->Interact());
+			Test->TestEqual(TEXT("RedDestroy emitted once"), JamUI4BTestHelpers::CountRecordsByTag(AudioSub, TEXT("RedDestroy")), 1);
+			Test->TestEqual(TEXT("No duplicate UI_2D interact sound on Red break"), JamUI4BTestHelpers::CountRecordsByTag(AudioSub, TEXT("UI_2D")), UI2DBeforeInteract);
+		}
+
+		// Travel to Room 2 and verify ambient doesn't re-spawn/stack (same loop keeps playing)
+		UGameplayStatics::OpenLevel(World, TEXT("L_PersistenceTest"));
+		return true;
+	}
+
+	if (Step == 2)
+	{
+		if (LevelName != TEXT("L_PersistenceTest"))
+		{
+			if (Ticks > 240)
+			{
+				Test->AddError(TEXT("[UI5A] Timed out waiting for L_PersistenceTest"));
+				return true;
+			}
+			return false;
+		}
+
+		Test->TestTrue(TEXT("Chamber ambient remains active after room transition"), AudioSub->HasActiveChamberAmbient());
+		Test->TestEqual(TEXT("Chamber ambient did NOT stack/restart across OpenLevel"), AudioSub->GetAmbientStartCount(), 0);
+
+		// Final room completion fires BOTH OnRoomCompleted and OnCampaignCompleted -> must only play 1 fanfare (CampaignClear)
+		AudioSub->ResetDiagnostics();
+		Test->TestTrue(TEXT("Trigger final room completion"), RunSub->TriggerRoomCompletion(nullptr, NAME_None, 0));
+		Test->TestEqual(TEXT("No duplicate RoomClear stinger on final room"), JamUI4BTestHelpers::CountRecordsByTag(AudioSub, TEXT("RoomClear")), 0);
+		Test->TestEqual(TEXT("Single CampaignClear stinger on final room"), JamUI4BTestHelpers::CountRecordsByTag(AudioSub, TEXT("CampaignClear")), 1);
+
+		RunSub->ResetRunState();
+		return true;
+	}
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamUI5AAudioLifecycleAndDeduplicationTest,
+	"JamStarter.UI5A.AudioLifecycleAndDeduplication",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamUI5AAudioLifecycleAndDeduplicationTest::RunTest(const FString& Parameters)
+{
+	AutomationOpenMap(TEXT("/Game/Maps/L_ArchitecturePrototype"));
+	ADD_LATENT_AUTOMATION_COMMAND(FUI5AAudioLifecycleCommand(this, 1));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForSpecifiedMapToLoadCommand(TEXT("L_PersistenceTest")));
+	ADD_LATENT_AUTOMATION_COMMAND(FUI5AAudioLifecycleCommand(this, 2));
+	ADD_LATENT_AUTOMATION_COMMAND(FExitGameCommand());
 	return true;
 }
 

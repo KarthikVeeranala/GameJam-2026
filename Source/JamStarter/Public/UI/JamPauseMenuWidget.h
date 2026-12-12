@@ -7,6 +7,7 @@
 class UBorder;
 class UButton;
 class UJamControlsScreenWidget;
+class UJamTutorialLibraryWidget;
 class USlateBrushAsset;
 class USoundBase;
 class UTextBlock;
@@ -35,6 +36,10 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "UI|Pause")
 	FOnPauseMenuActionRequested OnMainMenuRequested;
+
+	DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPauseTutorialReplayRequested, FName, TutorialId);
+	UPROPERTY(BlueprintAssignable, Category = "UI|Pause")
+	FOnPauseTutorialReplayRequested OnTutorialReplayRequested;
 
 	// --- Optional BindWidgets (mapped in WBP_PauseMenu) ---
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
@@ -68,6 +73,12 @@ public:
 	TObjectPtr<UTextBlock> Txt_ControlsLabel;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UButton> Btn_Tutorials;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UTextBlock> Txt_TutorialsLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
 	TObjectPtr<UButton> Btn_ReturnMainMenu;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
@@ -93,6 +104,9 @@ public:
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
 	TObjectPtr<UJamControlsScreenWidget> ControlsScreenHost;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UJamTutorialLibraryWidget> TutorialLibraryHost;
 
 	// --- Configurable Presentation Properties ---
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Fonts")
@@ -155,6 +169,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
 	TObjectPtr<USoundBase> UIClickSound;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
+	TObjectPtr<USoundBase> UIHoverSound;
+
 	UFUNCTION(BlueprintCallable, Category = "UI|Pause")
 	void ApplyPresentationDefaults();
 
@@ -163,6 +180,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "UI|Pause")
 	void ShowControlsSubScreen(bool bShow);
+
+	UFUNCTION(BlueprintCallable, Category = "UI|Pause")
+	void ShowTutorialLibraryScreen(bool bShow);
 
 	UFUNCTION(BlueprintCallable, Category = "UI|Pause")
 	void ShowConfirmAbandonDialog(bool bShow);
@@ -174,7 +194,13 @@ public:
 	bool IsControlsSubScreenOpen() const;
 
 	UFUNCTION(BlueprintPure, Category = "UI|Pause")
+	bool IsTutorialLibraryOpen() const;
+
+	UFUNCTION(BlueprintPure, Category = "UI|Pause")
 	bool IsConfirmAbandonOpen() const;
+
+	UFUNCTION(BlueprintCallable, Category = "UI|Pause")
+	void RefreshTutorialAvailability();
 
 	UFUNCTION(BlueprintCallable, Category = "UI|Pause")
 	void FocusInitialButton();
@@ -196,6 +222,9 @@ private:
 	void HandleControlsClicked();
 
 	UFUNCTION()
+	void HandleTutorialsClicked();
+
+	UFUNCTION()
 	void HandleReturnMainMenuClicked();
 
 	UFUNCTION()
@@ -206,4 +235,13 @@ private:
 
 	UFUNCTION()
 	void HandleControlsClosed();
+
+	UFUNCTION()
+	void HandleTutorialLibraryClosed();
+
+	UFUNCTION()
+	void HandleTutorialReplaySelected(FName TutorialId);
+
+	UFUNCTION()
+	void HandleButtonHovered();
 };

@@ -12,6 +12,7 @@ class UMaterialInterface;
 class USceneComponent;
 class USoundBase;
 class UStaticMeshComponent;
+class UTextRenderComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnMechanicalGateStateChangedSignature, AMechanicalGateActor*, Gate, EMechanismGateState, NewGateState);
 
@@ -104,6 +105,10 @@ protected:
 	/** Visual gate leaf mesh. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Gate|Components")
 	TObjectPtr<UStaticMeshComponent> GateLeafMesh;
+
+	/** World-space gate status label (e.g., OPEN / BLOCKED) strictly non-colliding. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Gate|Components")
+	TObjectPtr<UTextRenderComponent> GateStatusText;
 
 	/** Reusable AND/OR multi-plate activation receiver. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Gate|Components")

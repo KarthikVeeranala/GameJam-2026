@@ -9,6 +9,7 @@ class APropertyBlock;
 class APuzzlePressurePlate;
 class UJamMechanismReceiverComponent;
 class UJamRunSubsystem;
+class USoundBase;
 
 USTRUCT()
 struct FBlockEntrySnapshot
@@ -63,6 +64,14 @@ public:
 	/** Allowed manipulation properties when bOverrideAllowedProperties is true. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Puzzle|Room", meta = (Bitmask, BitmaskEnum = "/Script/JamStarter.EPuzzlePropertyMask", EditCondition = "bOverrideAllowedProperties"))
 	uint8 AllowedPropertiesOverrideMask = JamPuzzleUtils::AllPropertiesMask;
+
+	/** Configurable ambient sound loop started once per gameplay session without stacking across room loads. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Puzzle|Audio")
+	TObjectPtr<USoundBase> RoomAmbientSound;
+
+	/** Volume multiplier applied to RoomAmbientSound. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Puzzle|Audio", meta = (ClampMin = "0.0", ClampMax = "1.5"))
+	float RoomAmbientVolume = 0.20f;
 
 	/** Returns the primary ARoomManager in the given world, or nullptr if none exists. */
 	static ARoomManager* FindForWorld(UWorld* World);

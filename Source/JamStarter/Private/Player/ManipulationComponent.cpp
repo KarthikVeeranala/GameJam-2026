@@ -2,6 +2,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/JamAudioSubsystem.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
@@ -14,6 +15,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Player/JamCharacterMovementComponent.h"
+#include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
 #include "World/PropertyBlock.h"
 #include "World/RoomManager.h"
@@ -32,6 +34,26 @@ UManipulationComponent::UManipulationComponent()
 	if (MatFinder.Succeeded())
 	{
 		CachedBeamBaseMaterial = MatFinder.Object;
+	}
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultGrabSfx(TEXT("/Game/Audio/SFX/SFX_Green_Grab.SFX_Green_Grab"));
+	if (DefaultGrabSfx.Succeeded())
+	{
+		GreenGrabSound = DefaultGrabSfx.Get();
+	}
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultReleaseSfx(TEXT("/Game/Audio/SFX/SFX_Green_Release.SFX_Green_Release"));
+	if (DefaultReleaseSfx.Succeeded())
+	{
+		GreenReleaseSound = DefaultReleaseSfx.Get();
+	}
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultSlideSfx(TEXT("/Game/Audio/SFX/SFX_Green_Slide.SFX_Green_Slide"));
+	if (DefaultSlideSfx.Succeeded())
+	{
+		GreenSlideSound = DefaultSlideSfx.Get();
+	}
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultLaserHumSfx(TEXT("/Game/Audio/SFX/SFX_LaserHum.SFX_LaserHum"));
+	if (DefaultLaserHumSfx.Succeeded())
+	{
+		TargetLaserHumSound = DefaultLaserHumSfx.Get();
 	}
 }
 
@@ -52,6 +74,7 @@ void UManipulationComponent::BeginPlay()
 
 void UManipulationComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	bIsTearingDown = true;
 	ManipulationLockMask = 0;
 	ReleaseHeldBlock();
 	ClearAllPreviewHighlights();
@@ -394,6 +417,18 @@ void UManipulationComponent::EvaluateTargetingFromWorldRay(const FVector& RayOri
 
 	if (PreviousTarget != CurrentTargetBlock.Get() || bPreviousValid != bHasValidDirectTarget)
 	{
+		if (bHasValidDirectTarget && !bPreviousValid && TargetLaserHumSound && HasBegunPlay() && !IsManipulationLocked())
+		{
+			const double Now = World->GetTimeSeconds();
+			if (Now - LastLaserHumTime >= 1.25)
+			{
+				LastLaserHumTime = Now;
+				if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+				{
+					AudioSub->Play2DSound(this, TargetLaserHumSound, TEXT("LaserAcquire"), 0.22f, 1.0f, false);
+				}
+			}
+		}
 		OnTargetChanged.Broadcast(CurrentTargetBlock.Get(), bHasValidDirectTarget);
 	}
 }
@@ -814,8 +849,17 @@ bool UManipulationComponent::TryGrabBlock(APropertyBlock* Block)
 
 	HeldBlock = Block;
 	bHoldingInWallStairwell = false;
+	SlideSoundDistanceAccum = 0.0f;
 	Block->SetHeldByPlayer(true);
 	Block->OnBlockDestroyed.AddUniqueDynamic(this, &UManipulationComponent::HandleHeldBlockDestroyed);
+
+	if (GreenGrabSound && HasBegunPlay())
+	{
+		if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+		{
+			AudioSub->PlayWorldSound(this, GreenGrabSound, Block->GetActorLocation(), TEXT("GreenGrab"));
+		}
+	}
 
 	LastFeedbackMessage = FString::Printf(TEXT("Holding %s — [A/D] Push/Pull (Stairs & Ledges) | [W/S] Wall Stairs | [E] Drop"), *Block->GetBlockId().ToString());
 	OnHeldBlockChanged.Broadcast(Block);
@@ -839,8 +883,12 @@ void UManipulationComponent::ReleaseHeldBlock()
 	}
 
 	bHoldingInWallStairwell = false;
+	SlideSoundDistanceAccum = 0.0f;
+	FVector ReleaseLoc = FVector::ZeroVector;
+	const bool bPlayReleaseAudio = (PrevHeld != nullptr) && PrevHeld->IsAlive() && HasBegunPlay() && !bIsTearingDown;
 	if (PrevHeld)
 	{
+		ReleaseLoc = PrevHeld->GetActorLocation();
 		PrevHeld->OnBlockDestroyed.RemoveDynamic(this, &UManipulationComponent::HandleHeldBlockDestroyed);
 		PrevHeld->SetCarriedInWallStairwell(false);
 		PrevHeld->SetHeldByPlayer(false);
@@ -852,6 +900,18 @@ void UManipulationComponent::ReleaseHeldBlock()
 	}
 
 	HeldBlock = nullptr;
+	if (bPlayReleaseAudio && GreenReleaseSound)
+	{
+		const UJamRunSubsystem* RunSub = GetRunSubsystem();
+		const bool bSuppressForLifecycle = RunSub && (RunSub->IsRoomCompleted() || RunSub->IsRoomFailed());
+		if (!bSuppressForLifecycle)
+		{
+			if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+			{
+				AudioSub->PlayWorldSound(this, GreenReleaseSound, ReleaseLoc, TEXT("GreenRelease"));
+			}
+		}
+	}
 	OnHeldBlockChanged.Broadcast(nullptr);
 	OnManipulationFeedback.Broadcast(true, EManipulationRejectionReason::None, LastFeedbackMessage);
 	RefreshPreviewState(true);
@@ -1590,6 +1650,7 @@ bool UManipulationComponent::MovePlayerAndHeldBlockByDeltaX(float DesiredDeltaX)
 	const int32 NumSteps = FMath::Clamp(FMath::CeilToInt(AbsDelta / 15.0f), 1, 32);
 	const float StepX = DesiredDeltaX / static_cast<float>(NumSteps);
 
+	const float InitialHeldBlockX = Block->GetActorLocation().X;
 	bool bMovedAny = false;
 	bool bDroppedOverLedge = false;
 
@@ -1842,6 +1903,22 @@ bool UManipulationComponent::MovePlayerAndHeldBlockByDeltaX(float DesiredDeltaX)
 				}
 			}
 		}
+
+		if (GreenSlideSound && HasBegunPlay() && GetWorld())
+		{
+			SlideSoundDistanceAccum += FMath::Abs(Block->GetActorLocation().X - InitialHeldBlockX);
+			const double Now = GetWorld()->GetTimeSeconds();
+			if (SlideSoundDistanceAccum >= FMath::Max(10.0f, SlideSoundDistanceStep) && (Now - LastSlideSoundTime >= FMath::Max(0.05f, SlideSoundCooldown)))
+			{
+				SlideSoundDistanceAccum = 0.0f;
+				LastSlideSoundTime = Now;
+				if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+				{
+					AudioSub->PlayWorldSound(this, GreenSlideSound, Block->GetActorLocation(), TEXT("GreenSlide"), 0.65f);
+				}
+			}
+		}
+
 		UpdateTargetingFromPlayerCursor();
 	}
 

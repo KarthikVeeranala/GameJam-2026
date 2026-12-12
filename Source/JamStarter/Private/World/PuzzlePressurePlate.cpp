@@ -4,6 +4,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Core/JamAudioSubsystem.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
@@ -31,6 +32,11 @@ APuzzlePressurePlate::APuzzlePressurePlate()
 	if (DefaultMatFinder.Succeeded())
 	{
 		BaseMaterial = DefaultMatFinder.Object;
+	}
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultPlateActiveSound(TEXT("/Game/Audio/SFX/SFX_InteractPrompt.SFX_InteractPrompt"));
+	if (DefaultPlateActiveSound.Succeeded())
+	{
+		ActivationSound = DefaultPlateActiveSound.Get();
 	}
 
 	PlateBaseCollider = CreateDefaultSubobject<UBoxComponent>(TEXT("PlateBaseCollider"));
@@ -470,11 +476,25 @@ void APuzzlePressurePlate::EvaluatePlateState(bool bBroadcastIfChanged, bool bIn
 	{
 		if (bIsActive && !bWasActive && ActivationSound)
 		{
-			UGameplayStatics::PlaySound2D(this, ActivationSound);
+			if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+			{
+				AudioSub->PlayWorldSound(this, ActivationSound, GetActorLocation(), TEXT("PlateActivate"));
+			}
+			else if (!IsRunningCommandlet())
+			{
+				UGameplayStatics::PlaySoundAtLocation(this, ActivationSound, GetActorLocation());
+			}
 		}
 		else if (!bIsActive && bWasActive && DeactivationSound)
 		{
-			UGameplayStatics::PlaySound2D(this, DeactivationSound);
+			if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+			{
+				AudioSub->PlayWorldSound(this, DeactivationSound, GetActorLocation(), TEXT("PlateDeactivate"));
+			}
+			else if (!IsRunningCommandlet())
+			{
+				UGameplayStatics::PlaySoundAtLocation(this, DeactivationSound, GetActorLocation());
+			}
 		}
 		BroadcastStateChanged();
 	}
@@ -603,22 +623,28 @@ void APuzzlePressurePlate::UpdateVisuals()
 		return;
 	}
 	FLinearColor ActiveTint = HoldActiveColor;
-	FString Label = TEXT("HOLD");
+	FString Label = bIsActive ? TEXT("HOLD ON") : TEXT("HOLD (GREEN)");
 	if (PlateMode == EPressurePlateMode::Latch)
 	{
 		ActiveTint = LatchActiveColor;
-		Label = bIsActive ? TEXT("LATCHED") : TEXT("LATCH");
+		Label = bIsActive ? TEXT("LATCHED (STAYS ON)") : TEXT("LATCH");
 	}
 	else if (PlateMode == EPressurePlateMode::Timed)
 	{
 		ActiveTint = TimedActiveColor;
-		Label = bIsActive
-			? FString::Printf(TEXT("TIMED %.1fs"), RemainingTime)
-			: FString::Printf(TEXT("TIMED (%.0fs)"), TimedDurationSeconds);
-	}
-	else if (bIsActive)
-	{
-		Label = TEXT("HOLD ON");
+		const FString IdPrefix = PlateId.IsNone() ? TEXT("TIMED") : PlateId.ToString();
+		if (bIsActive)
+		{
+			Label = FString::Printf(TEXT("%s %.1fs"), *IdPrefix, RemainingTime);
+		}
+		else if (TimedConsumedBlocks.Num() > 0)
+		{
+			Label = FString::Printf(TEXT("%s (CLEAR TO REARM)"), *IdPrefix);
+		}
+		else
+		{
+			Label = FString::Printf(TEXT("%s (%.0fs)"), *IdPrefix, TimedDurationSeconds);
+		}
 	}
 
 	if (ModeText)

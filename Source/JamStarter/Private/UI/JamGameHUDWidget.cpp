@@ -7,8 +7,10 @@
 #include "UI/JamPropertySlotWidget.h"
 #include "UI/JamRoomCompleteScreenWidget.h"
 #include "UI/JamTutorialHintWidget.h"
+#include "UI/JamTutorialModalWidget.h"
 #include "UI/JamUIPresentationHelpers.h"
 #include "Misc/PackageName.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -16,10 +18,12 @@
 #include "Components/CanvasPanelSlot.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
+#include "Core/JamAudioSubsystem.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Input/Events.h"
 #include "InputCoreTypes.h"
 #include "Player/JamPuzzleCharacter.h"
@@ -28,7 +32,10 @@
 #include "Slate/SlateBrushAsset.h"
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
+#include "World/MechanicalGateActor.h"
 #include "World/PropertyBlock.h"
+#include "World/PuzzlePressurePlate.h"
+#include "World/RoomManager.h"
 
 void UJamGameHUDWidget::NativePreConstruct()
 {
@@ -87,6 +94,10 @@ void UJamGameHUDWidget::NativeConstruct()
 		PauseMenuWidget->OnRetryRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalRetryClicked);
 		PauseMenuWidget->OnMainMenuRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
 	}
+	if (TutorialModalWidget)
+	{
+		TutorialModalWidget->OnDismissRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleTutorialModalDismissRequested);
+	}
 	if (FailureScreenWidget)
 	{
 		FailureScreenWidget->OnRetryRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalRetryClicked);
@@ -104,6 +115,13 @@ void UJamGameHUDWidget::NativeConstruct()
 	}
 
 	BindSubsystemAndController();
+	BindRoomMechanisms();
+
+	if (UJamRunSubsystem* RunSub = BoundRunSubsystem.Get())
+	{
+		LastKnownAllowedPropertiesMask = RunSub->GetCurrentAllowedPropertiesMask();
+		RunSub->SetTutorialPresentationReady(TutorialModalWidget != nullptr);
+	}
 
 	if (AJamPuzzleCharacter* JamChar = Cast<AJamPuzzleCharacter>(GetOwningPlayerPawn()))
 	{
@@ -148,6 +166,41 @@ void UJamGameHUDWidget::NativeDestruct()
 		PauseMenuWidget->OnRetryRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalRetryClicked);
 		PauseMenuWidget->OnMainMenuRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
 	}
+	if (TutorialModalWidget)
+	{
+		TutorialModalWidget->OnDismissRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleTutorialModalDismissRequested);
+	}
+	if (UJamRunSubsystem* RunSub = BoundRunSubsystem.Get())
+	{
+		const UWorld* MyWorld = GetWorld();
+		const UGameInstance* GI = RunSub->GetGameInstance();
+		const UWorld* ActiveGIWorld = GI ? GI->GetWorld() : nullptr;
+		if (!ActiveGIWorld || ActiveGIWorld == MyWorld)
+		{
+			bool bAnotherHudActive = false;
+			if (MyWorld)
+			{
+				TArray<UUserWidget*> Huds;
+				UWidgetBlueprintLibrary::GetAllWidgetsOfClass(const_cast<UWorld*>(MyWorld), Huds, UJamGameHUDWidget::StaticClass(), false);
+				for (const UUserWidget* W : Huds)
+				{
+					if (const UJamGameHUDWidget* OtherHud = Cast<UJamGameHUDWidget>(W))
+					{
+						if (OtherHud != this && OtherHud->HasTutorialModalWidget())
+						{
+							bAnotherHudActive = true;
+							break;
+						}
+					}
+				}
+			}
+			if (!bAnotherHudActive)
+			{
+				RunSub->SetTutorialPresentationReady(false);
+			}
+		}
+	}
+	UnbindRoomMechanisms();
 	if (FailureScreenWidget)
 	{
 		FailureScreenWidget->OnRetryRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalRetryClicked);
@@ -191,17 +244,36 @@ void UJamGameHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 	{
 		UpdateProjectedPromptPosition();
 	}
+
+	if (Border_TimedPlatesOuter && Border_TimedPlatesOuter->GetVisibility() != ESlateVisibility::Collapsed)
+	{
+		RefreshTimedPlatesPanel();
+	}
 }
 
 FReply UJamGameHUDWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
 	if (InKeyEvent.GetKey() == EKeys::Escape && !InKeyEvent.IsRepeat())
 	{
+		if (UJamRunSubsystem* RunSub = BoundRunSubsystem.Get())
+		{
+			if (RunSub->IsTutorialModalActive())
+			{
+				HandleTutorialModalDismissRequested();
+				return FReply::Handled();
+			}
+		}
+
 		if (PauseMenuWidget && PauseMenuWidget->GetVisibility() == ESlateVisibility::Visible)
 		{
 			if (PauseMenuWidget->IsControlsSubScreenOpen())
 			{
 				PauseMenuWidget->ShowControlsSubScreen(false);
+				return FReply::Handled();
+			}
+			if (PauseMenuWidget->IsTutorialLibraryOpen())
+			{
+				PauseMenuWidget->ShowTutorialLibraryScreen(false);
 				return FReply::Handled();
 			}
 			if (PauseMenuWidget->IsConfirmAbandonOpen())
@@ -220,7 +292,11 @@ FReply UJamGameHUDWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, c
 {
 	if (Border_ModalBackdrop && Border_ModalBackdrop->GetVisibility() == ESlateVisibility::Visible)
 	{
-		if (PauseMenuWidget && PauseMenuWidget->GetVisibility() == ESlateVisibility::Visible)
+		if (TutorialModalWidget && TutorialModalWidget->GetVisibility() == ESlateVisibility::Visible)
+		{
+			TutorialModalWidget->FocusInitialButton();
+		}
+		else if (PauseMenuWidget && PauseMenuWidget->GetVisibility() == ESlateVisibility::Visible)
 		{
 			PauseMenuWidget->FocusInitialButton();
 		}
@@ -285,6 +361,11 @@ void UJamGameHUDWidget::ApplyPresentationDefaults()
 		CustomBackgroundTexture, PanelNineSliceMargin, bUseOverridePanelBrush, OverridePanelBrush, PanelOpacity, FMargin(9.0f, 4.0f, 9.0f, 4.0f));
 
 	JamUIPresentationHelpers::ApplyBorderPresentation(
+		Border_TimedPlatesOuter, Border_TimedPlatesInner,
+		PanelOuterBrushAsset, PanelInnerBrushAsset,
+		CustomBackgroundTexture, PanelNineSliceMargin, bUseOverridePanelBrush, OverridePanelBrush, PanelOpacity, FMargin(11.0f, 6.0f, 11.0f, 6.0f));
+
+	JamUIPresentationHelpers::ApplyBorderPresentation(
 		Border_ModalOuter, Border_ModalInner,
 		PanelOuterBrushAsset, PanelInnerBrushAsset,
 		CustomBackgroundTexture, PanelNineSliceMargin, bUseOverridePanelBrush, OverridePanelBrush, PanelOpacity, FMargin(24.0f, 18.0f, 24.0f, 18.0f));
@@ -297,6 +378,8 @@ void UJamGameHUDWidget::ApplyPresentationDefaults()
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomNumber, HeadingFont, PrimaryTextColor);
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_RoomObjective, BodyFont, SecondaryTextColor);
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PointsRemainingValue, NumericFont, PrimaryTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TimedPlatesTitle, HeadingFont, WarningColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_TimedPlatesList, BodyFont, PrimaryTextColor);
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_ModalTitle, HeadingFont, PrimaryTextColor);
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_ModalSubtitle, BodyFont, SecondaryTextColor);
 
@@ -332,7 +415,7 @@ void UJamGameHUDWidget::ApplyPresentationDefaults()
 	SyncChipDefaults(Chip_GroupTriangle, EPuzzleGroup::Triangle, GroupIcon_Triangle);
 	SyncChipDefaults(Chip_GroupCircle, EPuzzleGroup::Circle, GroupIcon_Circle);
 
-	auto SyncSlotDefaults = [this](UJamPropertySlotWidget* SlotW, const FString& Key, const FString& Name, const FString& Meaning, const FLinearColor& Accent, UTexture2D* PropIcon)
+	auto SyncSlotDefaults = [this](UJamPropertySlotWidget* SlotW, const FString& Key, const FString& Name, const FString& Meaning, const FLinearColor& Accent, UTexture2D* PropIcon, UTexture2D* KeyIcon)
 	{
 		if (!SlotW)
 		{
@@ -350,13 +433,17 @@ void UJamGameHUDWidget::ApplyPresentationDefaults()
 		{
 			SlotW->KeycapBrushAsset = KeycapBrushAsset;
 		}
+		if (PropertyLockIcon)
+		{
+			SlotW->LockIconTexture = PropertyLockIcon;
+		}
 		SlotW->SelectionConfirmSound = SFX_SelectProperty;
-		SlotW->ConfigureSlot(Key, Name, Meaning, Accent, PropIcon, nullptr);
+		SlotW->ConfigureSlot(Key, Name, Meaning, Accent, PropIcon, KeyIcon);
 		SlotW->ApplyPresentationDefaults();
 	};
-	SyncSlotDefaults(Slot_Red, TEXT("1"), TEXT("RED"), TEXT("DESTRUCTIBLE"), RedColor, PropertyIcon_Red);
-	SyncSlotDefaults(Slot_Blue, TEXT("2"), TEXT("BLUE"), TEXT("STANDABLE"), BlueColor, PropertyIcon_Blue);
-	SyncSlotDefaults(Slot_Green, TEXT("3"), TEXT("GREEN"), TEXT("MOVABLE"), GreenColor, PropertyIcon_Green);
+	SyncSlotDefaults(Slot_Red, TEXT("1"), TEXT("RED"), TEXT("DESTRUCTIBLE"), RedColor, PropertyIcon_Red, KeyPrompt_1);
+	SyncSlotDefaults(Slot_Blue, TEXT("2"), TEXT("BLUE"), TEXT("STANDABLE"), BlueColor, PropertyIcon_Blue, KeyPrompt_2);
+	SyncSlotDefaults(Slot_Green, TEXT("3"), TEXT("GREEN"), TEXT("MOVABLE"), GreenColor, PropertyIcon_Green, KeyPrompt_3);
 
 	if (Prompt_WorldContextual)
 	{
@@ -396,7 +483,18 @@ void UJamGameHUDWidget::ApplyPresentationDefaults()
 	if (PauseMenuWidget)
 	{
 		PauseMenuWidget->DangerButtonBrushAsset = DangerButtonBrushAsset;
+		PauseMenuWidget->UIHoverSound = UIHoverSound;
 		SyncModalPresentation(PauseMenuWidget.Get());
+	}
+	if (TutorialModalWidget)
+	{
+		TutorialModalWidget->TutorialOpenSound = SFX_TutorialOpen;
+		TutorialModalWidget->TutorialDismissSound = SFX_TutorialDismiss;
+		if (!TutorialModalWidget->DefaultTutorialIcon && PropertyLockIcon)
+		{
+			TutorialModalWidget->DefaultTutorialIcon = AudioIconTexture ? AudioIconTexture.Get() : PointsIconTexture.Get();
+		}
+		SyncModalPresentation(TutorialModalWidget.Get());
 	}
 	SyncModalPresentation(FailureScreenWidget.Get());
 	SyncModalPresentation(RoomCompleteScreenWidget.Get());
@@ -411,6 +509,7 @@ void UJamGameHUDWidget::RefreshAllFromAuthoritativeState()
 	RefreshPropertySelector();
 	RefreshPreviewPanel();
 	RefreshContextualPromptAndWorldPos();
+	RefreshTimedPlatesPanel();
 	RefreshModeAndModalOverlays();
 
 	if (UJamRunSubsystem* RunSub = BoundRunSubsystem.Get())
@@ -449,6 +548,11 @@ void UJamGameHUDWidget::BindSubsystemAndController()
 		RunSub->OnCampaignCompleted.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleCampaignCompleted);
 		RunSub->OnTutorialMessageRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleTutorialMessageRequested);
 		RunSub->OnTutorialMessageCleared.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleTutorialMessageCleared);
+		RunSub->OnAllowedPropertiesChanged.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleAllowedPropertiesChanged);
+		RunSub->OnBlockPropertyLocked.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleBlockPropertyLocked);
+		RunSub->OnTutorialDefinitionPresented.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleTutorialDefinitionPresented);
+		RunSub->OnTutorialDismissed.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleTutorialDismissed);
+		RunSub->OnTutorialReplayAvailabilityChanged.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleTutorialReplayAvailabilityChanged);
 		BoundRunSubsystem = RunSub;
 	}
 
@@ -479,6 +583,11 @@ void UJamGameHUDWidget::UnbindSubsystemAndController()
 		RunSub->OnCampaignCompleted.RemoveDynamic(this, &UJamGameHUDWidget::HandleCampaignCompleted);
 		RunSub->OnTutorialMessageRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleTutorialMessageRequested);
 		RunSub->OnTutorialMessageCleared.RemoveDynamic(this, &UJamGameHUDWidget::HandleTutorialMessageCleared);
+		RunSub->OnAllowedPropertiesChanged.RemoveDynamic(this, &UJamGameHUDWidget::HandleAllowedPropertiesChanged);
+		RunSub->OnBlockPropertyLocked.RemoveDynamic(this, &UJamGameHUDWidget::HandleBlockPropertyLocked);
+		RunSub->OnTutorialDefinitionPresented.RemoveDynamic(this, &UJamGameHUDWidget::HandleTutorialDefinitionPresented);
+		RunSub->OnTutorialDismissed.RemoveDynamic(this, &UJamGameHUDWidget::HandleTutorialDismissed);
+		RunSub->OnTutorialReplayAvailabilityChanged.RemoveDynamic(this, &UJamGameHUDWidget::HandleTutorialReplayAvailabilityChanged);
 	}
 	BoundRunSubsystem = nullptr;
 
@@ -630,20 +739,33 @@ void UJamGameHUDWidget::RefreshResourceDisplay()
 
 void UJamGameHUDWidget::RefreshPropertySelector()
 {
+	const UJamRunSubsystem* RunSub = BoundRunSubsystem.Get();
 	const UManipulationComponent* Manip = BoundManipComponent.Get();
-	const EPuzzleProperty Selected = Manip ? Manip->GetSelectedProperty() : EPuzzleProperty::Red;
+	const uint8 AllowedMask = RunSub
+		? RunSub->GetCurrentAllowedPropertiesMask()
+		: (Manip ? Manip->GetAllowedPropertiesMask() : JamPuzzleUtils::AllPropertiesMask);
+	const EPuzzleProperty Selected = Manip
+		? Manip->GetSelectedProperty()
+		: JamPuzzleUtils::GetFirstAllowedProperty(AllowedMask);
+
+	const bool bRedUnlocked = JamPuzzleUtils::IsPropertyInMask(AllowedMask, EPuzzleProperty::Red);
+	const bool bBlueUnlocked = JamPuzzleUtils::IsPropertyInMask(AllowedMask, EPuzzleProperty::Blue);
+	const bool bGreenUnlocked = JamPuzzleUtils::IsPropertyInMask(AllowedMask, EPuzzleProperty::Green);
 
 	if (Slot_Red)
 	{
-		Slot_Red->SetSlotSelected(Selected == EPuzzleProperty::Red, false);
+		Slot_Red->SetPropertyAvailable(bRedUnlocked);
+		Slot_Red->SetSlotSelected(bRedUnlocked && Selected == EPuzzleProperty::Red, false);
 	}
 	if (Slot_Blue)
 	{
-		Slot_Blue->SetSlotSelected(Selected == EPuzzleProperty::Blue, false);
+		Slot_Blue->SetPropertyAvailable(bBlueUnlocked);
+		Slot_Blue->SetSlotSelected(bBlueUnlocked && Selected == EPuzzleProperty::Blue, false);
 	}
 	if (Slot_Green)
 	{
-		Slot_Green->SetSlotSelected(Selected == EPuzzleProperty::Green, false);
+		Slot_Green->SetPropertyAvailable(bGreenUnlocked);
+		Slot_Green->SetSlotSelected(bGreenUnlocked && Selected == EPuzzleProperty::Green, false);
 	}
 }
 
@@ -675,8 +797,9 @@ void UJamGameHUDWidget::RefreshPreviewPanel()
 		if (Txt_PreviewTarget)
 		{
 			Txt_PreviewTarget->SetText(FText::FromString(FString::Printf(
-				TEXT("HOLDING: %s"),
-				Held ? *JamUIPresentationHelpers::GetGroupLabel(Held->GetGroup()) : TEXT("GREEN BLOCK"))));
+				TEXT("HOLDING: %s%s"),
+				Held ? *JamUIPresentationHelpers::GetGroupLabel(Held->GetGroup()) : TEXT("GREEN CUBE"),
+				(Held && Held->IsPropertyLocked()) ? TEXT(" [LOCKED]") : TEXT(""))));
 		}
 		if (Txt_PreviewTransition)
 		{
@@ -685,7 +808,7 @@ void UJamGameHUDWidget::RefreshPreviewPanel()
 		}
 		if (Txt_PreviewDetails)
 		{
-			Txt_PreviewDetails->SetText(FText::FromString(TEXT("[A/D] Push / Pull   |   [E] Release")));
+			Txt_PreviewDetails->SetText(FText::FromString(TEXT("[A/D] Stairs & Ledges  |  [W/S] Wall Stairs  |  [E] Drop")));
 		}
 		return;
 	}
@@ -700,50 +823,98 @@ void UJamGameHUDWidget::RefreshPreviewPanel()
 
 	if (Txt_PreviewTarget)
 	{
-		Txt_PreviewTarget->SetText(FText::FromString(FString::Printf(
-			TEXT("TARGET: %s"),
-			*JamUIPresentationHelpers::GetGroupLabel(CachedPreviewState.TargetGroup))));
+		if (CachedPreviewState.bIsTargetLocked)
+		{
+			Txt_PreviewTarget->SetText(FText::FromString(FString::Printf(
+				TEXT("TARGET: %s  [BLOCK LOCKED: %s]"),
+				*JamUIPresentationHelpers::GetGroupLabel(CachedPreviewState.TargetGroup),
+				*JamUIPresentationHelpers::GetPropertyUpperName(CachedPreviewState.TargetEffectiveProperty))));
+		}
+		else
+		{
+			Txt_PreviewTarget->SetText(FText::FromString(FString::Printf(
+				TEXT("TARGET: %s"),
+				*JamUIPresentationHelpers::GetGroupLabel(CachedPreviewState.TargetGroup))));
+		}
 	}
 
 	if (CachedPreviewState.bIsValidChange)
 	{
 		if (Txt_PreviewTransition)
 		{
-			Txt_PreviewTransition->SetText(FText::FromString(FString::Printf(
+			FString TransitionStr = FString::Printf(
 				TEXT("%s -> %s"),
-				*JamUIPresentationHelpers::GetPropertyUpperName(CachedPreviewState.CurrentProperty),
-				*JamUIPresentationHelpers::GetPropertyUpperName(CachedPreviewState.PreviewProperty))));
+				*JamUIPresentationHelpers::GetPropertyUpperName(CachedPreviewState.GroupProperty),
+				*JamUIPresentationHelpers::GetPropertyUpperName(CachedPreviewState.PreviewProperty));
+			if (CachedPreviewState.bIsTargetLocked && CachedPreviewState.TargetEffectiveProperty != CachedPreviewState.GroupProperty)
+			{
+				TransitionStr = FString::Printf(
+					TEXT("GROUP %s -> %s  (Target Locked: %s)"),
+					*JamUIPresentationHelpers::GetPropertyUpperName(CachedPreviewState.GroupProperty),
+					*JamUIPresentationHelpers::GetPropertyUpperName(CachedPreviewState.PreviewProperty),
+					*JamUIPresentationHelpers::GetPropertyUpperName(CachedPreviewState.TargetEffectiveProperty));
+			}
+			Txt_PreviewTransition->SetText(FText::FromString(TransitionStr));
 			Txt_PreviewTransition->SetColorAndOpacity(FSlateColor(JamUIPresentationHelpers::ResolvePropertyColor(
 				CachedPreviewState.PreviewProperty, NeutralColor, RedColor, BlueColor, GreenColor)));
 		}
 
 		if (Txt_PreviewDetails)
 		{
-			const int32 Count = CachedPreviewState.AffectedLivingBlockCount;
-			const FString BlockWord = (Count == 1) ? TEXT("BLOCK") : TEXT("BLOCKS");
+			const int32 UnlockedCount = CachedPreviewState.UnlockedAffectedBlockCount;
+			const int32 LockedCount = CachedPreviewState.LockedUnaffectedBlockCount;
+			const int32 WillLockCount = CachedPreviewState.NewlyLockingBlockCount;
+
+			TArray<FString> Parts;
+			if (UnlockedCount == 0)
+			{
+				Parts.Add(TEXT("0 UNLOCKED BLOCKS AFFECTED (GROUP UPDATED)"));
+			}
+			else
+			{
+				Parts.Add(FString::Printf(TEXT("%d %s AFFECTED"), UnlockedCount, UnlockedCount == 1 ? TEXT("BLOCK") : TEXT("BLOCKS")));
+			}
+
+			if (LockedCount > 0)
+			{
+				Parts.Add(FString::Printf(TEXT("%d LOCKED UNAFFECTED"), LockedCount));
+			}
+			if (WillLockCount > 0)
+			{
+				Parts.Add(FString::Printf(TEXT("%d WILL LOCK"), WillLockCount));
+			}
+
 			const FString CostWord = (CachedPreviewState.PointCost == 1) ? TEXT("POINT") : TEXT("POINTS");
 			if (RunSub)
 			{
 				const int32 AfterBalance = FMath::Max(0, RunSub->GetManipulationPoints() - CachedPreviewState.PointCost);
-				Txt_PreviewDetails->SetText(FText::FromString(FString::Printf(
-					TEXT("%d %s AFFECTED  |  COST: %d %s  (After: %02d)  |  [LMB] Confirm"),
-					Count, *BlockWord, CachedPreviewState.PointCost, *CostWord, AfterBalance)));
+				Parts.Add(FString::Printf(TEXT("COST: %d %s  (After: %02d)  |  [LMB] Confirm"), CachedPreviewState.PointCost, *CostWord, AfterBalance));
 			}
 			else
 			{
-				Txt_PreviewDetails->SetText(FText::FromString(FString::Printf(
-					TEXT("%d %s AFFECTED  |  COST: %d %s  |  [LMB] Confirm"),
-					Count, *BlockWord, CachedPreviewState.PointCost, *CostWord)));
+				Parts.Add(FString::Printf(TEXT("COST: %d %s  |  [LMB] Confirm"), CachedPreviewState.PointCost, *CostWord));
 			}
+
+			Txt_PreviewDetails->SetText(FText::FromString(FString::Join(Parts, TEXT("  |  "))));
 		}
 	}
 	else
 	{
 		if (Txt_PreviewTransition)
 		{
-			const FString StatusTag = (CachedPreviewState.RejectionReason == EManipulationRejectionReason::SameProperty)
-				? JamUIPresentationHelpers::GetPropertyUpperName(CachedPreviewState.CurrentProperty)
-				: TEXT("UNAVAILABLE");
+			FString StatusTag;
+			if (CachedPreviewState.RejectionReason == EManipulationRejectionReason::SameProperty)
+			{
+				StatusTag = (CachedPreviewState.bIsTargetLocked && CachedPreviewState.TargetEffectiveProperty != CachedPreviewState.GroupProperty)
+					? FString::Printf(TEXT("GROUP: %s  (TARGET LOCKED: %s)"),
+						*JamUIPresentationHelpers::GetPropertyUpperName(CachedPreviewState.GroupProperty),
+						*JamUIPresentationHelpers::GetPropertyUpperName(CachedPreviewState.TargetEffectiveProperty))
+					: JamUIPresentationHelpers::GetPropertyUpperName(CachedPreviewState.GroupProperty);
+			}
+			else
+			{
+				StatusTag = TEXT("UNAVAILABLE");
+			}
 			Txt_PreviewTransition->SetText(FText::FromString(StatusTag));
 			Txt_PreviewTransition->SetColorAndOpacity(FSlateColor(WarningColor));
 		}
@@ -776,28 +947,43 @@ void UJamGameHUDWidget::RefreshContextualPromptAndWorldPos(bool bAllowLocationUp
 		return;
 	}
 
-	// Priority 1: Wall Stairwell prompt / traversal state
+	// Priority 1: Wall Stairwell prompt / traversal state (available or locked)
 	if (CachedStairwellState.bHasPrompt || CachedStairwellState.bIsTraversing)
 	{
 		FString KeyText;
 		FString ActionText = CachedStairwellState.HintText;
 		UTexture2D* KeyIcon = nullptr;
+		const bool bHolding = Manip && Manip->IsHoldingBlock();
 
 		if (CachedStairwellState.bIsTraversing)
 		{
 			KeyText = TEXT("");
-			ActionText = TEXT("Walking Wall Stairs...");
+			ActionText = bHolding ? TEXT("Carrying Cube Through Stairs...") : TEXT("Walking Wall Stairs...");
+		}
+		else if (!CachedStairwellState.bIsAvailable)
+		{
+			KeyText = TEXT("LOCK");
+			ActionText = CachedStairwellState.HintText.IsEmpty() ? TEXT("Wall Stairs Locked (Requires Mechanism)") : CachedStairwellState.HintText;
+			KeyIcon = PropertyLockIcon;
 		}
 		else if (ActionText.StartsWith(TEXT("[W]")))
 		{
 			KeyText = TEXT("W");
 			ActionText = ActionText.Mid(3).TrimStart();
+			if (bHolding)
+			{
+				ActionText += TEXT(" (+ Cube)");
+			}
 			KeyIcon = KeyPrompt_W;
 		}
 		else if (ActionText.StartsWith(TEXT("[S]")))
 		{
 			KeyText = TEXT("S");
 			ActionText = ActionText.Mid(3).TrimStart();
+			if (bHolding)
+			{
+				ActionText += TEXT(" (+ Cube)");
+			}
 			KeyIcon = KeyPrompt_S;
 		}
 
@@ -822,7 +1008,7 @@ void UJamGameHUDWidget::RefreshContextualPromptAndWorldPos(bool bAllowLocationUp
 	// Priority 2: Holding a Green block
 	if (APropertyBlock* Held = Manip->GetHeldBlock())
 	{
-		Prompt_WorldContextual->SetPromptContent(TEXT("E"), TEXT("Release  |  [A/D] Push / Pull"), KeyPrompt_E);
+		Prompt_WorldContextual->SetPromptContent(TEXT("E"), TEXT("Drop  |  [A/D] Stairs & Ledges"), KeyPrompt_E);
 		bHasActiveWorldPromptAnchor = true;
 		ActiveWorldPromptAnchor = Held->GetActorLocation() + FVector(0.0f, 0.0f, Held->GetBlockDimensions().Z * 0.5f + 50.0f);
 		Prompt_WorldContextual->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
@@ -833,12 +1019,12 @@ void UJamGameHUDWidget::RefreshContextualPromptAndWorldPos(bool bAllowLocationUp
 		return;
 	}
 
-	// Priority 3: Adjacent Green block (contact grab) or laser-targeted Red block (destroy)
+	// Priority 3: Adjacent Green block (contact grab <= 25 cm) or laser-targeted Red block (destroy)
 	if (!Manip->IsManipulationLocked())
 	{
 		if (const APropertyBlock* AdjGreen = Manip->GetAdjacentGrabbableBlock())
 		{
-			Prompt_WorldContextual->SetPromptContent(TEXT("E"), TEXT("Grab"), KeyPrompt_E);
+			Prompt_WorldContextual->SetPromptContent(TEXT("E"), TEXT("Grab Cube"), KeyPrompt_E);
 			bHasActiveWorldPromptAnchor = true;
 			ActiveWorldPromptAnchor = AdjGreen->GetActorLocation() + FVector(0.0f, 0.0f, AdjGreen->GetBlockDimensions().Z * 0.5f + 50.0f);
 			Prompt_WorldContextual->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
@@ -871,6 +1057,110 @@ void UJamGameHUDWidget::RefreshContextualPromptAndWorldPos(bool bAllowLocationUp
 
 	bHasActiveWorldPromptAnchor = false;
 	Prompt_WorldContextual->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void UJamGameHUDWidget::RefreshTimedPlatesPanel()
+{
+	if (!Border_TimedPlatesOuter)
+	{
+		return;
+	}
+
+	const UJamRunSubsystem* RunSub = BoundRunSubsystem.Get();
+	const ERoomLifecycleState Lifecycle = RunSub ? RunSub->GetRoomLifecycleState() : ERoomLifecycleState::Playing;
+	if (Lifecycle != ERoomLifecycleState::Playing && Lifecycle != ERoomLifecycleState::Paused)
+	{
+		Border_TimedPlatesOuter->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+
+	TArray<FString> ActiveTimerLines;
+	for (const TWeakObjectPtr<APuzzlePressurePlate>& PlatePtr : ObservedPlates)
+	{
+		const APuzzlePressurePlate* Plate = PlatePtr.Get();
+		if (!IsValid(Plate))
+		{
+			continue;
+		}
+		const FPressurePlateStateInfo Info = Plate->GetPlateStateInfo();
+		if (Info.Mode == EPressurePlateMode::Timed && Info.bIsActive)
+		{
+			const FString PlateLabel = Info.PlateId.IsNone() ? TEXT("TIMED PLATE") : Info.PlateId.ToString();
+			ActiveTimerLines.Add(FString::Printf(TEXT("%s: %.1fs / %.0fs"), *PlateLabel, Info.RemainingTime, Info.Duration));
+		}
+	}
+
+	if (ActiveTimerLines.Num() == 0)
+	{
+		Border_TimedPlatesOuter->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+
+	Border_TimedPlatesOuter->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	if (Txt_TimedPlatesTitle)
+	{
+		Txt_TimedPlatesTitle->SetText(FText::FromString(ActiveTimerLines.Num() > 1 ? TEXT("ACTIVE TIMERS") : TEXT("ACTIVE TIMER")));
+	}
+	if (Txt_TimedPlatesList)
+	{
+		Txt_TimedPlatesList->SetText(FText::FromString(FString::Join(ActiveTimerLines, TEXT("\n"))));
+	}
+}
+
+void UJamGameHUDWidget::BindRoomMechanisms()
+{
+	UnbindRoomMechanisms();
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	for (TActorIterator<APuzzlePressurePlate> It(World); It; ++It)
+	{
+		APuzzlePressurePlate* Plate = *It;
+		if (IsValid(Plate))
+		{
+			Plate->OnPlateStateChanged.AddUniqueDynamic(this, &UJamGameHUDWidget::HandlePlateStateChanged);
+			Plate->OnTimedPlateExpired.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleTimedPlateExpired);
+			ObservedPlates.Add(Plate);
+			LastPlateActiveStates.Add(Plate, Plate->IsPlateActive());
+		}
+	}
+
+	for (TActorIterator<AMechanicalGateActor> It(World); It; ++It)
+	{
+		AMechanicalGateActor* Gate = *It;
+		if (IsValid(Gate))
+		{
+			Gate->OnGateStateChanged.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleGateStateChanged);
+			ObservedGates.Add(Gate);
+		}
+	}
+}
+
+void UJamGameHUDWidget::UnbindRoomMechanisms()
+{
+	for (const TWeakObjectPtr<APuzzlePressurePlate>& PlatePtr : ObservedPlates)
+	{
+		if (APuzzlePressurePlate* Plate = PlatePtr.Get())
+		{
+			Plate->OnPlateStateChanged.RemoveDynamic(this, &UJamGameHUDWidget::HandlePlateStateChanged);
+			Plate->OnTimedPlateExpired.RemoveDynamic(this, &UJamGameHUDWidget::HandleTimedPlateExpired);
+		}
+	}
+	ObservedPlates.Reset();
+	LastPlateActiveStates.Reset();
+
+	for (const TWeakObjectPtr<AMechanicalGateActor>& GatePtr : ObservedGates)
+	{
+		if (AMechanicalGateActor* Gate = GatePtr.Get())
+		{
+			Gate->OnGateStateChanged.RemoveDynamic(this, &UJamGameHUDWidget::HandleGateStateChanged);
+		}
+	}
+	ObservedGates.Reset();
 }
 
 void UJamGameHUDWidget::UpdateProjectedPromptPosition()
@@ -910,23 +1200,42 @@ void UJamGameHUDWidget::RefreshModeAndModalOverlays()
 	const bool bOverview = PC && PC->IsCameraOverviewActive();
 	const ERoomLifecycleState Lifecycle = RunSub ? RunSub->GetRoomLifecycleState() : ERoomLifecycleState::Playing;
 	const bool bPlaying = (Lifecycle == ERoomLifecycleState::Playing);
+	const bool bTutorialActive = RunSub && RunSub->IsTutorialModalActive() && (TutorialModalWidget != nullptr);
 
 	if (Border_OverviewOuter)
 	{
-		Border_OverviewOuter->SetVisibility((bPlaying && bOverview) ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+		Border_OverviewOuter->SetVisibility((bPlaying && !bTutorialActive && bOverview) ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	}
 	if (Border_SelectorOuter)
 	{
-		Border_SelectorOuter->SetVisibility((bPlaying && !bOverview) ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+		Border_SelectorOuter->SetVisibility((bPlaying && !bTutorialActive && !bOverview) ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	}
 	if (Border_ShortcutsOuter)
 	{
-		Border_ShortcutsOuter->SetVisibility(bPlaying ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+		Border_ShortcutsOuter->SetVisibility((bPlaying && !bTutorialActive) ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	}
 
 	if (!Border_ModalBackdrop)
 	{
 		return;
+	}
+
+	if (bTutorialActive)
+	{
+		Border_ModalBackdrop->SetVisibility(ESlateVisibility::Visible);
+		if (TutorialModalWidget) TutorialModalWidget->SetVisibility(ESlateVisibility::Visible);
+		if (PauseMenuWidget) PauseMenuWidget->SetVisibility(ESlateVisibility::Collapsed);
+		if (FailureScreenWidget) FailureScreenWidget->SetVisibility(ESlateVisibility::Collapsed);
+		if (RoomCompleteScreenWidget) RoomCompleteScreenWidget->SetVisibility(ESlateVisibility::Collapsed);
+		if (CampaignCompleteScreenWidget) CampaignCompleteScreenWidget->SetVisibility(ESlateVisibility::Collapsed);
+		if (Border_ModalOuter) Border_ModalOuter->SetVisibility(ESlateVisibility::Collapsed);
+		LastObservedLifecycle = Lifecycle;
+		return;
+	}
+
+	if (TutorialModalWidget)
+	{
+		TutorialModalWidget->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
 	if (bPlaying || !RunSub)
@@ -1136,7 +1445,7 @@ void UJamGameHUDWidget::ShowTransientFeedback(const FString& Message, const FLin
 
 	if (bIsError && SFX_ActionRejected)
 	{
-		PlaySound(SFX_ActionRejected);
+		JamUIPresentationHelpers::PlayWidgetUISound(this, SFX_ActionRejected, TEXT("ActionRejected"));
 	}
 
 	if (UWorld* World = GetWorld())
@@ -1246,36 +1555,209 @@ void UJamGameHUDWidget::HandleManipulationCommitted(const FManipulationCommitted
 		}
 	}
 
-	const int32 Count = CommittedInfo.AffectedLivingBlockCount;
-	const FString BlockWord = (Count == 1) ? TEXT("block") : TEXT("blocks");
-	const FString ConfirmText = FString::Printf(
-		TEXT("%s -> %s  |  %d %s changed."),
-		*JamUIPresentationHelpers::GetGroupLabel(CommittedInfo.Group),
-		*JamUIPresentationHelpers::GetPropertyUpperName(CommittedInfo.NewProperty),
-		Count,
-		*BlockWord);
-
-	ShowTransientFeedback(ConfirmText, ConfirmationColor, false);
-
-	if (SFX_ConfirmManipulation)
+	TArray<FString> SummaryParts;
+	if (CommittedInfo.UnlockedAffectedBlockCount == 0)
 	{
-		PlaySound(SFX_ConfirmManipulation);
+		SummaryParts.Add(FString::Printf(
+			TEXT("%s -> %s  |  0 unlocked blocks changed (group updated)."),
+			*JamUIPresentationHelpers::GetGroupLabel(CommittedInfo.Group),
+			*JamUIPresentationHelpers::GetPropertyUpperName(CommittedInfo.NewProperty)));
+	}
+	else
+	{
+		const FString BlockWord = (CommittedInfo.UnlockedAffectedBlockCount == 1) ? TEXT("block") : TEXT("blocks");
+		SummaryParts.Add(FString::Printf(
+			TEXT("%s -> %s  |  %d %s changed."),
+			*JamUIPresentationHelpers::GetGroupLabel(CommittedInfo.Group),
+			*JamUIPresentationHelpers::GetPropertyUpperName(CommittedInfo.NewProperty),
+			CommittedInfo.UnlockedAffectedBlockCount,
+			*BlockWord));
+	}
+
+	if (CommittedInfo.LockedUnaffectedBlockCount > 0)
+	{
+		SummaryParts.Add(FString::Printf(TEXT("%d locked unaffected."), CommittedInfo.LockedUnaffectedBlockCount));
+	}
+	if (CommittedInfo.NewlyLockedBlockCount > 0)
+	{
+		SummaryParts.Add(FString::Printf(TEXT("%d PERMANENTLY LOCKED!"), CommittedInfo.NewlyLockedBlockCount));
+	}
+
+	ShowTransientFeedback(FString::Join(SummaryParts, TEXT("  ")), ConfirmationColor, false);
+
+	USoundBase* ChosenConfirmSfx = SFX_ConfirmManipulation.Get();
+	switch (CommittedInfo.NewProperty)
+	{
+	case EPuzzleProperty::Red:
+		if (SFX_ConfirmRed) ChosenConfirmSfx = SFX_ConfirmRed.Get();
+		break;
+	case EPuzzleProperty::Blue:
+		if (SFX_ConfirmBlue) ChosenConfirmSfx = SFX_ConfirmBlue.Get();
+		break;
+	case EPuzzleProperty::Green:
+		if (SFX_ConfirmGreen) ChosenConfirmSfx = SFX_ConfirmGreen.Get();
+		break;
+	default:
+		break;
+	}
+
+	if (ChosenConfirmSfx)
+	{
+		JamUIPresentationHelpers::PlayWidgetUISound(this, ChosenConfirmSfx, TEXT("ConfirmManipulation"));
+	}
+}
+
+void UJamGameHUDWidget::HandleAllowedPropertiesChanged(uint8 NewAllowedPropertiesMask)
+{
+	const uint8 NewlyUnlockedBits = NewAllowedPropertiesMask & ~LastKnownAllowedPropertiesMask;
+	LastKnownAllowedPropertiesMask = NewAllowedPropertiesMask;
+
+	RefreshPropertySelector();
+
+	const UJamRunSubsystem* RunSub = BoundRunSubsystem.Get();
+	const bool bCanNotify = !bSuppressUnlockNotification && RunSub && RunSub->GetRoomLifecycleState() == ERoomLifecycleState::Playing;
+	if (bCanNotify && NewlyUnlockedBits != 0)
+	{
+		TArray<FString> UnlockedNames;
+		if ((NewlyUnlockedBits & static_cast<uint8>(EPuzzlePropertyMask::Red)) != 0) UnlockedNames.Add(TEXT("[1] RED (Destructible)"));
+		if ((NewlyUnlockedBits & static_cast<uint8>(EPuzzlePropertyMask::Blue)) != 0) UnlockedNames.Add(TEXT("[2] BLUE (Standable)"));
+		if ((NewlyUnlockedBits & static_cast<uint8>(EPuzzlePropertyMask::Green)) != 0) UnlockedNames.Add(TEXT("[3] GREEN (Movable)"));
+
+		if (UnlockedNames.Num() > 0)
+		{
+			ShowTransientFeedback(FString::Printf(TEXT("PROPERTY UNLOCKED: %s"), *FString::Join(UnlockedNames, TEXT(", "))), ConfirmationColor, false);
+			if (SFX_PropertyUnlock)
+			{
+				JamUIPresentationHelpers::PlayWidgetUISound(this, SFX_PropertyUnlock, TEXT("PropertyUnlock"));
+			}
+		}
+	}
+}
+
+void UJamGameHUDWidget::HandleBlockPropertyLocked(FName BlockId, EPuzzleGroup Group, EPuzzleProperty LockedProperty)
+{
+	RefreshPreviewPanel();
+	if (SFX_PropertyLock)
+	{
+		JamUIPresentationHelpers::PlayWidgetUISound(this, SFX_PropertyLock, TEXT("PropertyLock"));
+	}
+}
+
+void UJamGameHUDWidget::HandleTutorialDefinitionPresented(const FTutorialDefinition& Definition, bool bIsReplay)
+{
+	if (TutorialModalWidget && BoundRunSubsystem.IsValid() && BoundRunSubsystem->IsTutorialModalActive())
+	{
+		TutorialModalWidget->ShowTutorialDefinition(Definition, bIsReplay, true);
+		RefreshModeAndModalOverlays();
+		RefreshPreviewPanel();
+		RefreshContextualPromptAndWorldPos();
+	}
+}
+
+void UJamGameHUDWidget::HandleTutorialDismissed(FName TutorialId, bool bWasReplay)
+{
+	if (TutorialModalWidget)
+	{
+		TutorialModalWidget->ClearDisplayedMedia();
+	}
+	RefreshModeAndModalOverlays();
+	RefreshPreviewPanel();
+	RefreshContextualPromptAndWorldPos();
+
+	if (bWasReplay && PauseMenuWidget && BoundRunSubsystem.IsValid() && BoundRunSubsystem->IsPaused())
+	{
+		PauseMenuWidget->ShowTutorialLibraryScreen(true);
+	}
+}
+
+void UJamGameHUDWidget::HandleTutorialReplayAvailabilityChanged(FName TutorialId)
+{
+	if (PauseMenuWidget)
+	{
+		PauseMenuWidget->RefreshTutorialAvailability();
+	}
+}
+
+void UJamGameHUDWidget::HandleTutorialModalDismissRequested()
+{
+	if (UJamRunSubsystem* RunSub = BoundRunSubsystem.Get())
+	{
+		RunSub->DismissActiveTutorial();
+	}
+}
+
+void UJamGameHUDWidget::HandlePlateStateChanged(APuzzlePressurePlate* Plate, const FPressurePlateStateInfo& StateInfo)
+{
+	if (!IsValid(Plate))
+	{
+		return;
+	}
+
+	const ARoomManager* RoomMgr = ARoomManager::FindForWorld(GetWorld());
+	const bool bIsRestoring = RoomMgr && RoomMgr->IsRestoringSnapshot();
+	const bool bWasActive = LastPlateActiveStates.FindRef(Plate);
+	LastPlateActiveStates.Add(Plate, StateInfo.bIsActive);
+
+	if (!bIsRestoring && !bSuppressUnlockNotification)
+	{
+		if (StateInfo.Mode == EPressurePlateMode::Latch && StateInfo.bIsActive && !bWasActive)
+		{
+			ShowTransientFeedback(TEXT("LATCH PLATE ACTIVATED — Remains ON after leaving plate."), ConfirmationColor, false);
+		}
+	}
+
+	RefreshTimedPlatesPanel();
+}
+
+void UJamGameHUDWidget::HandleTimedPlateExpired(APuzzlePressurePlate* Plate)
+{
+	const ARoomManager* RoomMgr = ARoomManager::FindForWorld(GetWorld());
+	if (!RoomMgr || !RoomMgr->IsRestoringSnapshot())
+	{
+		ShowTransientFeedback(TEXT("TIMED PLATE EXPIRED — Remove block to rearm."), WarningColor, false);
+	}
+	RefreshTimedPlatesPanel();
+}
+
+void UJamGameHUDWidget::HandleGateStateChanged(AMechanicalGateActor* Gate, EMechanismGateState NewGateState)
+{
+	const ARoomManager* RoomMgr = ARoomManager::FindForWorld(GetWorld());
+	if (RoomMgr && RoomMgr->IsRestoringSnapshot())
+	{
+		return;
+	}
+
+	if (NewGateState == EMechanismGateState::ClosingBlocked)
+	{
+		ShowTransientFeedback(TEXT("GATE BLOCKED — Clear doorway so gate can close."), WarningColor, false);
 	}
 }
 
 void UJamGameHUDWidget::HandleRoomEntered(int32 RoomIndex, int32 RoomNumber, int32 TotalRooms, const FText& RoomDisplayName, int32 RemainingPoints)
 {
 	LastRoomCompletionReward = 0;
+	bSuppressUnlockNotification = true;
+	if (const UJamRunSubsystem* RunSub = BoundRunSubsystem.Get())
+	{
+		LastKnownAllowedPropertiesMask = RunSub->GetCurrentAllowedPropertiesMask();
+	}
 	ClearTransientFeedback();
 	ClearPointDeltaBadge();
 	PointsPulseRemaining = 0.0f;
+	BindRoomMechanisms();
 	RefreshAllFromAuthoritativeState();
+	bSuppressUnlockNotification = false;
 }
 
 void UJamGameHUDWidget::HandleRoomRetried(int32 RoomIndex, int32 RoomNumber, int32 RemainingPoints)
 {
 	LastRoomCompletionReward = 0;
-	// In-place retry restores snapshot state cleanly without firing spending animations.
+	bSuppressUnlockNotification = true;
+	if (const UJamRunSubsystem* RunSub = BoundRunSubsystem.Get())
+	{
+		LastKnownAllowedPropertiesMask = RunSub->GetCurrentAllowedPropertiesMask();
+	}
+	// In-place retry restores snapshot state cleanly without firing spending animations or audio.
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(FeedbackClearTimer);
@@ -1284,6 +1766,7 @@ void UJamGameHUDWidget::HandleRoomRetried(int32 RoomIndex, int32 RoomNumber, int
 	ClearTransientFeedback();
 	ClearPointDeltaBadge();
 	PointsPulseRemaining = 0.0f;
+	BindRoomMechanisms();
 
 	if (AJamPuzzleCharacter* Char = BoundCharacter.Get())
 	{
@@ -1295,6 +1778,7 @@ void UJamGameHUDWidget::HandleRoomRetried(int32 RoomIndex, int32 RoomNumber, int
 	}
 
 	RefreshAllFromAuthoritativeState();
+	bSuppressUnlockNotification = false;
 }
 
 void UJamGameHUDWidget::HandleRoomLifecycleStateChanged(ERoomLifecycleState NewState)
@@ -1306,6 +1790,7 @@ void UJamGameHUDWidget::HandleRoomLifecycleStateChanged(ERoomLifecycleState NewS
 	RefreshModeAndModalOverlays();
 	RefreshPreviewPanel();
 	RefreshContextualPromptAndWorldPos();
+	RefreshTimedPlatesPanel();
 }
 
 void UJamGameHUDWidget::HandlePauseStateChanged(bool bIsPaused)
@@ -1313,24 +1798,62 @@ void UJamGameHUDWidget::HandlePauseStateChanged(bool bIsPaused)
 	RefreshModeAndModalOverlays();
 	RefreshPreviewPanel();
 	RefreshContextualPromptAndWorldPos();
+	RefreshTimedPlatesPanel();
 }
 
 void UJamGameHUDWidget::HandleRoomFailureOccurred(ERoomFailureReason FailureReason, const FText& FailureMessage, int32 RoomIndex)
 {
 	ClearTransientFeedback();
 	RefreshModeAndModalOverlays();
+
+	if (SFX_RoomFail)
+	{
+		if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+		{
+			AudioSub->Play2DSound(this, SFX_RoomFail, TEXT("RoomFail"), 1.0f, 1.0f, false);
+		}
+		else
+		{
+			JamUIPresentationHelpers::PlayWidgetUISound(this, SFX_RoomFail, TEXT("RoomFail"));
+		}
+	}
 }
 
 void UJamGameHUDWidget::HandleRoomCompleted(int32 RoomIndex, int32 RoomNumber, FName NextMapName, int32 RemainingPoints)
 {
 	ClearTransientFeedback();
 	RefreshModeAndModalOverlays();
+
+	// Final room immediately emits OnCampaignCompleted right after OnRoomCompleted; avoid duplicate fanfare.
+	if (!NextMapName.IsNone() && SFX_RoomClear)
+	{
+		if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+		{
+			AudioSub->Play2DSound(this, SFX_RoomClear, TEXT("RoomClear"), 1.0f, 1.0f, true);
+		}
+		else
+		{
+			JamUIPresentationHelpers::PlayWidgetUISound(this, SFX_RoomClear, TEXT("RoomClear"));
+		}
+	}
 }
 
 void UJamGameHUDWidget::HandleCampaignCompleted(int32 CompletedRoomCount, int32 FinalRemainingPoints)
 {
 	ClearTransientFeedback();
 	RefreshModeAndModalOverlays();
+
+	if (USoundBase* CampaignSfx = SFX_CampaignClear ? SFX_CampaignClear.Get() : SFX_RoomClear.Get())
+	{
+		if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+		{
+			AudioSub->Play2DSound(this, CampaignSfx, TEXT("CampaignClear"), 1.0f, 1.0f, false);
+		}
+		else
+		{
+			JamUIPresentationHelpers::PlayWidgetUISound(this, CampaignSfx, TEXT("CampaignClear"));
+		}
+	}
 }
 
 void UJamGameHUDWidget::HandleTutorialMessageRequested(FName MessageId, const FText& MessageText, float DisplayDurationSeconds)
@@ -1351,17 +1874,29 @@ void UJamGameHUDWidget::HandleTutorialMessageCleared(FName MessageId)
 
 void UJamGameHUDWidget::HandleSelectedPropertyChanged(EPuzzleProperty NewProperty)
 {
+	const UJamRunSubsystem* RunSub = BoundRunSubsystem.Get();
+	const UManipulationComponent* Manip = BoundManipComponent.Get();
+	const uint8 AllowedMask = RunSub
+		? RunSub->GetCurrentAllowedPropertiesMask()
+		: (Manip ? Manip->GetAllowedPropertiesMask() : JamPuzzleUtils::AllPropertiesMask);
+
 	if (Slot_Red)
 	{
-		Slot_Red->SetSlotSelected(NewProperty == EPuzzleProperty::Red, NewProperty == EPuzzleProperty::Red);
+		const bool bAllowed = JamPuzzleUtils::IsPropertyInMask(AllowedMask, EPuzzleProperty::Red);
+		Slot_Red->SetPropertyAvailable(bAllowed);
+		Slot_Red->SetSlotSelected(bAllowed && NewProperty == EPuzzleProperty::Red, bAllowed && NewProperty == EPuzzleProperty::Red);
 	}
 	if (Slot_Blue)
 	{
-		Slot_Blue->SetSlotSelected(NewProperty == EPuzzleProperty::Blue, NewProperty == EPuzzleProperty::Blue);
+		const bool bAllowed = JamPuzzleUtils::IsPropertyInMask(AllowedMask, EPuzzleProperty::Blue);
+		Slot_Blue->SetPropertyAvailable(bAllowed);
+		Slot_Blue->SetSlotSelected(bAllowed && NewProperty == EPuzzleProperty::Blue, bAllowed && NewProperty == EPuzzleProperty::Blue);
 	}
 	if (Slot_Green)
 	{
-		Slot_Green->SetSlotSelected(NewProperty == EPuzzleProperty::Green, NewProperty == EPuzzleProperty::Green);
+		const bool bAllowed = JamPuzzleUtils::IsPropertyInMask(AllowedMask, EPuzzleProperty::Green);
+		Slot_Green->SetPropertyAvailable(bAllowed);
+		Slot_Green->SetSlotSelected(bAllowed && NewProperty == EPuzzleProperty::Green, bAllowed && NewProperty == EPuzzleProperty::Green);
 	}
 }
 
@@ -1375,7 +1910,8 @@ void UJamGameHUDWidget::HandlePreviewChanged(const FManipulationPreviewState& Pr
 void UJamGameHUDWidget::HandleManipulationFeedback(bool bSucceeded, EManipulationRejectionReason RejectionReason, const FString& FeedbackMessage)
 {
 	// Committed group changes already show structured confirmation via HandleManipulationCommitted.
-	// Handle only rejection feedback and interact confirmations (Red destroy, Green attach/release).
+	// Dedicated 3D gameplay SFX (Grab, Release, Destroy) are emitted by gameplay actors directly,
+	// so SFX_InteractPrompt is not duplicated alongside them.
 	if (!bSucceeded)
 	{
 		const FString DisplayMsg = (RejectionReason == EManipulationRejectionReason::InvalidForAction && !FeedbackMessage.IsEmpty())
@@ -1386,10 +1922,6 @@ void UJamGameHUDWidget::HandleManipulationFeedback(bool bSucceeded, EManipulatio
 	else if (!FeedbackMessage.IsEmpty() && !FeedbackMessage.Contains(TEXT("->")))
 	{
 		ShowTransientFeedback(FeedbackMessage, ConfirmationColor, false);
-		if (SFX_InteractPrompt)
-		{
-			PlaySound(SFX_InteractPrompt);
-		}
 	}
 }
 

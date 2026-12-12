@@ -1,4 +1,5 @@
 #include "World/RoomManager.h"
+#include "Core/JamAudioSubsystem.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -10,6 +11,8 @@
 #include "Player/JamPuzzleCharacter.h"
 #include "Player/JamPuzzlePlayerController.h"
 #include "Player/ManipulationComponent.h"
+#include "Sound/SoundBase.h"
+#include "UObject/ConstructorHelpers.h"
 #include "World/MechanicalGateActor.h"
 #include "World/MechanismReceiverComponent.h"
 #include "World/PropertyBlock.h"
@@ -19,6 +22,12 @@
 ARoomManager::ARoomManager()
 {
 	PrimaryActorTick.bCanEverTick = true;
+
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultAmbient(TEXT("/Game/Audio/Ambient/A_Ambient_ChamberLoop.A_Ambient_ChamberLoop"));
+	if (DefaultAmbient.Succeeded())
+	{
+		RoomAmbientSound = DefaultAmbient.Get();
+	}
 }
 
 ARoomManager* ARoomManager::FindForWorld(UWorld* World)
@@ -90,6 +99,14 @@ void ARoomManager::BeginPlay()
 	{
 		const FName MapName(*UGameplayStatics::GetCurrentLevelName(World, true));
 		RunSubsystem->NotifyRoomEntered(this, MapName, RoomId, RoomDisplayName, RoomObjective);
+	}
+
+	if (RoomAmbientSound)
+	{
+		if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+		{
+			AudioSub->EnsureChamberAmbient(RoomAmbientSound, RoomAmbientVolume);
+		}
 	}
 
 	// Ensure deterministic initial plate occupancy and mechanism resolution regardless of actor BeginPlay order.

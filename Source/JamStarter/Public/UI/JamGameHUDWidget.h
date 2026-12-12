@@ -9,7 +9,9 @@
 
 class AJamPuzzleCharacter;
 class AJamPuzzlePlayerController;
+class AMechanicalGateActor;
 class APropertyBlock;
+class APuzzlePressurePlate;
 class UBorder;
 class UButton;
 class UCanvasPanel;
@@ -22,6 +24,7 @@ class UJamPropertySlotWidget;
 class UJamRoomCompleteScreenWidget;
 class UJamRunSubsystem;
 class UJamTutorialHintWidget;
+class UJamTutorialModalWidget;
 class UManipulationComponent;
 class USizeBox;
 class USlateBrushAsset;
@@ -158,6 +161,30 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|KeyPrompts")
 	TObjectPtr<UTexture2D> KeyPrompt_LMB;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|KeyPrompts")
+	TObjectPtr<UTexture2D> KeyPrompt_1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|KeyPrompts")
+	TObjectPtr<UTexture2D> KeyPrompt_2;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|KeyPrompts")
+	TObjectPtr<UTexture2D> KeyPrompt_3;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Icons")
+	TObjectPtr<UTexture2D> PropertyLockIcon;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Icons")
+	TObjectPtr<UTexture2D> PointsIconTexture;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Icons")
+	TObjectPtr<UTexture2D> PauseIconTexture;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Icons")
+	TObjectPtr<UTexture2D> HazardIconTexture;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Icons")
+	TObjectPtr<UTexture2D> AudioIconTexture;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Animation", meta = (ClampMin = "0.0"))
 	float FeedbackAnimationDuration = 2.25f;
 
@@ -171,16 +198,49 @@ public:
 	TObjectPtr<USoundBase> UIActionSound;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
+	TObjectPtr<USoundBase> UIHoverSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
 	TObjectPtr<USoundBase> SFX_SelectProperty;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
 	TObjectPtr<USoundBase> SFX_ConfirmManipulation;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
+	TObjectPtr<USoundBase> SFX_ConfirmRed;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
+	TObjectPtr<USoundBase> SFX_ConfirmBlue;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
+	TObjectPtr<USoundBase> SFX_ConfirmGreen;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
 	TObjectPtr<USoundBase> SFX_ActionRejected;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
 	TObjectPtr<USoundBase> SFX_InteractPrompt;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
+	TObjectPtr<USoundBase> SFX_RoomClear;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
+	TObjectPtr<USoundBase> SFX_CampaignClear;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
+	TObjectPtr<USoundBase> SFX_RoomFail;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
+	TObjectPtr<USoundBase> SFX_PropertyUnlock;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
+	TObjectPtr<USoundBase> SFX_PropertyLock;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
+	TObjectPtr<USoundBase> SFX_TutorialOpen;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
+	TObjectPtr<USoundBase> SFX_TutorialDismiss;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Brushes")
 	TObjectPtr<USlateBrushAsset> ButtonDefaultBrushAsset;
@@ -213,6 +273,8 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "UI|State")
 	void RefreshAllFromAuthoritativeState();
+
+	bool HasTutorialModalWidget() const { return TutorialModalWidget != nullptr; }
 
 protected:
 	virtual void NativePreConstruct() override;
@@ -340,9 +402,25 @@ protected:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets")
 	TObjectPtr<UJamContextualPromptWidget> Prompt_WorldContextual;
 
-	// Provisional Modal Overlay Widgets (Pause / Failure / Completion / Campaign End)
+	// Contextual Timed Pressure Plates HUD panel (visible ONLY while 1+ Timed plates count down)
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Mechanisms")
+	TObjectPtr<UBorder> Border_TimedPlatesOuter;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Mechanisms")
+	TObjectPtr<UBorder> Border_TimedPlatesInner;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Mechanisms")
+	TObjectPtr<UTextBlock> Txt_TimedPlatesTitle;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Mechanisms")
+	TObjectPtr<UTextBlock> Txt_TimedPlatesList;
+
+	// Provisional Modal Overlay Widgets (Pause / Failure / Completion / Campaign End / Tutorial)
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Modal")
 	TObjectPtr<UBorder> Border_ModalBackdrop;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Modal")
+	TObjectPtr<UJamTutorialModalWidget> TutorialModalWidget;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Modal")
 	TObjectPtr<UJamPauseMenuWidget> PauseMenuWidget;
@@ -410,8 +488,12 @@ private:
 	void RefreshPropertySelector();
 	void RefreshPreviewPanel();
 	void RefreshContextualPromptAndWorldPos(bool bAllowLocationUpdate = true);
+	void RefreshTimedPlatesPanel();
 	void RefreshModeAndModalOverlays();
 	void UpdateProjectedPromptPosition();
+
+	void BindRoomMechanisms();
+	void UnbindRoomMechanisms();
 
 	void ShowTransientFeedback(const FString& Message, const FLinearColor& TintColor, bool bIsError);
 	void ClearTransientFeedback();
@@ -434,6 +516,33 @@ private:
 
 	UFUNCTION()
 	void HandleManipulationCommitted(const FManipulationCommittedInfo& CommittedInfo);
+
+	UFUNCTION()
+	void HandleAllowedPropertiesChanged(uint8 NewAllowedPropertiesMask);
+
+	UFUNCTION()
+	void HandleBlockPropertyLocked(FName BlockId, EPuzzleGroup Group, EPuzzleProperty LockedProperty);
+
+	UFUNCTION()
+	void HandleTutorialDefinitionPresented(const FTutorialDefinition& Definition, bool bIsReplay);
+
+	UFUNCTION()
+	void HandleTutorialDismissed(FName TutorialId, bool bWasReplay);
+
+	UFUNCTION()
+	void HandleTutorialReplayAvailabilityChanged(FName TutorialId);
+
+	UFUNCTION()
+	void HandleTutorialModalDismissRequested();
+
+	UFUNCTION()
+	void HandlePlateStateChanged(APuzzlePressurePlate* Plate, const FPressurePlateStateInfo& StateInfo);
+
+	UFUNCTION()
+	void HandleTimedPlateExpired(APuzzlePressurePlate* Plate);
+
+	UFUNCTION()
+	void HandleGateStateChanged(AMechanicalGateActor* Gate, EMechanismGateState NewGateState);
 
 	UFUNCTION()
 	void HandleRoomEntered(int32 RoomIndex, int32 RoomNumber, int32 TotalRooms, const FText& RoomDisplayName, int32 RemainingPoints);
@@ -503,11 +612,17 @@ private:
 	TWeakObjectPtr<AJamPuzzleCharacter> BoundCharacter;
 	TWeakObjectPtr<UManipulationComponent> BoundManipComponent;
 
+	TArray<TWeakObjectPtr<APuzzlePressurePlate>> ObservedPlates;
+	TArray<TWeakObjectPtr<AMechanicalGateActor>> ObservedGates;
+	TMap<TWeakObjectPtr<APuzzlePressurePlate>, bool> LastPlateActiveStates;
+
 	FManipulationPreviewState CachedPreviewState;
 	FWallStairwellPromptState CachedStairwellState;
 	bool bHasActiveWorldPromptAnchor = false;
 	FVector ActiveWorldPromptAnchor = FVector::ZeroVector;
 	float PointsPulseRemaining = 0.0f;
+	uint8 LastKnownAllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
+	bool bSuppressUnlockNotification = false;
 	ERoomLifecycleState LastObservedLifecycle = ERoomLifecycleState::Playing;
 	int32 LastRoomCompletionReward = 0;
 

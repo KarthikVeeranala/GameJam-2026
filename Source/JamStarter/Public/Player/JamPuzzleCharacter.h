@@ -11,6 +11,7 @@ class AWallStairwellActor;
 class UInputAction;
 class UJamCharacterMovementComponent;
 class UManipulationComponent;
+class USoundBase;
 class UStaticMeshComponent;
 struct FInputActionValue;
 
@@ -143,6 +144,28 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Debug|Metrics")
 	bool bLogJumpMetrics = true;
 
+	/** Configurable spatial/grounded gameplay sounds assigned cleanly in BP_JamPuzzleCharacter or C++ defaults. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio")
+	TObjectPtr<USoundBase> JumpSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio")
+	TObjectPtr<USoundBase> LandSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio")
+	TObjectPtr<USoundBase> WallStairwellSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio")
+	TObjectPtr<USoundBase> LockedStairwellSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio")
+	TArray<TObjectPtr<USoundBase>> FootstepSounds;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio", meta = (ClampMin = "40.0"))
+	float FootstepStrideDistance = 135.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio", meta = (ClampMin = "0.0", ClampMax = "1.5"))
+	float FootstepVolume = 0.45f;
+
 private:
 	void HandleMove(const FInputActionValue& Value);
 	void HandleJumpStart();
@@ -169,6 +192,10 @@ private:
 	bool bIsTraversingWallStairwell = false;
 	float CarriedBlockOffsetX = 0.0f;
 	float CarriedBlockOffsetZ = 0.0f;
+	float FootstepDistanceAccum = 0.0f;
+	float LastFootstepActorX = 0.0f;
+	int32 FootstepSoundIndex = 0;
+	bool bHasFootstepSampleX = false;
 	FString CachedWallStairwellHint;
 	FWallStairwellPromptState CachedWallStairwellPromptState;
 

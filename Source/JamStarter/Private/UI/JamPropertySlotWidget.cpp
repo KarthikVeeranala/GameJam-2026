@@ -48,6 +48,7 @@ void UJamPropertySlotWidget::ConfigureSlot(
 	UTexture2D* KeyIcon)
 {
 	PropertyAccentColor = AccentColor;
+	BaseMeaningText = MeaningText;
 	if (PropIcon)
 	{
 		PropertyIconTexture = PropIcon;
@@ -73,18 +74,7 @@ void UJamPropertySlotWidget::ConfigureSlot(
 	{
 		Border_Swatch->SetBrushColor(PropertyAccentColor);
 	}
-	if (Img_PropertyIcon)
-	{
-		if (PropertyIconTexture)
-		{
-			Img_PropertyIcon->SetBrushFromTexture(PropertyIconTexture, true);
-			Img_PropertyIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
-		}
-		else
-		{
-			Img_PropertyIcon->SetVisibility(ESlateVisibility::Collapsed);
-		}
-	}
+	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_PropertyIcon, PropertyIconTexture, FVector2D(14.0f, 14.0f), FLinearColor::White);
 	if (Border_Keycap)
 	{
 		if (KeyPromptTexture)
@@ -96,12 +86,14 @@ void UJamPropertySlotWidget::ConfigureSlot(
 			Border_Keycap->SetBrush(KeycapBrushAsset->Brush);
 		}
 	}
+	UpdateAvailabilityVisuals();
 }
 
 void UJamPropertySlotWidget::SetSlotSelected(bool bInSelected, bool bPlayTransition)
 {
-	const bool bChanged = (bIsSelected != bInSelected);
-	bIsSelected = bInSelected;
+	const bool bEffectiveSelected = bIsAvailable && bInSelected;
+	const bool bChanged = (bIsSelected != bEffectiveSelected);
+	bIsSelected = bEffectiveSelected;
 
 	if (Border_SlotFrame)
 	{
@@ -155,12 +147,66 @@ void UJamPropertySlotWidget::SetSlotSelected(bool bInSelected, bool bPlayTransit
 		}
 		if (SelectionConfirmSound)
 		{
-			PlaySound(SelectionConfirmSound);
+			JamUIPresentationHelpers::PlayWidgetUISound(this, SelectionConfirmSound, TEXT("SelectProperty"));
 		}
 		else if (UIActionSound)
 		{
-			PlaySound(UIActionSound);
+			JamUIPresentationHelpers::PlayWidgetUISound(this, UIActionSound, TEXT("SelectProperty"));
 		}
+	}
+}
+
+void UJamPropertySlotWidget::SetPropertyAvailable(bool bInAvailable)
+{
+	const bool bChanged = (bIsAvailable != bInAvailable);
+	bIsAvailable = bInAvailable;
+	if (!bIsAvailable && bIsSelected)
+	{
+		SetSlotSelected(false, false);
+	}
+	if (bChanged)
+	{
+		UpdateAvailabilityVisuals();
+	}
+}
+
+void UJamPropertySlotWidget::UpdateAvailabilityVisuals()
+{
+	if (Border_SlotFrame)
+	{
+		const float EffectiveOpacity = bIsAvailable
+			? FMath::Clamp(PanelOpacity, 0.0f, 1.0f)
+			: FMath::Clamp(PanelOpacity * 0.52f, 0.2f, 1.0f);
+		Border_SlotFrame->SetRenderOpacity(EffectiveOpacity);
+	}
+
+	if (Border_Swatch)
+	{
+		Border_Swatch->SetBrushColor(bIsAvailable ? PropertyAccentColor : LockedColor);
+	}
+
+	JamUIPresentationHelpers::ApplyCompactIconBrush(
+		Img_LockIcon,
+		bIsAvailable ? nullptr : LockIconTexture.Get(),
+		FVector2D(14.0f, 14.0f),
+		PrimaryTextColor);
+
+	if (Txt_LockTag)
+	{
+		Txt_LockTag->SetText(FText::FromString(TEXT("LOCKED")));
+		Txt_LockTag->SetVisibility(bIsAvailable ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	}
+
+	if (Txt_PropertyMeaning)
+	{
+		const FString DisplayMeaning = (!bIsAvailable && !Txt_LockTag)
+			? TEXT("LOCKED")
+			: (BaseMeaningText.IsEmpty() ? Txt_PropertyMeaning->GetText().ToString() : BaseMeaningText);
+		if (!BaseMeaningText.IsEmpty() || !bIsAvailable)
+		{
+			Txt_PropertyMeaning->SetText(FText::FromString(DisplayMeaning));
+		}
+		Txt_PropertyMeaning->SetColorAndOpacity(FSlateColor(bIsAvailable ? SecondaryTextColor : LockedColor));
 	}
 }
 
@@ -169,7 +215,6 @@ void UJamPropertySlotWidget::ApplyPresentationDefaults()
 	if (Border_SlotFrame)
 	{
 		Border_SlotFrame->SetPadding(ContentPadding);
-		Border_SlotFrame->SetRenderOpacity(FMath::Clamp(PanelOpacity, 0.0f, 1.0f));
 	}
 
 	if (Border_Keycap)
@@ -184,25 +229,11 @@ void UJamPropertySlotWidget::ApplyPresentationDefaults()
 		}
 	}
 
-	if (Border_Swatch)
-	{
-		Border_Swatch->SetBrushColor(PropertyAccentColor);
-	}
-
-	if (Img_PropertyIcon)
-	{
-		if (PropertyIconTexture)
-		{
-			Img_PropertyIcon->SetBrushFromTexture(PropertyIconTexture, true);
-			Img_PropertyIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
-		}
-		else
-		{
-			Img_PropertyIcon->SetVisibility(ESlateVisibility::Collapsed);
-		}
-	}
+	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_PropertyIcon, PropertyIconTexture, FVector2D(14.0f, 14.0f), FLinearColor::White);
 
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_Shortcut, NumericFont, PrimaryTextColor);
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_ColorName, HeadingFont, PrimaryTextColor);
 	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PropertyMeaning, BodyFont, SecondaryTextColor);
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_LockTag, BodyFont, LockedColor);
+	UpdateAvailabilityVisuals();
 }
