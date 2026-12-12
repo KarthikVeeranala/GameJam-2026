@@ -1,9 +1,14 @@
 #include "UI/JamGameHUDWidget.h"
+#include "UI/JamCampaignCompleteScreenWidget.h"
 #include "UI/JamContextualPromptWidget.h"
+#include "UI/JamFailureScreenWidget.h"
 #include "UI/JamGroupStatusWidget.h"
+#include "UI/JamPauseMenuWidget.h"
 #include "UI/JamPropertySlotWidget.h"
+#include "UI/JamRoomCompleteScreenWidget.h"
 #include "UI/JamTutorialHintWidget.h"
 #include "UI/JamUIPresentationHelpers.h"
+#include "Misc/PackageName.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -73,6 +78,28 @@ void UJamGameHUDWidget::NativeConstruct()
 		Btn_ModalMainMenu->OnClicked.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
 	}
 
+	if (PauseMenuWidget)
+	{
+		PauseMenuWidget->OnResumeRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalResumeClicked);
+		PauseMenuWidget->OnRetryRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalRetryClicked);
+		PauseMenuWidget->OnMainMenuRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
+	}
+	if (FailureScreenWidget)
+	{
+		FailureScreenWidget->OnRetryRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalRetryClicked);
+		FailureScreenWidget->OnMainMenuRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
+	}
+	if (RoomCompleteScreenWidget)
+	{
+		RoomCompleteScreenWidget->OnContinueRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalContinueClicked);
+		RoomCompleteScreenWidget->OnMainMenuRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
+	}
+	if (CampaignCompleteScreenWidget)
+	{
+		CampaignCompleteScreenWidget->OnReplayRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalReplayClicked);
+		CampaignCompleteScreenWidget->OnMainMenuRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
+	}
+
 	BindSubsystemAndController();
 
 	if (AJamPuzzleCharacter* JamChar = Cast<AJamPuzzleCharacter>(GetOwningPlayerPawn()))
@@ -110,6 +137,28 @@ void UJamGameHUDWidget::NativeDestruct()
 	if (Btn_ModalMainMenu)
 	{
 		Btn_ModalMainMenu->OnClicked.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
+	}
+
+	if (PauseMenuWidget)
+	{
+		PauseMenuWidget->OnResumeRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalResumeClicked);
+		PauseMenuWidget->OnRetryRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalRetryClicked);
+		PauseMenuWidget->OnMainMenuRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
+	}
+	if (FailureScreenWidget)
+	{
+		FailureScreenWidget->OnRetryRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalRetryClicked);
+		FailureScreenWidget->OnMainMenuRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
+	}
+	if (RoomCompleteScreenWidget)
+	{
+		RoomCompleteScreenWidget->OnContinueRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalContinueClicked);
+		RoomCompleteScreenWidget->OnMainMenuRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
+	}
+	if (CampaignCompleteScreenWidget)
+	{
+		CampaignCompleteScreenWidget->OnReplayRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalReplayClicked);
+		CampaignCompleteScreenWidget->OnMainMenuRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
 	}
 
 	UnbindCharacter();
@@ -272,6 +321,35 @@ void UJamGameHUDWidget::ApplyPresentationDefaults()
 		Banner_TutorialHint->PanelInnerBrushAsset = PanelInnerBrushAsset;
 		Banner_TutorialHint->ApplyPresentationDefaults();
 	}
+
+	auto SyncModalPresentation = [this](auto* ModalWidget)
+	{
+		if (!ModalWidget)
+		{
+			return;
+		}
+		ModalWidget->PanelOuterBrushAsset = PanelOuterBrushAsset;
+		ModalWidget->PanelInnerBrushAsset = PanelInnerBrushAsset;
+		ModalWidget->ButtonDefaultBrushAsset = ButtonDefaultBrushAsset;
+		ModalWidget->ButtonHoverBrushAsset = ButtonHoverBrushAsset;
+		ModalWidget->ButtonPressedBrushAsset = ButtonPressedBrushAsset;
+		ModalWidget->CustomPanelTexture = CustomBackgroundTexture;
+		ModalWidget->HeadingFont = HeadingFont;
+		ModalWidget->BodyFont = BodyFont;
+		ModalWidget->PrimaryTextColor = PrimaryTextColor;
+		ModalWidget->SecondaryTextColor = SecondaryTextColor;
+		ModalWidget->PanelOpacity = PanelOpacity;
+		ModalWidget->UIClickSound = UIActionSound;
+		ModalWidget->ApplyPresentationDefaults();
+	};
+	if (PauseMenuWidget)
+	{
+		PauseMenuWidget->DangerButtonBrushAsset = DangerButtonBrushAsset;
+		SyncModalPresentation(PauseMenuWidget.Get());
+	}
+	SyncModalPresentation(FailureScreenWidget.Get());
+	SyncModalPresentation(RoomCompleteScreenWidget.Get());
+	SyncModalPresentation(CampaignCompleteScreenWidget.Get());
 }
 
 void UJamGameHUDWidget::RefreshAllFromAuthoritativeState()
@@ -799,10 +877,123 @@ void UJamGameHUDWidget::RefreshModeAndModalOverlays()
 	if (bPlaying || !RunSub)
 	{
 		Border_ModalBackdrop->SetVisibility(ESlateVisibility::Collapsed);
+		if (PauseMenuWidget)
+		{
+			PauseMenuWidget->ResetToRootPage();
+			PauseMenuWidget->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		if (FailureScreenWidget) FailureScreenWidget->SetVisibility(ESlateVisibility::Collapsed);
+		if (RoomCompleteScreenWidget) RoomCompleteScreenWidget->SetVisibility(ESlateVisibility::Collapsed);
+		if (CampaignCompleteScreenWidget) CampaignCompleteScreenWidget->SetVisibility(ESlateVisibility::Collapsed);
+		if (Border_ModalOuter) Border_ModalOuter->SetVisibility(ESlateVisibility::Collapsed);
+		LastObservedLifecycle = Lifecycle;
+		return;
+	}
+
+	// Preserve immediate room progression default without flashing a modal backdrop during synchronous OpenLevel.
+	if (Lifecycle == ERoomLifecycleState::Completed && !RunSub->ShouldRequireConfirmationToAdvance())
+	{
+		Border_ModalBackdrop->SetVisibility(ESlateVisibility::Collapsed);
+		LastObservedLifecycle = Lifecycle;
 		return;
 	}
 
 	Border_ModalBackdrop->SetVisibility(ESlateVisibility::Visible);
+	const bool bCanMainMenu = CanNavigateToMainMenu(RunSub);
+	const bool bLifecycleChanged = (LastObservedLifecycle != Lifecycle);
+	LastObservedLifecycle = Lifecycle;
+
+	const bool bHasDedicatedScreens =
+		(Lifecycle == ERoomLifecycleState::Paused && PauseMenuWidget != nullptr) ||
+		(Lifecycle == ERoomLifecycleState::Failed && FailureScreenWidget != nullptr) ||
+		(Lifecycle == ERoomLifecycleState::Completed && RoomCompleteScreenWidget != nullptr) ||
+		(Lifecycle == ERoomLifecycleState::CampaignCompleted && CampaignCompleteScreenWidget != nullptr);
+
+	if (bHasDedicatedScreens)
+	{
+		if (Border_ModalOuter) Border_ModalOuter->SetVisibility(ESlateVisibility::Collapsed);
+		if (PauseMenuWidget) PauseMenuWidget->SetVisibility(Lifecycle == ERoomLifecycleState::Paused ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		if (FailureScreenWidget) FailureScreenWidget->SetVisibility(Lifecycle == ERoomLifecycleState::Failed ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		if (RoomCompleteScreenWidget) RoomCompleteScreenWidget->SetVisibility(Lifecycle == ERoomLifecycleState::Completed ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		if (CampaignCompleteScreenWidget) CampaignCompleteScreenWidget->SetVisibility(Lifecycle == ERoomLifecycleState::CampaignCompleted ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+
+		switch (Lifecycle)
+		{
+		case ERoomLifecycleState::Paused:
+			if (bLifecycleChanged)
+			{
+				PauseMenuWidget->ResetToRootPage();
+			}
+			PauseMenuWidget->SetPauseData(
+				RunSub->GetCurrentRoomNumber(),
+				RunSub->GetTotalRoomCount(),
+				RunSub->GetCurrentRoomDisplayName(),
+				RunSub->GetManipulationPoints(),
+				RunSub->GetPointsSpentInCurrentRoom(),
+				bCanMainMenu);
+			if (bLifecycleChanged)
+			{
+				PauseMenuWidget->FocusInitialButton();
+			}
+			break;
+		case ERoomLifecycleState::Failed:
+			FailureScreenWidget->SetFailureData(
+				RunSub->GetLastFailureReason(),
+				RunSub->GetLastFailureMessage(),
+				RunSub->GetCurrentRoomNumber(),
+				RunSub->GetTotalRoomCount(),
+				RunSub->GetCurrentRoomDisplayName(),
+				bCanMainMenu);
+			if (bLifecycleChanged)
+			{
+				FailureScreenWidget->FocusInitialButton();
+			}
+			break;
+		case ERoomLifecycleState::Completed:
+		{
+			int32 RewardPts = LastRoomCompletionReward;
+			const TArray<FRoomCampaignEntry> Rooms = RunSub->GetCampaignRooms();
+			const int32 RmIdx = RunSub->GetCurrentRoomIndex();
+			if (RewardPts <= 0 && Rooms.IsValidIndex(RmIdx))
+			{
+				RewardPts = Rooms[RmIdx].CompletionRewardPoints;
+			}
+			RoomCompleteScreenWidget->SetRoomCompleteData(
+				RunSub->GetCurrentRoomNumber(),
+				RunSub->GetTotalRoomCount(),
+				RunSub->GetCurrentRoomDisplayName(),
+				RunSub->GetPointsSpentInCurrentRoom(),
+				RunSub->GetManipulationPoints(),
+				RewardPts,
+				RunSub->ShouldRequireConfirmationToAdvance(),
+				bCanMainMenu);
+			if (bLifecycleChanged)
+			{
+				RoomCompleteScreenWidget->FocusInitialButton();
+			}
+			break;
+		}
+		case ERoomLifecycleState::CampaignCompleted:
+			CampaignCompleteScreenWidget->SetCampaignCompleteData(
+				RunSub->GetTotalRoomCount(),
+				RunSub->GetManipulationPoints(),
+				bCanMainMenu);
+			if (bLifecycleChanged)
+			{
+				CampaignCompleteScreenWidget->FocusInitialButton();
+			}
+			break;
+		default:
+			break;
+		}
+		return;
+	}
+
+	if (Border_ModalOuter) Border_ModalOuter->SetVisibility(ESlateVisibility::Visible);
+	if (PauseMenuWidget) PauseMenuWidget->SetVisibility(ESlateVisibility::Collapsed);
+	if (FailureScreenWidget) FailureScreenWidget->SetVisibility(ESlateVisibility::Collapsed);
+	if (RoomCompleteScreenWidget) RoomCompleteScreenWidget->SetVisibility(ESlateVisibility::Collapsed);
+	if (CampaignCompleteScreenWidget) CampaignCompleteScreenWidget->SetVisibility(ESlateVisibility::Collapsed);
 
 	if (Txt_ModalTitle)
 	{
@@ -961,6 +1152,10 @@ void UJamGameHUDWidget::HandleGroupPropertyChanged(EPuzzleGroup Group, EPuzzlePr
 
 void UJamGameHUDWidget::HandleManipulationPointsChanged(int32 OldBalance, int32 NewBalance)
 {
+	if (NewBalance > OldBalance)
+	{
+		LastRoomCompletionReward = NewBalance - OldBalance;
+	}
 	RefreshResourceDisplay();
 }
 
@@ -1015,6 +1210,7 @@ void UJamGameHUDWidget::HandleManipulationCommitted(const FManipulationCommitted
 
 void UJamGameHUDWidget::HandleRoomEntered(int32 RoomIndex, int32 RoomNumber, int32 TotalRooms, const FText& RoomDisplayName, int32 RemainingPoints)
 {
+	LastRoomCompletionReward = 0;
 	ClearTransientFeedback();
 	ClearPointDeltaBadge();
 	PointsPulseRemaining = 0.0f;
@@ -1023,6 +1219,7 @@ void UJamGameHUDWidget::HandleRoomEntered(int32 RoomIndex, int32 RoomNumber, int
 
 void UJamGameHUDWidget::HandleRoomRetried(int32 RoomIndex, int32 RoomNumber, int32 RemainingPoints)
 {
+	LastRoomCompletionReward = 0;
 	// In-place retry restores snapshot state cleanly without firing spending animations.
 	if (UWorld* World = GetWorld())
 	{
@@ -1209,10 +1406,36 @@ void UJamGameHUDWidget::HandleModalReplayClicked()
 	}
 }
 
+bool UJamGameHUDWidget::CanNavigateToMainMenu(const UJamRunSubsystem* RunSub) const
+{
+	if (!RunSub)
+	{
+		return false;
+	}
+	if (RunSub->HasMainMenuMap())
+	{
+		return true;
+	}
+	if (!FallbackMainMenuMapName.IsNone())
+	{
+		const FString MapPkg = FString::Printf(TEXT("/Game/Maps/%s"), *FallbackMainMenuMapName.ToString());
+		return FPackageName::DoesPackageExist(MapPkg);
+	}
+	return false;
+}
+
 void UJamGameHUDWidget::HandleModalMainMenuClicked()
 {
 	if (UJamRunSubsystem* RunSub = BoundRunSubsystem.Get())
 	{
+		if (!RunSub->HasMainMenuMap() && !FallbackMainMenuMapName.IsNone())
+		{
+			const FString MapPkg = FString::Printf(TEXT("/Game/Maps/%s"), *FallbackMainMenuMapName.ToString());
+			if (FPackageName::DoesPackageExist(MapPkg))
+			{
+				RunSub->SetMainMenuMapName(FallbackMainMenuMapName);
+			}
+		}
 		RunSub->ReturnToMainMenu();
 	}
 }

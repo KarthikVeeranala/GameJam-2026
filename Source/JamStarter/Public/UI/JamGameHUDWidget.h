@@ -13,9 +13,13 @@ class APropertyBlock;
 class UBorder;
 class UButton;
 class UCanvasPanel;
+class UJamCampaignCompleteScreenWidget;
 class UJamContextualPromptWidget;
+class UJamFailureScreenWidget;
 class UJamGroupStatusWidget;
+class UJamPauseMenuWidget;
 class UJamPropertySlotWidget;
+class UJamRoomCompleteScreenWidget;
 class UJamRunSubsystem;
 class UJamTutorialHintWidget;
 class UManipulationComponent;
@@ -178,6 +182,22 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Audio")
 	TObjectPtr<USoundBase> SFX_InteractPrompt;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Brushes")
+	TObjectPtr<USlateBrushAsset> ButtonDefaultBrushAsset;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Brushes")
+	TObjectPtr<USlateBrushAsset> ButtonHoverBrushAsset;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Brushes")
+	TObjectPtr<USlateBrushAsset> ButtonPressedBrushAsset;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Brushes")
+	TObjectPtr<USlateBrushAsset> DangerButtonBrushAsset;
+
+	/** Optional fallback Main Menu map name used when entering gameplay directly in PIE without L_MainMenu startup. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Navigation")
+	FName FallbackMainMenuMapName = TEXT("L_MainMenu");
+
 	/** Designer-only fallback metadata displayed outside active gameplay. Never overrides runtime UJamRunSubsystem data. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|DesignerPreview")
 	int32 PreviewFallbackTotalRooms = 1;
@@ -321,6 +341,18 @@ protected:
 	// Provisional Modal Overlay Widgets (Pause / Failure / Completion / Campaign End)
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Modal")
 	TObjectPtr<UBorder> Border_ModalBackdrop;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Modal")
+	TObjectPtr<UJamPauseMenuWidget> PauseMenuWidget;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Modal")
+	TObjectPtr<UJamFailureScreenWidget> FailureScreenWidget;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Modal")
+	TObjectPtr<UJamRoomCompleteScreenWidget> RoomCompleteScreenWidget;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Modal")
+	TObjectPtr<UJamCampaignCompleteScreenWidget> CampaignCompleteScreenWidget;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Modal")
 	TObjectPtr<UBorder> Border_ModalOuter;
@@ -474,6 +506,10 @@ private:
 	bool bHasActiveWorldPromptAnchor = false;
 	FVector ActiveWorldPromptAnchor = FVector::ZeroVector;
 	float PointsPulseRemaining = 0.0f;
+	ERoomLifecycleState LastObservedLifecycle = ERoomLifecycleState::Playing;
+	int32 LastRoomCompletionReward = 0;
+
+	bool CanNavigateToMainMenu(const UJamRunSubsystem* RunSub) const;
 
 	FTimerHandle FeedbackClearTimer;
 	FTimerHandle PointDeltaClearTimer;

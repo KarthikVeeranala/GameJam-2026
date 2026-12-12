@@ -4,6 +4,7 @@
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
 #include "Components/Border.h"
+#include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
@@ -20,11 +21,21 @@
 #include "Player/ManipulationComponent.h"
 #include "Slate/SlateBrushAsset.h"
 #include "UnrealClient.h"
+#include "UI/JamCampaignCompleteScreenWidget.h"
+#include "UI/JamControlsScreenWidget.h"
+#include "UI/JamFailureScreenWidget.h"
 #include "UI/JamFallbackHUDWidget.h"
 #include "UI/JamGameHUDWidget.h"
 #include "UI/JamGroupStatusWidget.h"
+#include "UI/JamMainMenuMode.h"
+#include "UI/JamMainMenuWidget.h"
+#include "UI/JamPauseMenuWidget.h"
 #include "UI/JamPropertySlotWidget.h"
+#include "UI/JamRoomCompleteScreenWidget.h"
 #include "UI/JamTutorialHintWidget.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "World/RoomExitActor.h"
+#include "World/RoomHazardVolume.h"
 #include "World/PropertyBlock.h"
 #include "World/RoomManager.h"
 #include "World/WallStairwellActor.h"
@@ -212,18 +223,21 @@ bool FUI2BProductionHUDStepCommand::Update()
 		PC->ToggleCameraOverview();
 		Test->TestEqual(TEXT("Selector restored after overview"), BorderSelector->GetVisibility(), ESlateVisibility::SelfHitTestInvisible);
 
-		// Pause / Resume modal
+		// Pause / Resume modal (uses dedicated WBP_PauseMenu inside WBP_GameHUD)
 		UBorder* ModalBackdrop = Cast<UBorder>(HUD->GetWidgetFromName(TEXT("Border_ModalBackdrop")));
-		UTextBlock* ModalTitle = Cast<UTextBlock>(HUD->GetWidgetFromName(TEXT("Txt_ModalTitle")));
+		UJamPauseMenuWidget* PauseMenu = Cast<UJamPauseMenuWidget>(HUD->GetWidgetFromName(TEXT("PauseMenuWidget")));
+		UJamFailureScreenWidget* FailScreen = Cast<UJamFailureScreenWidget>(HUD->GetWidgetFromName(TEXT("FailureScreenWidget")));
+		Test->TestNotNull(TEXT("PauseMenuWidget bound"), PauseMenu);
+		Test->TestNotNull(TEXT("FailureScreenWidget bound"), FailScreen);
 		Test->TestTrue(TEXT("Pause opens modal"), PC->RequestPauseGame());
 		Test->TestEqual(TEXT("ModalBackdrop visible"), ModalBackdrop->GetVisibility(), ESlateVisibility::Visible);
-		Test->TestEqual(TEXT("Modal title PAUSED"), ModalTitle->GetText().ToString(), FString(TEXT("PAUSED")));
+		Test->TestEqual(TEXT("PauseMenuWidget visible"), PauseMenu ? PauseMenu->GetVisibility() : ESlateVisibility::Collapsed, ESlateVisibility::Visible);
 		Test->TestTrue(TEXT("Resume closes modal"), PC->RequestResumeGame());
 		Test->TestEqual(TEXT("ModalBackdrop collapsed"), ModalBackdrop->GetVisibility(), ESlateVisibility::Collapsed);
 
 		// Failure & in-place Retry clears delta & restores room-entry state
 		Test->TestTrue(TEXT("Trigger failure"), RunSub->TriggerRoomFailure(ERoomFailureReason::FellOutOfBounds, FText::FromString(TEXT("Fell into pit."))));
-		Test->TestEqual(TEXT("Modal title CHAMBER FAILED"), ModalTitle->GetText().ToString(), FString(TEXT("CHAMBER FAILED")));
+		Test->TestEqual(TEXT("FailureScreenWidget visible"), FailScreen ? FailScreen->GetVisibility() : ESlateVisibility::Collapsed, ESlateVisibility::Visible);
 		Test->TestTrue(TEXT("RequestRetryRoom restores"), PC->RequestRetryRoom());
 		Test->TestEqual(TEXT("Retry collapses modal"), ModalBackdrop->GetVisibility(), ESlateVisibility::Collapsed);
 		Test->TestEqual(TEXT("Retry restores 10 pts"), TxtPts->GetText().ToString(), FString(TEXT("10")));
@@ -270,12 +284,12 @@ bool FUI2BProductionHUDStepCommand::Update()
 		Test->TestEqual(TEXT("New room spent reset to 00"), TxtSpent->GetText().ToString(), FString(TEXT("00 SPENT THIS ROOM")));
 		Test->TestEqual(TEXT("Persisted Chip_GroupX BLUE"), ChipXProp->GetText().ToString(), FString(TEXT("BLUE")));
 
-		// Complete campaign & verify Campaign Complete modal
+		// Complete campaign & verify Campaign Complete screen
 		Test->TestTrue(TEXT("Trigger final room completion"), RunSub->TriggerRoomCompletion(nullptr, NAME_None, 0));
 		UBorder* ModalBackdrop = Cast<UBorder>(HUD->GetWidgetFromName(TEXT("Border_ModalBackdrop")));
-		UTextBlock* ModalTitle = Cast<UTextBlock>(HUD->GetWidgetFromName(TEXT("Txt_ModalTitle")));
+		UJamCampaignCompleteScreenWidget* CampScreen = Cast<UJamCampaignCompleteScreenWidget>(HUD->GetWidgetFromName(TEXT("CampaignCompleteScreenWidget")));
 		Test->TestEqual(TEXT("Campaign Complete modal visible"), ModalBackdrop->GetVisibility(), ESlateVisibility::Visible);
-		Test->TestEqual(TEXT("Modal title CAMPAIGN COMPLETE"), ModalTitle->GetText().ToString(), FString(TEXT("CAMPAIGN COMPLETE")));
+		Test->TestEqual(TEXT("CampaignCompleteScreenWidget visible"), CampScreen ? CampScreen->GetVisibility() : ESlateVisibility::Collapsed, ESlateVisibility::Visible);
 
 		RunSub->ResetRunState();
 		return true;
@@ -368,6 +382,475 @@ bool FJamPresentationAssetSwapTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("PropertyIcon_Red becomes visible with swapped texture"), SlotRedIcon->GetVisibility(), ESlateVisibility::HitTestInvisible);
 	TestTrue(TEXT("Custom RedColor propagated to Slot_Red swatch"), FMath::IsNearlyEqual(SlotRedSwatch->GetBrushColor().R, 0.95f, 0.01f));
 	TestEqual(TEXT("SelectedFrameBrushAsset propagated to Slot_Red"), SlotRed->SelectedFrameBrushAsset.Get(), SwapBrushAsset);
+
+	return true;
+}
+
+// =============================================================================
+// UI.3 / UI.4 Full Menu, Controls, Pause, Failure, Completion & Replay Lifecycle Tests
+// =============================================================================
+
+class FUI3MenuFlowStepCommand : public IAutomationLatentCommand
+{
+public:
+	FUI3MenuFlowStepCommand(FAutomationTestBase* InTest, int32 InStep)
+		: Test(InTest), Step(InStep), Ticks(0), SubPhase(0), WaitTicks(0)
+	{
+	}
+	virtual bool Update() override;
+
+private:
+	bool MaybeWaitAndCapture(UWorld* World, const FString& FileName)
+	{
+		const FString ShotDir = FPlatformMisc::GetEnvironmentVariable(TEXT("JAM_UI3_SHOT_DIR"));
+		if (ShotDir.IsEmpty())
+		{
+			return true;
+		}
+		if (GEngine && WaitTicks == 0)
+		{
+			GEngine->Exec(World, TEXT("DisableAllScreenMessages"));
+		}
+		++WaitTicks;
+		if (WaitTicks == 8)
+		{
+			FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotDir, FileName), true, false);
+		}
+		if (WaitTicks >= 18)
+		{
+			WaitTicks = 0;
+			return true;
+		}
+		return false;
+	}
+
+	FAutomationTestBase* Test;
+	int32 Step;
+	int32 Ticks;
+	int32 SubPhase;
+	int32 WaitTicks;
+};
+
+bool FUI3MenuFlowStepCommand::Update()
+{
+	++Ticks;
+	UWorld* World = JamUI2BTestHelpers::FindActiveGameWorld();
+	if (!World)
+	{
+		if (Ticks > 240)
+		{
+			Test->AddError(FString::Printf(TEXT("[UI3 Step %d] Timed out waiting for game world"), Step));
+			return true;
+		}
+		return false;
+	}
+
+	UGameInstance* GI = World->GetGameInstance();
+	UJamRunSubsystem* RunSub = GI ? GI->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (!RunSub)
+	{
+		return false;
+	}
+
+	const FString LevelName = UGameplayStatics::GetCurrentLevelName(World, true);
+
+	if (Step == 1)
+	{
+		if (LevelName != TEXT("L_MainMenu"))
+		{
+			if (Ticks > 240)
+			{
+				Test->AddError(FString::Printf(TEXT("[UI3 Step 1] Timed out waiting for L_MainMenu (current=%s)"), *LevelName));
+				return true;
+			}
+			return false;
+		}
+
+		AJamMainMenuPlayerController* MenuPC = Cast<AJamMainMenuPlayerController>(UGameplayStatics::GetPlayerController(World, 0));
+		UJamMainMenuWidget* MenuWidget = MenuPC ? Cast<UJamMainMenuWidget>(MenuPC->GetMainMenuWidget()) : nullptr;
+		if (!MenuPC || !MenuWidget)
+		{
+			if (Ticks > 240)
+			{
+				Test->AddError(TEXT("[UI3 Step 1] Timed out waiting for AJamMainMenuPlayerController / WBP_MainMenu"));
+				return true;
+			}
+			return false;
+		}
+
+		if (SubPhase == 0)
+		{
+			TArray<UUserWidget*> FoundMenus;
+			UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, FoundMenus, UJamMainMenuWidget::StaticClass(), true);
+			TArray<UUserWidget*> FoundHUDs;
+			UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, FoundHUDs, UJamGameHUDWidget::StaticClass(), true);
+			Test->TestEqual(TEXT("Exactly 1 MainMenu widget spawned"), FoundMenus.Num(), 1);
+			Test->TestEqual(TEXT("Zero GameHUD widgets in MainMenu"), FoundHUDs.Num(), 0);
+			Test->TestTrue(TEXT("RunSub registered L_MainMenu"), RunSub->HasMainMenuMap());
+			Test->TestEqual(TEXT("MainMenu title SMALL BEGINNINGS"),
+				MenuWidget->Txt_GameTitle ? MenuWidget->Txt_GameTitle->GetText().ToString() : TEXT(""),
+				FString(TEXT("SMALL BEGINNINGS")));
+			Test->TestFalse(TEXT("Controls initially collapsed on Main Menu"), MenuWidget->IsControlsScreenOpen());
+			SubPhase = 1;
+		}
+
+		if (SubPhase == 1)
+		{
+			if (!MaybeWaitAndCapture(World, TEXT("01_main_menu.png")))
+			{
+				return false;
+			}
+			MenuWidget->ShowControlsScreen(true);
+			Test->TestTrue(TEXT("Controls opens from Main Menu"), MenuWidget->IsControlsScreenOpen());
+			if (UJamControlsScreenWidget* Ctrl = MenuWidget->ControlsScreenHost)
+			{
+				const FString ManipBody = Ctrl->Txt_ManipulationBody ? Ctrl->Txt_ManipulationBody->GetText().ToString() : TEXT("");
+				const FString UtilBody = Ctrl->Txt_UtilityBody ? Ctrl->Txt_UtilityBody->GetText().ToString() : TEXT("");
+				Test->TestTrue(TEXT("Controls reads dynamic 300 cm range & 1 pt cost"), ManipBody.Contains(TEXT("300 cm")) && ManipBody.Contains(TEXT("1 pt")));
+				Test->TestFalse(TEXT("Controls omits non-Shipping [M] debug binding"), UtilBody.Contains(TEXT("[M]")));
+			}
+			SubPhase = 2;
+		}
+
+		if (SubPhase == 2)
+		{
+			if (!MaybeWaitAndCapture(World, TEXT("02_main_menu_controls.png")))
+			{
+				return false;
+			}
+			// Close via Controls delegate (Main Menu -> Controls -> Return)
+			if (MenuWidget->ControlsScreenHost)
+			{
+				MenuWidget->ControlsScreenHost->OnControlsClosed.Broadcast();
+			}
+			Test->TestFalse(TEXT("Controls closed back to Main Menu"), MenuWidget->IsControlsScreenOpen());
+			MenuWidget->TriggerPlayAction();
+			return true;
+		}
+		return false;
+	}
+
+	if (Step == 2)
+	{
+		if (LevelName != TEXT("L_ArchitecturePrototype"))
+		{
+			if (Ticks > 240)
+			{
+				Test->AddError(FString::Printf(TEXT("[UI3 Step 2] Timed out waiting for L_ArchitecturePrototype (current=%s)"), *LevelName));
+				return true;
+			}
+			return false;
+		}
+
+		ARoomManager* RoomMgr = ARoomManager::FindForWorld(World);
+		AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(UGameplayStatics::GetPlayerController(World, 0));
+		AJamPuzzleCharacter* Char = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0));
+		UJamGameHUDWidget* HUD = PC ? Cast<UJamGameHUDWidget>(PC->GetGameplayHUDWidget()) : nullptr;
+		if (!RoomMgr || RoomMgr->GetRegisteredBlockCount() < 6 || !PC || !Char || !HUD)
+		{
+			if (Ticks > 240)
+			{
+				Test->AddError(TEXT("[UI3 Step 2] Timed out waiting for Room 1 actors / HUD"));
+				return true;
+			}
+			return false;
+		}
+
+		UJamPauseMenuWidget* PauseW = Cast<UJamPauseMenuWidget>(HUD->GetWidgetFromName(TEXT("PauseMenuWidget")));
+		UJamFailureScreenWidget* FailW = Cast<UJamFailureScreenWidget>(HUD->GetWidgetFromName(TEXT("FailureScreenWidget")));
+		UJamRoomCompleteScreenWidget* RoomCompleteW = Cast<UJamRoomCompleteScreenWidget>(HUD->GetWidgetFromName(TEXT("RoomCompleteScreenWidget")));
+		UManipulationComponent* Manip = Char->GetManipulationComponent();
+		Test->TestNotNull(TEXT("PauseMenuWidget exists"), PauseW);
+		Test->TestNotNull(TEXT("FailureScreenWidget exists"), FailW);
+		Test->TestNotNull(TEXT("RoomCompleteScreenWidget exists"), RoomCompleteW);
+		if (!PauseW || !FailW || !RoomCompleteW || !Manip)
+		{
+			return true;
+		}
+
+		if (SubPhase == 0)
+		{
+			// Confirm MainMenu widget was torn down across map travel and fresh run started cleanly
+			TArray<UUserWidget*> LeftoverMenus;
+			UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, LeftoverMenus, UJamMainMenuWidget::StaticClass(), true);
+			Test->TestEqual(TEXT("MainMenu torn down on map travel"), LeftoverMenus.Num(), 0);
+			Test->TestEqual(TEXT("Fresh run starts at 10 pts"), RunSub->GetManipulationPoints(), 10);
+			Test->TestEqual(TEXT("Fresh run starts Group X Neutral"), RunSub->GetGroupProperty(EPuzzleGroup::X), EPuzzleProperty::Neutral);
+
+			Test->TestTrue(TEXT("Open Pause Menu"), PC->RequestPauseGame());
+			Test->TestTrue(TEXT("Gameplay input blocked behind Pause"), PC->IsGameplayInputBlocked());
+			Test->TestTrue(TEXT("Manipulation locked behind Pause"), Manip->IsManipulationLocked());
+			Test->TestEqual(TEXT("PauseMenuWidget visible"), PauseW->GetVisibility(), ESlateVisibility::Visible);
+			SubPhase = 1;
+		}
+
+		if (SubPhase == 1)
+		{
+			if (!MaybeWaitAndCapture(World, TEXT("03_pause_menu.png")))
+			{
+				return false;
+			}
+			PauseW->ShowControlsSubScreen(true);
+			Test->TestTrue(TEXT("Controls sub-screen open in Pause"), PauseW->IsControlsSubScreenOpen());
+			Test->TestTrue(TEXT("Opening Controls keeps game paused"), PC->IsGamePausedState());
+			SubPhase = 2;
+		}
+
+		if (SubPhase == 2)
+		{
+			if (!MaybeWaitAndCapture(World, TEXT("04_pause_controls.png")))
+			{
+				return false;
+			}
+			if (PauseW->ControlsScreenHost)
+			{
+				PauseW->ControlsScreenHost->OnControlsClosed.Broadcast();
+			}
+			Test->TestFalse(TEXT("Controls closed inside Pause"), PauseW->IsControlsSubScreenOpen());
+			Test->TestTrue(TEXT("Closing Controls keeps game paused"), PC->IsGamePausedState());
+
+			PauseW->ShowConfirmAbandonDialog(true);
+			Test->TestTrue(TEXT("Abandon confirmation visible before leaving run"), PauseW->IsConfirmAbandonOpen());
+			SubPhase = 3;
+		}
+
+		if (SubPhase == 3)
+		{
+			if (!MaybeWaitAndCapture(World, TEXT("05_pause_confirm_abandon.png")))
+			{
+				return false;
+			}
+			PauseW->ShowConfirmAbandonDialog(false);
+			Test->TestTrue(TEXT("Resume closes Pause & clears input block"), PC->RequestResumeGame());
+			Test->TestFalse(TEXT("Gameplay input unlocked after Resume"), PC->IsGameplayInputBlocked());
+
+			// Pause -> Retry test (verify points spent before Pause restore cleanly)
+			Test->TestTrue(TEXT("Spend 1 pt (X->Blue)"), RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Blue));
+			Test->TestTrue(TEXT("Pause before Retry"), PC->RequestPauseGame());
+			PauseW->OnRetryRequested.Broadcast();
+			Test->TestFalse(TEXT("Pause Retry unpauses cleanly"), PC->IsGamePausedState());
+			Test->TestEqual(TEXT("Pause Retry restores 10 pts"), RunSub->GetManipulationPoints(), 10);
+			Test->TestEqual(TEXT("Pause Retry restores Group X Neutral"), RunSub->GetGroupProperty(EPuzzleGroup::X), EPuzzleProperty::Neutral);
+
+			// Zero points alone never triggers failure
+			RunSub->DebugSetManipulationPoints(0);
+			Test->TestFalse(TEXT("Zero points alone never triggers failure"), RunSub->IsRoomFailed());
+			RunSub->DebugSetManipulationPoints(10);
+
+			// Spend 1 pt then trigger Hazard Failure -> Failure Screen -> Retry Room
+			Test->TestTrue(TEXT("Spend 1 pt before Failure"), RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Blue));
+			Test->TestTrue(TEXT("Trigger Hazard Failure"), RunSub->TriggerRoomFailure(ERoomFailureReason::FellOutOfBounds, FText::FromString(TEXT("Fell into pit."))));
+			Test->TestEqual(TEXT("FailureScreenWidget visible"), FailW->GetVisibility(), ESlateVisibility::Visible);
+			Test->TestTrue(TEXT("Failure shows actual reason type"),
+				FailW->Txt_FailureReasonType && FailW->Txt_FailureReasonType->GetText().ToString().Contains(TEXT("FELL INTO HAZARD PIT")));
+			SubPhase = 4;
+		}
+
+		if (SubPhase == 4)
+		{
+			if (!MaybeWaitAndCapture(World, TEXT("06_failure_screen.png")))
+			{
+				return false;
+			}
+			FailW->OnRetryRequested.Broadcast();
+			Test->TestEqual(TEXT("Failure Retry restores Playing"), RunSub->GetRoomLifecycleState(), ERoomLifecycleState::Playing);
+			Test->TestEqual(TEXT("Failure Retry restores 10 pts"), RunSub->GetManipulationPoints(), 10);
+
+			// Optional Room Completion Confirmation test -> Continue to Room 2
+			RunSub->SetRequireConfirmationToAdvance(true);
+			Test->TestTrue(TEXT("Spend 1 pt before Room 1 exit"), RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Blue));
+			Test->TestTrue(TEXT("Complete Room 1 in confirmation mode"), RunSub->TriggerRoomCompletion(nullptr, NAME_None, 0));
+			Test->TestEqual(TEXT("RoomCompleteScreenWidget visible in confirmation mode"), RoomCompleteW->GetVisibility(), ESlateVisibility::Visible);
+			Test->TestTrue(TEXT("RoomComplete shows spent 01 & remaining 09"),
+				RoomCompleteW->Txt_PointsSpentValue && RoomCompleteW->Txt_PointsSpentValue->GetText().ToString().Contains(TEXT("01")) &&
+				RoomCompleteW->Txt_PointsRemainingValue && RoomCompleteW->Txt_PointsRemainingValue->GetText().ToString().Contains(TEXT("09")));
+			Test->TestEqual(TEXT("Reward hidden when 0"), RoomCompleteW->Txt_RewardEarned ? RoomCompleteW->Txt_RewardEarned->GetVisibility() : ESlateVisibility::Collapsed, ESlateVisibility::Collapsed);
+			SubPhase = 5;
+		}
+
+		if (SubPhase == 5)
+		{
+			if (!MaybeWaitAndCapture(World, TEXT("07_room_complete.png")))
+			{
+				return false;
+			}
+			RoomCompleteW->OnContinueRequested.Broadcast();
+			return true;
+		}
+		return false;
+	}
+
+	if (Step == 3)
+	{
+		if (LevelName != TEXT("L_PersistenceTest"))
+		{
+			if (Ticks > 240)
+			{
+				Test->AddError(FString::Printf(TEXT("[UI3 Step 3] Timed out waiting for L_PersistenceTest (current=%s)"), *LevelName));
+				return true;
+			}
+			return false;
+		}
+
+		AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(UGameplayStatics::GetPlayerController(World, 0));
+		UJamGameHUDWidget* HUD = PC ? Cast<UJamGameHUDWidget>(PC->GetGameplayHUDWidget()) : nullptr;
+		UJamCampaignCompleteScreenWidget* CampW = HUD ? Cast<UJamCampaignCompleteScreenWidget>(HUD->GetWidgetFromName(TEXT("CampaignCompleteScreenWidget"))) : nullptr;
+		if (!PC || !HUD || !CampW)
+		{
+			if (Ticks > 240)
+			{
+				Test->AddError(TEXT("[UI3 Step 3] Timed out waiting for L_PersistenceTest HUD"));
+				return true;
+			}
+			return false;
+		}
+
+		if (SubPhase == 0)
+		{
+			// Restore default immediate advance setting cleanly
+			RunSub->SetRequireConfirmationToAdvance(false);
+			Test->TestEqual(TEXT("Room 2/2 persisted 9 pts"), RunSub->GetManipulationPoints(), 9);
+			Test->TestTrue(TEXT("Trigger final Room 2 completion"), RunSub->TriggerRoomCompletion(nullptr, NAME_None, 0));
+			Test->TestEqual(TEXT("CampaignCompleteScreenWidget visible"), CampW->GetVisibility(), ESlateVisibility::Visible);
+			Test->TestTrue(TEXT("CampaignComplete shows 02 chambers & 09 pts"),
+				CampW->Txt_RoomsCompletedValue && CampW->Txt_RoomsCompletedValue->GetText().ToString().Contains(TEXT("02")) &&
+				CampW->Txt_FinalPointsValue && CampW->Txt_FinalPointsValue->GetText().ToString().Contains(TEXT("09")));
+			SubPhase = 1;
+		}
+
+		if (SubPhase == 1)
+		{
+			if (!MaybeWaitAndCapture(World, TEXT("08_campaign_complete.png")))
+			{
+				return false;
+			}
+			// Final Room -> Campaign Completion -> Play Again -> Fresh Room 1
+			CampW->OnReplayRequested.Broadcast();
+			return true;
+		}
+		return false;
+	}
+
+	if (Step == 4)
+	{
+		if (LevelName != TEXT("L_ArchitecturePrototype"))
+		{
+			if (Ticks > 240)
+			{
+				Test->AddError(FString::Printf(TEXT("[UI3 Step 4] Timed out returning to L_ArchitecturePrototype after Replay (current=%s)"), *LevelName));
+				return true;
+			}
+			return false;
+		}
+
+		AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(UGameplayStatics::GetPlayerController(World, 0));
+		UJamGameHUDWidget* HUD = PC ? Cast<UJamGameHUDWidget>(PC->GetGameplayHUDWidget()) : nullptr;
+		if (!PC || !HUD)
+		{
+			return false;
+		}
+
+		// Verify Replay reset campaign cleanly AND Return to Main Menu returns to L_MainMenu
+		Test->TestEqual(TEXT("Replay reset balance to 10"), RunSub->GetManipulationPoints(), 10);
+		Test->TestEqual(TEXT("Replay reset Group X Neutral"), RunSub->GetGroupProperty(EPuzzleGroup::X), EPuzzleProperty::Neutral);
+		Test->TestTrue(TEXT("ReturnToMainMenu succeeds from Replay run"), RunSub->ReturnToMainMenu());
+		return true;
+	}
+
+	if (Step == 5)
+	{
+		if (LevelName != TEXT("L_MainMenu"))
+		{
+			if (Ticks > 240)
+			{
+				Test->AddError(FString::Printf(TEXT("[UI3 Step 5] Timed out returning to L_MainMenu (current=%s)"), *LevelName));
+				return true;
+			}
+			return false;
+		}
+
+		TArray<UUserWidget*> LeftoverHUDs;
+		UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, LeftoverHUDs, UJamGameHUDWidget::StaticClass(), true);
+		Test->TestEqual(TEXT("GameHUD torn down when returning to Main Menu"), LeftoverHUDs.Num(), 0);
+		return true;
+	}
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamUI3MenuLifecycleAndFullFlowTest,
+	"JamStarter.UI3.MenuLifecycleAndFullFlow",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamUI3MenuLifecycleAndFullFlowTest::RunTest(const FString& Parameters)
+{
+	AutomationOpenMap(TEXT("/Game/Maps/L_MainMenu"));
+	ADD_LATENT_AUTOMATION_COMMAND(FUI3MenuFlowStepCommand(this, 1));
+	ADD_LATENT_AUTOMATION_COMMAND(FUI3MenuFlowStepCommand(this, 2));
+	ADD_LATENT_AUTOMATION_COMMAND(FUI3MenuFlowStepCommand(this, 3));
+	ADD_LATENT_AUTOMATION_COMMAND(FUI3MenuFlowStepCommand(this, 4));
+	ADD_LATENT_AUTOMATION_COMMAND(FUI3MenuFlowStepCommand(this, 5));
+	ADD_LATENT_AUTOMATION_COMMAND(FExitGameCommand());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamUI3ConfigurableMenuPresentationTest,
+	"JamStarter.UI3.ConfigurableMenuPresentation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamUI3ConfigurableMenuPresentationTest::RunTest(const FString& Parameters)
+{
+	UTexture2D* SwapTex = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineMaterials/DefaultWhiteGrid.DefaultWhiteGrid"));
+	USlateBrushAsset* SwapBrush = LoadObject<USlateBrushAsset>(nullptr, TEXT("/Game/UI/Style/SB_HUD_SelectorSelected.SB_HUD_SelectorSelected"));
+	UFont* RobotoFont = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/Roboto.Roboto"));
+	TestNotNull(TEXT("Swap texture"), SwapTex);
+	TestNotNull(TEXT("Swap brush"), SwapBrush);
+	TestNotNull(TEXT("Roboto font"), RobotoFont);
+	if (!SwapTex || !SwapBrush || !RobotoFont)
+	{
+		return false;
+	}
+
+	FTestWorldWrapper WorldWrapper;
+	TestTrue(TEXT("CreateTestWorld"), WorldWrapper.CreateTestWorld(EWorldType::Game));
+	UWorld* World = WorldWrapper.GetTestWorld();
+	TestTrue(TEXT("BeginPlay"), WorldWrapper.BeginPlayInTestWorld());
+
+	UClass* MainMenuCls = LoadClass<UJamMainMenuWidget>(nullptr, TEXT("/Game/UI/Widgets/Menus/WBP_MainMenu.WBP_MainMenu_C"));
+	UClass* FailCls = LoadClass<UJamFailureScreenWidget>(nullptr, TEXT("/Game/UI/Widgets/Menus/WBP_FailureScreen.WBP_FailureScreen_C"));
+	UClass* RoomCompCls = LoadClass<UJamRoomCompleteScreenWidget>(nullptr, TEXT("/Game/UI/Widgets/Menus/WBP_RoomCompleteScreen.WBP_RoomCompleteScreen_C"));
+	UClass* CampCompCls = LoadClass<UJamCampaignCompleteScreenWidget>(nullptr, TEXT("/Game/UI/Widgets/Menus/WBP_CampaignCompleteScreen.WBP_CampaignCompleteScreen_C"));
+	TestNotNull(TEXT("WBP_MainMenu loads"), MainMenuCls);
+	TestNotNull(TEXT("WBP_FailureScreen loads"), FailCls);
+	TestNotNull(TEXT("WBP_RoomCompleteScreen loads"), RoomCompCls);
+	TestNotNull(TEXT("WBP_CampaignCompleteScreen loads"), CampCompCls);
+	if (!MainMenuCls || !FailCls || !RoomCompCls || !CampCompCls)
+	{
+		return false;
+	}
+
+	UJamMainMenuWidget* MenuW = CreateWidget<UJamMainMenuWidget>(World, MainMenuCls);
+	MenuW->GameTitleText = FText::FromString(TEXT("RENAMED JAM TITLE"));
+	MenuW->BackgroundTexture = SwapTex;
+	MenuW->CustomPanelTexture = SwapTex;
+	MenuW->ButtonHoverBrushAsset = SwapBrush;
+	MenuW->TitleFont = FSlateFontInfo(RobotoFont, 30, TEXT("Bold"));
+	MenuW->ApplyPresentationDefaults();
+
+	TestEqual(TEXT("Custom GameTitleText applied"), MenuW->Txt_GameTitle->GetText().ToString(), FString(TEXT("RENAMED JAM TITLE")));
+	TestEqual(TEXT("Img_Background becomes visible with texture"), MenuW->Img_Background->GetVisibility(), ESlateVisibility::HitTestInvisible);
+	TestEqual(TEXT("CustomPanelTexture applied to Border_MainCardOuter"), MenuW->Border_MainCardOuter->Background.GetResourceObject(), static_cast<UObject*>(SwapTex));
+	TestTrue(TEXT("Custom ButtonHoverBrushAsset applied to Btn_Play"), FMath::IsNearlyEqual(MenuW->Btn_Play->GetStyle().Hovered.OutlineSettings.Width, SwapBrush->Brush.OutlineSettings.Width, 0.01f));
+
+	UJamFailureScreenWidget* FailW = CreateWidget<UJamFailureScreenWidget>(World, FailCls);
+	FailW->FailureHeadingText = FText::FromString(TEXT("CUSTOM FAIL HEADING"));
+	FailW->FailureIconTexture = SwapTex;
+	FailW->FailureAccentColor = FLinearColor(0.95f, 0.2f, 0.2f, 1.0f);
+	FailW->ApplyPresentationDefaults();
+	TestEqual(TEXT("Custom failure heading applied"), FailW->Txt_FailureHeading->GetText().ToString(), FString(TEXT("CUSTOM FAIL HEADING")));
+	TestEqual(TEXT("FailureIcon visible when set"), FailW->Img_FailureIcon->GetVisibility(), ESlateVisibility::HitTestInvisible);
 
 	return true;
 }
