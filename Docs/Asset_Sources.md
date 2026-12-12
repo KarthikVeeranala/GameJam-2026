@@ -68,11 +68,11 @@
   - `KeyPrompts/`: 14 curated PNGs from Kenney `Input Prompts` (`T_Key_A/D/W/S/Space/1/2/3/E/R/Tab/Esc/LMB/Scroll`, CC0 1.0)
 - **Environment & Materials (`/Game/Art/Environment/` & `/Game/Art/Materials/`):**
   - `Textures/`: 1K `_Color`, `_NormalDX`, `_Roughness`, `_AmbientOcclusion` from ambientCG `Bricks008`, `Travertine001`, `Tiles144` (CC0 1.0)
-  - `Materials/`: `M_Stone_Master`, `MI_Stone_AshlarWall`, `MI_Stone_LimestoneTrim`, `MI_Stone_FloorSlab`
-  - `Meshes/`: `SM_Arch_FloorSlab`, `SM_Arch_WallPanel`, `SM_Arch_Pillar`, `SM_Arch_Balustrade`, `SM_Arch_Doorframe`, `SM_Arch_Archway`
+  - `Materials/`: `M_Stone_Master` (world-space box-projected PBR), `MI_Stone_AshlarWall`, `MI_Stone_LimestoneTrim`, `MI_Stone_FloorSlab`, `MI_Stone_StairTread`, `MI_Stone_DoorPanel`
+  - `Meshes/`: `SM_Arch_FloorSlab`, `SM_Arch_WallPanel`, `SM_Arch_Pillar`, `SM_Arch_Balustrade`, `SM_Arch_Doorframe`, `SM_Arch_DoorPanel`, `SM_Arch_Archway`, `SM_Arch_RecessFrame`, `SM_Arch_Staircase_400x200`, `SM_Arch_Staircase_Half_200x100`
 - **Puzzle Blocks (`/Game/Art/PuzzleBlocks/`):**
   - `Meshes/SM_PuzzleBlock_Beveled` (`100×100×100 cm` centered-pivot beveled cube)
-  - `M_PuzzleBlock_Styled` (`Color`, `HighlightColor`, `HighlightStrength` compatible with `M_PuzzleBlock_Base`)
+  - `M_PuzzleBlock_Styled` (`Color`, `HighlightColor`, `HighlightStrength` compatible with `M_PuzzleBlock_Base`) + `MI_Block_Preview_Red/Blue/Green`
   - `Textures/T_Emblem_X/Triangle/Circle` + `M_Emblem_Decal` + `MI_Emblem_X/Triangle/Circle` (separate from cube UVs)
 - **Character (`/Game/Art/Character/SK_CapsuleBot_Unified/`):**
   - `SkeletalMeshes/SK_CapsuleBot` + `SK_CapsuleBot_Skeleton` + 14 animation sequences (`Idle`, `Walking`, `Running`, `Jump`, `WalkJump`, `Punch`, `Death`, etc., CC0 1.0)
