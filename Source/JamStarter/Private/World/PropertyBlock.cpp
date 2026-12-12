@@ -8,6 +8,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Components/CapsuleComponent.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -607,6 +608,59 @@ FLinearColor APropertyBlock::GetColorForProperty(EPuzzleProperty Property) const
 	}
 }
 
+bool APropertyBlock::WouldOverlapAnyCharacterAt(const FVector& CandidateCenter) const
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+
+	const FVector HalfExt = BlockDimensions * 0.5f;
+	const float BoxMinX = CandidateCenter.X - HalfExt.X + 0.5f;
+	const float BoxMaxX = CandidateCenter.X + HalfExt.X - 0.5f;
+	const float BoxMinZ = CandidateCenter.Z - HalfExt.Z + 0.5f;
+	const float BoxMaxZ = CandidateCenter.Z + HalfExt.Z - 0.5f;
+
+	for (TActorIterator<ACharacter> It(World); It; ++It)
+	{
+		const ACharacter* Char = *It;
+		const UCapsuleComponent* Cap = Char ? Char->GetCapsuleComponent() : nullptr;
+		if (!IsValid(Char) || !Cap || Cap->GetCollisionEnabled() == ECollisionEnabled::NoCollision)
+		{
+			continue;
+		}
+
+		float Radius = 0.0f;
+		float HalfHeight = 0.0f;
+		Cap->GetScaledCapsuleSize(Radius, HalfHeight);
+		const FVector CapLoc = Cap->GetComponentLocation();
+
+		// 2.5D Y overlap check
+		if (FMath::Abs(CapLoc.Y - CandidateCenter.Y) > (HalfExt.Y + Radius - 0.5f))
+		{
+			continue;
+		}
+
+		// Segment-AABB distance check for capsule core segment [CapZ - (HH - R), CapZ + (HH - R)]
+		const float SegHalfLen = FMath::Max(0.0f, HalfHeight - Radius);
+		const float SegMinZ = CapLoc.Z - SegHalfLen;
+		const float SegMaxZ = CapLoc.Z + SegHalfLen;
+		const float ClampedSegZ = FMath::Clamp(FMath::Clamp(CapLoc.Z, BoxMinZ, BoxMaxZ), SegMinZ, SegMaxZ);
+		const float ClosestBoxX = FMath::Clamp(CapLoc.X, BoxMinX, BoxMaxX);
+		const float ClosestBoxZ = FMath::Clamp(ClampedSegZ, BoxMinZ, BoxMaxZ);
+
+		const float DX = CapLoc.X - ClosestBoxX;
+		const float DZ = ClampedSegZ - ClosestBoxZ;
+		if ((DX * DX + DZ * DZ) < FMath::Square(FMath::Max(1.0f, Radius - 1.0f)))
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
 bool APropertyBlock::HasGravityFloorSupport(FVector* OutSupportSnapLoc) const
 {
 	const UWorld* World = GetWorld();
@@ -857,10 +911,23 @@ void APropertyBlock::Tick(float DeltaSeconds)
 		const float LandZ = FMath::Max(BestHit.Location.Z + 0.5f, Loc.Z + StepZ);
 		const bool bWasFalling = bIsFallingUnderGravity;
 
+		const FVector CandidateLandLoc(Loc.X, 0.0f, LandZ);
+		if (WouldOverlapAnyCharacterAt(CandidateLandLoc))
+		{
+			// Do not embed falling/settling block inside a player capsule; pause above cleanly until player steps clear.
+			VerticalVelocityZ = 0.0f;
+			bIsFallingUnderGravity = true;
+			if (!bWasFalling)
+			{
+				UpdateCollisionState();
+			}
+			return;
+		}
+
 		// Check whether landed surface actually supports center/both-feet balance; if still overhanging past edge, tip cleanly outward!
 		FVector CheckSnap;
 		const FVector SavedLoc = Loc;
-		SetActorLocation(FVector(Loc.X, 0.0f, LandZ), false, nullptr, ETeleportType::TeleportPhysics);
+		SetActorLocation(CandidateLandLoc, false, nullptr, ETeleportType::TeleportPhysics);
 		const bool bBalancedHere = HasGravityFloorSupport(&CheckSnap);
 
 		if (bBalancedHere)
@@ -878,7 +945,6 @@ void APropertyBlock::Tick(float DeltaSeconds)
 			// Overbalanced past a ledge lip: smoothly tip outward toward the void side until back edge clears platform!
 			const float TipDirX = (SavedLoc.X >= BestHit.ImpactPoint.X) ? 1.0f : -1.0f;
 			const float TipStepX = TipDirX * 280.0f * ClampedDt;
-			FHitResult SideHit;
 			FCollisionShape SideBox = FCollisionShape::MakeBox(FVector(HalfExt.X, FMath::Max(4.0f, HalfExt.Y - 2.0f), FMath::Max(4.0f, HalfExt.Z - 2.5f)));
 			FCollisionQueryParams SideParams(SCENE_QUERY_STAT(PropertyBlockEdgeTip), false, this);
 			const FVector SideStart(SavedLoc.X, 0.0f, LandZ);
@@ -894,9 +960,10 @@ void APropertyBlock::Tick(float DeltaSeconds)
 				}
 			}
 
-			if (SideFrac > 0.02f)
+			const FVector CandidateTipLoc(SavedLoc.X + TipStepX * SideFrac, 0.0f, LandZ);
+			if (SideFrac > 0.02f && !WouldOverlapAnyCharacterAt(CandidateTipLoc))
 			{
-				SetActorLocation(FVector(SavedLoc.X + TipStepX * SideFrac, 0.0f, LandZ), false, nullptr, ETeleportType::TeleportPhysics);
+				SetActorLocation(CandidateTipLoc, false, nullptr, ETeleportType::TeleportPhysics);
 				VerticalVelocityZ = -80.0f;
 				bIsFallingUnderGravity = true;
 				if (!bWasFalling)
@@ -916,6 +983,36 @@ void APropertyBlock::Tick(float DeltaSeconds)
 	else
 	{
 		const bool bWasFalling = bIsFallingUnderGravity;
+		if (WouldOverlapAnyCharacterAt(End))
+		{
+			// Binary search the lowest unobstructed Z right above the character's head so we never overlap/launch them.
+			float SafeT = 0.0f;
+			float HighT = 1.0f;
+			for (int32 Iter = 0; Iter < 6; ++Iter)
+			{
+				const float MidT = 0.5f * (SafeT + HighT);
+				const FVector MidPos = FMath::Lerp(Start, End, MidT);
+				if (!WouldOverlapAnyCharacterAt(MidPos))
+				{
+					SafeT = MidT;
+				}
+				else
+				{
+					HighT = MidT;
+				}
+			}
+			if (SafeT > 0.01f)
+			{
+				SetActorLocation(FMath::Lerp(Start, End, SafeT), false, nullptr, ETeleportType::TeleportPhysics);
+			}
+			VerticalVelocityZ = 0.0f;
+			bIsFallingUnderGravity = true;
+			if (!bWasFalling)
+			{
+				UpdateCollisionState();
+			}
+			return;
+		}
 		bIsFallingUnderGravity = true;
 		SetActorLocation(End, false, nullptr, ETeleportType::TeleportPhysics);
 		if (!bWasFalling)

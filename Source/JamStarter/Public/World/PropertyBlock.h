@@ -252,6 +252,7 @@ private:
 	void UpdateVisualAppearance();
 	void UpdateCollisionState();
 	void NotifyStandingCharactersOfSupportLoss();
+	bool WouldOverlapAnyCharacterAt(const FVector& CandidateCenter) const;
 	FLinearColor GetColorForProperty(EPuzzleProperty Property) const;
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Puzzle Block|State", meta = (AllowPrivateAccess = "true"))

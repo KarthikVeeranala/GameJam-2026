@@ -4,6 +4,7 @@
 #include "Core/JamPuzzleTypes.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "Player/JamPuzzleCharacter.h"
 #include "World/PropertyBlock.h"
 
 const FName UJamCharacterMovementComponent::NonBlueBodyTag(TEXT("PuzzleBlock_NonBlueBody"));
@@ -13,6 +14,15 @@ UJamCharacterMovementComponent::UJamCharacterMovementComponent()
 	bWantsInitializeComponent = true;
 	bOrientRotationToMovement = false;
 	JumpZVelocity = 500.0f;
+	bEnablePhysicsInteraction = false;
+	bImpartBaseVelocityX = false;
+	bImpartBaseVelocityY = false;
+	bImpartBaseVelocityZ = false;
+	bImpartBaseAngularVelocity = false;
+	MaxDepenetrationWithGeometry = 60.0f;
+	MaxDepenetrationWithGeometryAsProxy = 40.0f;
+	MaxDepenetrationWithPawn = 60.0f;
+	MaxDepenetrationWithPawnAsProxy = 40.0f;
 	SetPlaneConstraintEnabled(true);
 	SetPlaneConstraintAxisSetting(EPlaneConstraintAxisSetting::Y);
 	SetPlaneConstraintNormal(FVector(0.0f, 1.0f, 0.0f));
@@ -163,6 +173,26 @@ void UJamCharacterMovementComponent::TickComponent(float DeltaTime, ELevelTick T
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	UpdateIgnoredBodyCleanup();
 	UpdateFloorRestingEdgeSlide(DeltaTime);
+
+	// Prevent abnormal depenetration or corner-seam collision impulses from catapulting the player.
+	Velocity.Y = 0.0f;
+	const float MaxAllowedHoriz = FMath::Max(MaxWalkSpeed * 1.25f, 750.0f);
+	Velocity.X = FMath::Clamp(Velocity.X, -MaxAllowedHoriz, MaxAllowedHoriz);
+	const float MaxAllowedUpwardZ = FMath::Max(JumpZVelocity * 1.15f, 575.0f);
+	if (Velocity.Z > MaxAllowedUpwardZ)
+	{
+		Velocity.Z = MaxAllowedUpwardZ;
+	}
+	const AJamPuzzleCharacter* PuzzleChar = Cast<AJamPuzzleCharacter>(CharacterOwner);
+	if (UpdatedComponent && (!PuzzleChar || !PuzzleChar->IsTraversingWallStairwell()))
+	{
+		FVector Loc = UpdatedComponent->GetComponentLocation();
+		if (!FMath::IsNearlyEqual(Loc.Y, FixedPlaneY, 0.05f))
+		{
+			Loc.Y = FixedPlaneY;
+			UpdatedComponent->SetWorldLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+	}
 }
 
 void UJamCharacterMovementComponent::HandleImpact(const FHitResult& Hit, float TimeSlice, const FVector& MoveDelta)

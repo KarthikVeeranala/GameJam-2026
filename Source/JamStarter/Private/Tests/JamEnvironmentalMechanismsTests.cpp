@@ -760,4 +760,96 @@ bool FJamD6CubeGravityStairCarryJumpOverAndLedgeDropTest::RunTest(const FString&
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamD7MultiGreenAndNoLaunchTest,
+	"JamStarter.Sprint1D.D7_MultiGreenChainPushStackAndNoLaunch",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamD7MultiGreenAndNoLaunchTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper WorldWrapper;
+	TestTrue(TEXT("CreateTestWorld"), WorldWrapper.CreateTestWorld(EWorldType::Game));
+	UWorld* World = WorldWrapper.GetTestWorld();
+	UJamRunSubsystem* RunSub = World ? World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (!World || !RunSub) { return false; }
+
+	RunSub->ResetCampaignRoomsToDefault();
+	RunSub->ResetRunState();
+
+	// Upper platform (-400..+360, top Z=0) + drop zone to lower floor (-400..+900, top Z=-200)
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(-20.0f, 0.0f, -20.0f), FVector(380.0f, 140.0f, 20.0f));
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(250.0f, 0.0f, -240.0f), FVector(650.0f, 140.0f, 40.0f));
+
+	ARoomManager* RoomMgr = World->SpawnActor<ARoomManager>(ARoomManager::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	APropertyBlock* CubeX = Jam1DTestHelpers::SpawnBlock(World, FVector(-100.0f, 0.0f, 50.0f), EPuzzleGroup::X, TEXT("D7_GreenX"));
+	APropertyBlock* CubeO = Jam1DTestHelpers::SpawnBlock(World, FVector(30.0f, 0.0f, 50.0f), EPuzzleGroup::Circle, TEXT("D7_GreenO"));
+	APropertyBlock* BlueWall = Jam1DTestHelpers::SpawnBlock(World, FVector(310.0f, 0.0f, 50.0f), EPuzzleGroup::Triangle, TEXT("D7_BlueStop"));
+
+	AJamPuzzleCharacter* Char = World->SpawnActor<AJamPuzzleCharacter>(AJamPuzzleCharacter::StaticClass(), FVector(-202.0f, 0.0f, 92.0f), FRotator::ZeroRotator);
+	Char->GetCharacterMovement()->bRunPhysicsWithNoController = true;
+
+	TestTrue(TEXT("BeginPlayInTestWorld"), WorldWrapper.BeginPlayInTestWorld());
+	UManipulationComponent* Manip = Char->GetManipulationComponent();
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.1f);
+
+	// 1) Turn X & Circle -> Green, Triangle -> Blue (different groups!)
+	TestTrue(TEXT("X -> Green"), RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Green));
+	TestTrue(TEXT("Circle -> Green"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Circle, EPuzzleProperty::Green));
+	TestTrue(TEXT("Triangle -> Blue"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Triangle, EPuzzleProperty::Blue));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+
+	// Grab X and push right into Circle -> BOTH Green blocks move together despite different groups, stopping against BlueWall!
+	TestTrue(TEXT("Grab Green CubeX beside left face"), Manip->Interact());
+	const float StartX = CubeX->GetActorLocation().X;
+	const float StartO = CubeO->GetActorLocation().X;
+	TestTrue(TEXT("Push CubeX +180 cm into CubeO"), Manip->MovePlayerAndHeldBlockByDeltaX(180.0f));
+	TestTrue(TEXT("CubeX advanced right"), CubeX->GetActorLocation().X > StartX + 100.0f);
+	TestTrue(TEXT("CubeO (different group Circle) pushed forward together"), CubeO->GetActorLocation().X > StartO + 100.0f);
+	// Further push stops cleanly against BlueWall (X=310, left=260 -> CubeO center <= 210, CubeX center <= 110)
+	Manip->MovePlayerAndHeldBlockByDeltaX(200.0f);
+	TestTrue(TEXT("Non-Green BlueWall stopped Green train cleanly without clipping"), CubeO->GetActorLocation().X >= 205.0f && CubeO->GetActorLocation().X <= 212.0f);
+
+	// 2) Push front Green CubeO over platform ledge X=360 after moving BlueWall out of the way -> CubeO drops while CubeX stays safe!
+	TestTrue(TEXT("Turn Triangle -> Red and destroy BlueWall"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Triangle, EPuzzleProperty::Red));
+	BlueWall->DestroyInstance();
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("Push CubeO past platform edge X=360"), Manip->MovePlayerAndHeldBlockByDeltaX(210.0f));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 1.2f);
+	TestTrue(TEXT("Pushed front Green CubeO fell to lower floor (Z < -120)"), CubeO->GetActorLocation().Z < -120.0f);
+	TestTrue(TEXT("Held CubeX stayed safely on upper platform"), CubeX->GetActorLocation().Z > 40.0f);
+	TestTrue(TEXT("Player stayed safely on upper platform"), Char->GetActorLocation().Z > 80.0f);
+	Manip->ReleaseHeldBlock();
+
+	// 3) Stacked Green piggyback: restore Circle atop X -> pushing/pulling bottom X carries top Circle synchronously!
+	CubeX->RestoreFromEntrySnapshot(FTransform(FRotator::ZeroRotator, FVector(-80.0f, 0.0f, 50.0f)), EPuzzleProperty::Green);
+	CubeO->RestoreFromEntrySnapshot(FTransform(FRotator::ZeroRotator, FVector(-80.0f, 0.0f, 150.0f)), EPuzzleProperty::Green);
+	Char->SetActorLocation(FVector(-182.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.1f);
+	TestTrue(TEXT("Grab bottom CubeX"), Manip->Interact());
+	TestTrue(TEXT("Push stacked pair +100 cm"), Manip->MovePlayerAndHeldBlockByDeltaX(100.0f));
+	TestTrue(TEXT("Stacked CubeO rode synchronously right with CubeX"), FMath::IsNearlyEqual(CubeO->GetActorLocation().X, CubeX->GetActorLocation().X, 4.0f));
+	TestTrue(TEXT("Pull stacked pair -60 cm"), Manip->MovePlayerAndHeldBlockByDeltaX(-60.0f));
+	TestTrue(TEXT("Stacked CubeO rode synchronously left with CubeX"), FMath::IsNearlyEqual(CubeO->GetActorLocation().X, CubeX->GetActorLocation().X, 4.0f));
+	Manip->ReleaseHeldBlock();
+
+	// 4) Anti-fly-away safety: Falling Green block directly over player pauses cleanly above capsule without launching player!
+	Char->SetActorLocation(FVector(100.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	CubeO->RestoreFromEntrySnapshot(FTransform(FRotator::ZeroRotator, FVector(100.0f, 0.0f, 340.0f)), EPuzzleProperty::Green);
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 1.0f);
+	TestTrue(TEXT("Player not launched vertically under falling Green cube"), FMath::Abs(Char->GetActorLocation().Z - 92.0f) < 5.0f);
+	TestTrue(TEXT("Player X did not fly sideways under falling Green cube"), FMath::Abs(Char->GetActorLocation().X - 100.0f) < 5.0f);
+	TestTrue(TEXT("Player Z velocity not launched upward"), Char->GetCharacterMovement()->Velocity.Z <= 575.0f);
+	TestTrue(TEXT("Falling Green cube paused safely above player head"), CubeO->GetActorLocation().Z >= 225.0f);
+
+	// Step clear -> CubeO finishes falling cleanly to floor
+	Char->SetActorLocation(FVector(-250.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 1.0f);
+	TestTrue(TEXT("CubeO landed cleanly on floor after player stepped clear"), CubeO->GetActorLocation().Z < 60.0f && !CubeO->IsFallingUnderGravity());
+
+	WorldWrapper.EndPlayInTestWorld();
+	WorldWrapper.DestroyTestWorld(true);
+	return true;
+}
+
 #endif // WITH_AUTOMATION_TESTS

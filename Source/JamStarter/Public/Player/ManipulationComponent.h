@@ -244,9 +244,12 @@ private:
 	bool IsPlayerSupportedAtLocation(const FVector& CandidatePlayerLoc, const APropertyBlock* IgnoredBlock, float MaxDropDistance = 42.0f) const;
 	bool ResolveBlockSurfaceZ(const APropertyBlock* Block, const FVector& CandidateLocation, float MaxStepUp, float MaxStepDown, float& OutResolvedCenterZ, bool& OutShouldTipOverEdge) const;
 	bool StepPlayerHorizontallyWithStairs(const FVector& StartPos, float StepX, const APropertyBlock* IgnoredBlock, FVector& OutNextPos) const;
-	bool StepBlockHorizontallyWithStairs(const APropertyBlock* Block, const FVector& StartPos, float StepX, FVector& OutNextPos) const;
+	bool StepBlockHorizontallyWithStairs(const APropertyBlock* Block, const FVector& StartPos, float StepX, FVector& OutNextPos, const TArray<const AActor*>* AdditionalIgnored = nullptr) const;
 	float ComputeMaxHorizontalStepFractionForPlayer(const FVector& PlayerPos, float StepX, const APropertyBlock* IgnoredBlock) const;
-	float ComputeMaxHorizontalStepFractionForBlock(const FVector& BlockPos, float StepX, const APropertyBlock* Block) const;
+	float ComputeMaxHorizontalStepFractionForBlock(const FVector& BlockPos, float StepX, const APropertyBlock* Block, const TArray<const AActor*>* AdditionalIgnored = nullptr) const;
+	void GetAllGreenBlockCandidates(TArray<APropertyBlock*>& OutBlocks) const;
+	void CollectPushedGreenChain(APropertyBlock* RootBlock, float StepX, const TMap<APropertyBlock*, FVector>& WorkingPositions, const TSet<APropertyBlock*>& ExcludedBlocks, TArray<APropertyBlock*>& OutChain) const;
+	void CollectStackedGreenRiders(const TArray<APropertyBlock*>& BaseBlocks, const TMap<APropertyBlock*, FVector>& WorkingPositions, TArray<APropertyBlock*>& OutRiders) const;
 	void RefreshPreviewState(bool bForceBroadcast = false);
 	void ClearAllPreviewHighlights();
 	void EnsureLaserBeamMesh();

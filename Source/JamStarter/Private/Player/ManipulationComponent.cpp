@@ -1139,7 +1139,7 @@ bool UManipulationComponent::StepPlayerHorizontallyWithStairs(const FVector& Sta
 	return false;
 }
 
-bool UManipulationComponent::StepBlockHorizontallyWithStairs(const APropertyBlock* Block, const FVector& StartPos, float StepX, FVector& OutNextPos) const
+bool UManipulationComponent::StepBlockHorizontallyWithStairs(const APropertyBlock* Block, const FVector& StartPos, float StepX, FVector& OutNextPos, const TArray<const AActor*>* AdditionalIgnored) const
 {
 	OutNextPos = StartPos;
 	UWorld* World = GetWorld();
@@ -1148,7 +1148,7 @@ bool UManipulationComponent::StepBlockHorizontallyWithStairs(const APropertyBloc
 		return false;
 	}
 
-	const float FlatFrac = ComputeMaxHorizontalStepFractionForBlock(StartPos, StepX, Block);
+	const float FlatFrac = ComputeMaxHorizontalStepFractionForBlock(StartPos, StepX, Block, AdditionalIgnored);
 	const float StepUpHeight = 36.0f;
 
 	const FVector HalfExt = Block->GetBlockDimensions() * 0.5f;
@@ -1157,6 +1157,16 @@ bool UManipulationComponent::StepBlockHorizontallyWithStairs(const APropertyBloc
 	if (const AActor* Owner = GetOwner())
 	{
 		Params.AddIgnoredActor(Owner);
+	}
+	if (AdditionalIgnored)
+	{
+		for (const AActor* Ign : *AdditionalIgnored)
+		{
+			if (IsValid(Ign))
+			{
+				Params.AddIgnoredActor(Ign);
+			}
+		}
 	}
 
 	FVector CandidatePos = StartPos + FVector(StepX * FlatFrac, 0.0f, 0.0f);
@@ -1179,7 +1189,7 @@ bool UManipulationComponent::StepBlockHorizontallyWithStairs(const APropertyBloc
 
 		if (bTopClear)
 		{
-			const float RaisedFrac = ComputeMaxHorizontalStepFractionForBlock(RaisedPos, StepX, Block);
+			const float RaisedFrac = ComputeMaxHorizontalStepFractionForBlock(RaisedPos, StepX, Block, AdditionalIgnored);
 			if (RaisedFrac > FlatFrac + 0.05f)
 			{
 				CandidatePos = RaisedPos + FVector(StepX * RaisedFrac, 0.0f, 0.0f);
@@ -1258,7 +1268,7 @@ float UManipulationComponent::ComputeMaxHorizontalStepFractionForPlayer(const FV
 	return MinTime;
 }
 
-float UManipulationComponent::ComputeMaxHorizontalStepFractionForBlock(const FVector& BlockPos, float StepX, const APropertyBlock* Block) const
+float UManipulationComponent::ComputeMaxHorizontalStepFractionForBlock(const FVector& BlockPos, float StepX, const APropertyBlock* Block, const TArray<const AActor*>* AdditionalIgnored) const
 {
 	UWorld* World = GetWorld();
 	if (!World || !Block || FMath::IsNearlyZero(StepX))
@@ -1275,6 +1285,16 @@ float UManipulationComponent::ComputeMaxHorizontalStepFractionForBlock(const FVe
 	if (const AActor* Owner = GetOwner())
 	{
 		Params.AddIgnoredActor(Owner);
+	}
+	if (AdditionalIgnored)
+	{
+		for (const AActor* Ign : *AdditionalIgnored)
+		{
+			if (IsValid(Ign))
+			{
+				Params.AddIgnoredActor(Ign);
+			}
+		}
 	}
 
 	const FVector Delta(StepX, 0.0f, 0.0f);
@@ -1321,6 +1341,215 @@ bool UManipulationComponent::MoveAttachedBlockAndPlayerHorizontally(float AxisIn
 	return MovePlayerAndHeldBlockByDeltaX(DesiredDeltaX);
 }
 
+void UManipulationComponent::GetAllGreenBlockCandidates(TArray<APropertyBlock*>& OutBlocks) const
+{
+	OutBlocks.Reset();
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	if (ARoomManager* RoomMgr = ARoomManager::FindForWorld(World))
+	{
+		const EPuzzleGroup Groups[] = { EPuzzleGroup::X, EPuzzleGroup::Triangle, EPuzzleGroup::Circle };
+		for (const EPuzzleGroup Group : Groups)
+		{
+			for (APropertyBlock* Cand : RoomMgr->GetLivingBlocksForGroup(Group))
+			{
+				if (IsValid(Cand) && Cand->IsAlive() && Cand->CanGrab() && !Cand->IsFallingUnderGravity())
+				{
+					OutBlocks.AddUnique(Cand);
+				}
+			}
+		}
+	}
+	else
+	{
+		for (TActorIterator<APropertyBlock> It(World); It; ++It)
+		{
+			APropertyBlock* Cand = *It;
+			if (IsValid(Cand) && Cand->IsAlive() && Cand->CanGrab() && !Cand->IsFallingUnderGravity())
+			{
+				OutBlocks.AddUnique(Cand);
+			}
+		}
+	}
+}
+
+void UManipulationComponent::CollectPushedGreenChain(
+	APropertyBlock* RootBlock,
+	float StepX,
+	const TMap<APropertyBlock*, FVector>& WorkingPositions,
+	const TSet<APropertyBlock*>& ExcludedBlocks,
+	TArray<APropertyBlock*>& OutChain) const
+{
+	OutChain.Reset();
+	UWorld* World = GetWorld();
+	if (!World || !IsValid(RootBlock) || FMath::IsNearlyZero(StepX))
+	{
+		return;
+	}
+
+	OutChain.Add(RootBlock);
+
+	TArray<APropertyBlock*> GreenCandidates;
+	GetAllGreenBlockCandidates(GreenCandidates);
+
+	const float DirSign = (StepX >= 0.0f) ? 1.0f : -1.0f;
+	const float SweepDist = FMath::Max(FMath::Abs(StepX) + 2.0f, 6.0f);
+
+	for (int32 Iter = 0; Iter < 16; ++Iter)
+	{
+		APropertyBlock* FrontBlock = OutChain.Last();
+		const FVector FrontPos = WorkingPositions.Contains(FrontBlock) ? WorkingPositions[FrontBlock] : FrontBlock->GetActorLocation();
+		const FVector FrontHalf = FrontBlock->GetBlockDimensions() * 0.5f;
+
+		FVector SweepExt = FrontHalf;
+		SweepExt.Y = FMath::Max(2.0f, FrontHalf.Y - 1.5f);
+		SweepExt.Z = FMath::Max(2.0f, FrontHalf.Z - 3.0f);
+
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(GreenPushChainSweep), false);
+		if (const AActor* Owner = GetOwner())
+		{
+			Params.AddIgnoredActor(Owner);
+		}
+		for (APropertyBlock* ChainMem : OutChain)
+		{
+			Params.AddIgnoredActor(ChainMem);
+		}
+
+		const FVector Delta(DirSign * SweepDist, 0.0f, 0.0f);
+		const FVector DeltaNorm(DirSign, 0.0f, 0.0f);
+		TArray<FHitResult> Hits;
+		World->SweepMultiByChannel(Hits, FrontPos, FrontPos + Delta, FrontBlock->GetActorQuat(), ECC_WorldDynamic, FCollisionShape::MakeBox(SweepExt), Params);
+
+		float BestTime = 2.0f;
+		AActor* ClosestBlocker = nullptr;
+		for (const FHitResult& H : Hits)
+		{
+			if (!H.bBlockingHit)
+			{
+				continue;
+			}
+			if (H.bStartPenetrating && FVector::DotProduct(DeltaNorm, H.ImpactNormal) >= -0.02f)
+			{
+				continue;
+			}
+			if (H.Time < BestTime)
+			{
+				BestTime = H.Time;
+				ClosestBlocker = H.GetActor();
+			}
+		}
+
+		// Also check un-teleported WorkingPositions of other Green blocks that moved in an earlier substep.
+		APropertyBlock* DirectNextGreen = Cast<APropertyBlock>(ClosestBlocker);
+		if (DirectNextGreen &&
+			!ExcludedBlocks.Contains(DirectNextGreen) &&
+			!OutChain.Contains(DirectNextGreen) &&
+			DirectNextGreen->IsAlive() &&
+			DirectNextGreen->CanGrab() &&
+			!DirectNextGreen->IsFallingUnderGravity())
+		{
+			const FVector NextPos = WorkingPositions.Contains(DirectNextGreen) ? WorkingPositions[DirectNextGreen] : DirectNextGreen->GetActorLocation();
+			const FVector NextHalf = DirectNextGreen->GetBlockDimensions() * 0.5f;
+			const float OverlapZ = FMath::Min(FrontPos.Z + FrontHalf.Z, NextPos.Z + NextHalf.Z) - FMath::Max(FrontPos.Z - FrontHalf.Z, NextPos.Z - NextHalf.Z);
+			if (OverlapZ >= 8.0f && (NextPos.X - FrontPos.X) * DirSign > 4.0f)
+			{
+				OutChain.Add(DirectNextGreen);
+				continue;
+			}
+		}
+
+		// Fallback proximity check against working positions of moved Green blocks (in case world transform lags substep).
+		if (!ClosestBlocker)
+		{
+			APropertyBlock* ClosestMovedGreen = nullptr;
+			float ClosestGap = SweepDist;
+			for (APropertyBlock* Cand : GreenCandidates)
+			{
+				if (OutChain.Contains(Cand) || ExcludedBlocks.Contains(Cand))
+				{
+					continue;
+				}
+				const FVector CandPos = WorkingPositions.Contains(Cand) ? WorkingPositions[Cand] : Cand->GetActorLocation();
+				const FVector CandHalf = Cand->GetBlockDimensions() * 0.5f;
+				const float OverlapZ = FMath::Min(FrontPos.Z + FrontHalf.Z, CandPos.Z + CandHalf.Z) - FMath::Max(FrontPos.Z - FrontHalf.Z, CandPos.Z - CandHalf.Z);
+				if (OverlapZ < 8.0f)
+				{
+					continue;
+				}
+				const float FaceGap = (DirSign > 0.0f)
+					? ((CandPos.X - CandHalf.X) - (FrontPos.X + FrontHalf.X))
+					: ((FrontPos.X - FrontHalf.X) - (CandPos.X + CandHalf.X));
+				if (FaceGap >= -2.5f && FaceGap <= ClosestGap)
+				{
+					ClosestGap = FaceGap;
+					ClosestMovedGreen = Cand;
+				}
+			}
+			if (ClosestMovedGreen)
+			{
+				OutChain.Add(ClosestMovedGreen);
+				continue;
+			}
+		}
+
+		break;
+	}
+}
+
+void UManipulationComponent::CollectStackedGreenRiders(
+	const TArray<APropertyBlock*>& BaseBlocks,
+	const TMap<APropertyBlock*, FVector>& WorkingPositions,
+	TArray<APropertyBlock*>& OutRiders) const
+{
+	OutRiders.Reset();
+	if (BaseBlocks.Num() == 0)
+	{
+		return;
+	}
+
+	TArray<APropertyBlock*> GreenCandidates;
+	GetAllGreenBlockCandidates(GreenCandidates);
+
+	TArray<APropertyBlock*> SupportPool = BaseBlocks;
+	for (int32 Layer = 0; Layer < 8; ++Layer)
+	{
+		bool bAddedInLayer = false;
+		for (APropertyBlock* Cand : GreenCandidates)
+		{
+			if (SupportPool.Contains(Cand) || OutRiders.Contains(Cand))
+			{
+				continue;
+			}
+			const FVector CandPos = WorkingPositions.Contains(Cand) ? WorkingPositions[Cand] : Cand->GetActorLocation();
+			const FVector CandHalf = Cand->GetBlockDimensions() * 0.5f;
+			const float CandBotZ = CandPos.Z - CandHalf.Z;
+
+			for (APropertyBlock* Base : SupportPool)
+			{
+				const FVector BasePos = WorkingPositions.Contains(Base) ? WorkingPositions[Base] : Base->GetActorLocation();
+				const FVector BaseHalf = Base->GetBlockDimensions() * 0.5f;
+				const float BaseTopZ = BasePos.Z + BaseHalf.Z;
+				const float OverlapX = FMath::Min(CandPos.X + CandHalf.X, BasePos.X + BaseHalf.X) - FMath::Max(CandPos.X - CandHalf.X, BasePos.X - BaseHalf.X);
+				if (OverlapX >= 10.0f && FMath::Abs(CandBotZ - BaseTopZ) <= 8.0f)
+				{
+					OutRiders.Add(Cand);
+					bAddedInLayer = true;
+					break;
+				}
+			}
+		}
+		if (!bAddedInLayer)
+		{
+			break;
+		}
+		SupportPool.Append(OutRiders);
+	}
+}
+
 bool UManipulationComponent::MovePlayerAndHeldBlockByDeltaX(float DesiredDeltaX)
 {
 	if (IsManipulationLocked())
@@ -1353,10 +1582,9 @@ bool UManipulationComponent::MovePlayerAndHeldBlockByDeltaX(float DesiredDeltaX)
 		return false;
 	}
 
-	FVector WorkingPlayerPos = Owner->GetActorLocation();
-	WorkingPlayerPos.Y = PlaneY;
-	FVector WorkingBlockPos = Block->GetActorLocation();
-	WorkingBlockPos.Y = PlaneY;
+	TSet<APropertyBlock*> LedgeDroppedChainBlocks;
+	TSet<APropertyBlock*> MovedBlocksThisCall;
+	MovedBlocksThisCall.Add(Block);
 
 	const float AbsDelta = FMath::Abs(DesiredDeltaX);
 	const int32 NumSteps = FMath::Clamp(FMath::CeilToInt(AbsDelta / 15.0f), 1, 32);
@@ -1367,49 +1595,95 @@ bool UManipulationComponent::MovePlayerAndHeldBlockByDeltaX(float DesiredDeltaX)
 
 	for (int32 Step = 0; Step < NumSteps; ++Step)
 	{
-		FVector CandidatePlayer = WorkingPlayerPos;
-		FVector CandidateBlock = WorkingBlockPos;
+		FVector WorkingPlayerPos = Owner->GetActorLocation();
+		WorkingPlayerPos.Y = PlaneY;
 
-		const bool bPlayerOk = StepPlayerHorizontallyWithStairs(WorkingPlayerPos, StepX, Block, CandidatePlayer);
-		const bool bBlockOk = StepBlockHorizontallyWithStairs(Block, WorkingBlockPos, StepX, CandidateBlock);
+		TMap<APropertyBlock*, FVector> LivePositions;
+		{
+			FVector InitPos = Block->GetActorLocation();
+			InitPos.Y = PlaneY;
+			LivePositions.Add(Block, InitPos);
+		}
 
-		if (!bPlayerOk && !bBlockOk)
+		TArray<APropertyBlock*> PushChain;
+		CollectPushedGreenChain(Block, StepX, LivePositions, LedgeDroppedChainBlocks, PushChain);
+		if (PushChain.Num() == 0)
 		{
 			break;
 		}
 
-		// Keep synchronized horizontal advance to whichever actor could travel less horizontally.
-		const float PlayerAdvanceX = CandidatePlayer.X - WorkingPlayerPos.X;
-		const float BlockAdvanceX = CandidateBlock.X - WorkingBlockPos.X;
-		const float MinAbsX = FMath::Min(FMath::Abs(PlayerAdvanceX), FMath::Abs(BlockAdvanceX));
+		TArray<APropertyBlock*> StackedRiders;
+		CollectStackedGreenRiders(PushChain, LivePositions, StackedRiders);
+
+		TArray<const AActor*> IgnoredForChain;
+		IgnoredForChain.Reserve(PushChain.Num() + StackedRiders.Num());
+		for (APropertyBlock* ChainBlock : PushChain)
+		{
+			IgnoredForChain.Add(ChainBlock);
+			MovedBlocksThisCall.Add(ChainBlock);
+		}
+		for (APropertyBlock* Rider : StackedRiders)
+		{
+			IgnoredForChain.Add(Rider);
+			MovedBlocksThisCall.Add(Rider);
+		}
+
+		FVector CandidatePlayer = WorkingPlayerPos;
+		const bool bPlayerOk = StepPlayerHorizontallyWithStairs(WorkingPlayerPos, StepX, Block, CandidatePlayer);
+
+		TArray<FVector> CandidateChainPos;
+		CandidateChainPos.SetNum(PushChain.Num());
+		float MinAbsX = bPlayerOk ? FMath::Abs(CandidatePlayer.X - WorkingPlayerPos.X) : 0.0f;
+		bool bAllBlocksOk = bPlayerOk;
+
+		for (int32 idx = 0; idx < PushChain.Num(); ++idx)
+		{
+			APropertyBlock* ChainBlock = PushChain[idx];
+			FVector StartBlockPos = ChainBlock->GetActorLocation();
+			StartBlockPos.Y = PlaneY;
+			const bool bBlockOk = StepBlockHorizontallyWithStairs(ChainBlock, StartBlockPos, StepX, CandidateChainPos[idx], &IgnoredForChain);
+			if (!bBlockOk)
+			{
+				bAllBlocksOk = false;
+				MinAbsX = 0.0f;
+				break;
+			}
+			MinAbsX = FMath::Min(MinAbsX, FMath::Abs(CandidateChainPos[idx].X - StartBlockPos.X));
+		}
+
+		if (!bAllBlocksOk || MinAbsX <= 0.005f)
+		{
+			break;
+		}
+
 		const float SignedDeltaX = (StepX >= 0.0f ? 1.0f : -1.0f) * MinAbsX;
 
-		if (FMath::IsNearlyZero(SignedDeltaX, 0.005f))
-		{
-			break;
-		}
-
-		if (!bPlayerOk || FMath::Abs(PlayerAdvanceX) > MinAbsX + 0.01f)
+		if (FMath::Abs(CandidatePlayer.X - WorkingPlayerPos.X) > MinAbsX + 0.01f)
 		{
 			StepPlayerHorizontallyWithStairs(WorkingPlayerPos, SignedDeltaX, Block, CandidatePlayer);
 		}
-		if (!bBlockOk || FMath::Abs(BlockAdvanceX) > MinAbsX + 0.01f)
+		for (int32 idx = 0; idx < PushChain.Num(); ++idx)
 		{
-			StepBlockHorizontallyWithStairs(Block, WorkingBlockPos, SignedDeltaX, CandidateBlock);
+			FVector StartBlockPos = PushChain[idx]->GetActorLocation();
+			StartBlockPos.Y = PlaneY;
+			if (FMath::Abs(CandidateChainPos[idx].X - StartBlockPos.X) > MinAbsX + 0.01f)
+			{
+				StepBlockHorizontallyWithStairs(PushChain[idx], StartBlockPos, SignedDeltaX, CandidateChainPos[idx], &IgnoredForChain);
+			}
 		}
 
 		// Prevent pulling player backward off a cliff edge while attached.
 		const bool bPlayerSupported = IsPlayerSupportedAtLocation(CandidatePlayer, Block, 45.0f);
-		float DummyResolvedZ = CandidateBlock.Z;
-		bool bShouldTipOff = false;
-		const bool bHasSurface = ResolveBlockSurfaceZ(Block, CandidateBlock, 8.0f, 34.0f, DummyResolvedZ, bShouldTipOff);
+		float DummyResolvedZ = CandidateChainPos[0].Z;
+		bool bHeldShouldTipOff = false;
+		const bool bHeldHasSurface = ResolveBlockSurfaceZ(Block, CandidateChainPos[0], 8.0f, 34.0f, DummyResolvedZ, bHeldShouldTipOff);
 
-		if (!bHasSurface || bShouldTipOff)
+		if (!bHeldHasSurface || bHeldShouldTipOff)
 		{
-			// Block pushed over an upper platform ledge: let block tip forward off edge & drop under gravity while player stays safe!
-			if (bPlayerSupported && FMath::Abs(CandidateBlock.X - WorkingBlockPos.X) > 0.01f)
+			// Held block pushed over an upper platform ledge: let held block tip forward & drop under gravity while player stays safe!
+			if (bPlayerSupported && FMath::Abs(CandidateChainPos[0].X - Block->GetActorLocation().X) > 0.01f)
 			{
-				WorkingBlockPos = CandidateBlock;
+				Block->SetActorLocation(CandidateChainPos[0], false, nullptr, ETeleportType::TeleportPhysics);
 				bMovedAny = true;
 			}
 			bDroppedOverLedge = true;
@@ -1438,29 +1712,135 @@ bool UManipulationComponent::MovePlayerAndHeldBlockByDeltaX(float DesiredDeltaX)
 			{
 				break;
 			}
-			StepPlayerHorizontallyWithStairs(WorkingPlayerPos, SignedDeltaX * Low, Block, CandidatePlayer);
-			StepBlockHorizontallyWithStairs(Block, WorkingBlockPos, SignedDeltaX * Low, CandidateBlock);
+			const float ClampedDeltaX = SignedDeltaX * Low;
+			StepPlayerHorizontallyWithStairs(WorkingPlayerPos, ClampedDeltaX, Block, CandidatePlayer);
+			for (int32 idx = 0; idx < PushChain.Num(); ++idx)
+			{
+				FVector StartBlockPos = PushChain[idx]->GetActorLocation();
+				StartBlockPos.Y = PlaneY;
+				StepBlockHorizontallyWithStairs(PushChain[idx], StartBlockPos, ClampedDeltaX, CandidateChainPos[idx], &IgnoredForChain);
+			}
 		}
 
 		// Maintain safe separation so held cube does not overlap capsule on steep transitions.
-		const FVector RelativeBlockAtOwnerOrigin = Owner->GetActorLocation() + (CandidateBlock - CandidatePlayer);
+		const FVector RelativeBlockAtOwnerOrigin = Owner->GetActorLocation() + (CandidateChainPos[0] - CandidatePlayer);
 		if (DoesBlockOverlapPlayerCapsule(Block, RelativeBlockAtOwnerOrigin))
 		{
 			break;
 		}
 
-		WorkingPlayerPos = CandidatePlayer;
-		WorkingBlockPos = CandidateBlock;
+		// Check if any pushed front block reached a cliff ledge -> advance it onto the overhang so gravity drops it cleanly.
+		bool bAnyFrontChainDropped = false;
+		for (int32 idx = 1; idx < PushChain.Num(); ++idx)
+		{
+			APropertyBlock* FrontGreen = PushChain[idx];
+			float FrontResolvedZ = CandidateChainPos[idx].Z;
+			bool bFrontTipOff = false;
+			if (!ResolveBlockSurfaceZ(FrontGreen, CandidateChainPos[idx], 8.0f, 34.0f, FrontResolvedZ, bFrontTipOff) || bFrontTipOff)
+			{
+				LedgeDroppedChainBlocks.Add(FrontGreen);
+				bAnyFrontChainDropped = true;
+			}
+		}
+
+		const float ChainDeltaZ = CandidateChainPos[0].Z - Block->GetActorLocation().Z;
+		const float ActualStepX = CandidatePlayer.X - WorkingPlayerPos.X;
+
+		// Carry any stacked Green riders resting atop the chain if unobstructed horizontally (stay clear of player & walls).
+		TArray<TPair<APropertyBlock*, FVector>> RiderMoves;
+		for (APropertyBlock* Rider : StackedRiders)
+		{
+			FVector RiderStart = Rider->GetActorLocation();
+			RiderStart.Y = PlaneY;
+
+			// Compute Rider sweep ignoring chain, other riders, and Owner (because Owner moves synchronously with the chain).
+			const FVector HalfExt = Rider->GetBlockDimensions() * 0.5f;
+			FVector SweepExt = HalfExt;
+			SweepExt.Y = FMath::Max(2.0f, HalfExt.Y - 1.0f);
+			SweepExt.Z = FMath::Max(2.0f, HalfExt.Z - 2.0f);
+			FCollisionQueryParams RiderParams(SCENE_QUERY_STAT(RiderCarrySweep), false, Rider);
+			RiderParams.AddIgnoredActor(Owner);
+			for (APropertyBlock* ChainBlock : PushChain)
+			{
+				RiderParams.AddIgnoredActor(ChainBlock);
+			}
+			for (APropertyBlock* OtherRider : StackedRiders)
+			{
+				if (OtherRider != Rider)
+				{
+					RiderParams.AddIgnoredActor(OtherRider);
+				}
+			}
+
+			const FVector RiderDelta(ActualStepX, 0.0f, ChainDeltaZ);
+			TArray<FHitResult> RiderHits;
+			GetWorld()->SweepMultiByChannel(RiderHits, RiderStart, RiderStart + RiderDelta, Rider->GetActorQuat(), ECC_WorldDynamic, FCollisionShape::MakeBox(SweepExt), RiderParams);
+			float RiderFrac = 1.0f;
+			const FVector RiderDeltaNorm = RiderDelta.GetSafeNormal();
+			for (const FHitResult& H : RiderHits)
+			{
+				if (!H.bBlockingHit)
+				{
+					continue;
+				}
+				if (H.bStartPenetrating && FVector::DotProduct(RiderDeltaNorm, H.ImpactNormal) >= -0.02f)
+				{
+					continue;
+				}
+				if (H.bStartPenetrating)
+				{
+					RiderFrac = 0.0f;
+					break;
+				}
+				RiderFrac = FMath::Min(RiderFrac, FMath::Max(0.0f, H.Time - 0.01f));
+			}
+
+			if (RiderFrac > 0.01f)
+			{
+				const FVector RiderCand = RiderStart + RiderDelta * RiderFrac;
+				if (!DoesBlockOverlapPlayerCapsule(Rider, RiderCand + (Owner->GetActorLocation() - CandidatePlayer)))
+				{
+					RiderMoves.Emplace(Rider, RiderCand);
+				}
+			}
+		}
+
+		// Commit substep live to world so subsequent substeps sweep against true positions with zero stale ghost colliders!
+		Owner->SetActorLocation(CandidatePlayer, false, nullptr, ETeleportType::TeleportPhysics);
+		for (int32 idx = 0; idx < PushChain.Num(); ++idx)
+		{
+			PushChain[idx]->SetActorLocation(CandidateChainPos[idx], false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		for (const TPair<APropertyBlock*, FVector>& RM : RiderMoves)
+		{
+			if (IsValid(RM.Key))
+			{
+				RM.Key->SetActorLocation(RM.Value, false, nullptr, ETeleportType::TeleportPhysics);
+			}
+		}
+
 		bMovedAny = true;
+		if (bAnyFrontChainDropped)
+		{
+			break;
+		}
 	}
 
 	if (bMovedAny)
 	{
-		Owner->SetActorLocation(WorkingPlayerPos, false, nullptr, ETeleportType::TeleportPhysics);
-		Block->SetActorLocation(WorkingBlockPos, false, nullptr, ETeleportType::TeleportPhysics);
 		if (ARoomManager* RoomMgr = ARoomManager::FindForWorld(GetWorld()))
 		{
 			RoomMgr->WakeAllGreenBlocksGravity();
+		}
+		else
+		{
+			for (APropertyBlock* MovedBlock : MovedBlocksThisCall)
+			{
+				if (IsValid(MovedBlock) && MovedBlock != Block)
+				{
+					MovedBlock->WakeGravityUpdate();
+				}
+			}
 		}
 		UpdateTargetingFromPlayerCursor();
 	}
