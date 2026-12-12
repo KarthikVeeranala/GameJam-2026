@@ -87,6 +87,34 @@
       "recipe_file": "Campaign/L_Level05.json",
       "planned_entry_tuple": ["Blue", "Red", "Green"],
       "planned_exit_tuple": ["Green", "Blue", "Green"]
+    },
+    {
+      "level_index": 6,
+      "map_name": "L_Level06",
+      "map_path": "/Game/Maps/L_Level06",
+      "room_id": "L06_TheFork",
+      "room_display_name": "Level 06: The Fork",
+      "room_objective": "Ascend to the upper terrace via the Triangle Hold mechanism on the right, or stack Circle onto X to scale the central stone step.",
+      "allowed_properties": ["Red", "Blue", "Green"],
+      "completion_reward_points": 1,
+      "entry_tutorial_id": "",
+      "recipe_file": "Campaign/L_Level06.json",
+      "planned_entry_tuple": ["Green", "Blue", "Green"],
+      "planned_exit_tuple": ["Green", "Blue", "Green"]
+    },
+    {
+      "level_index": 7,
+      "map_name": "L_Level07",
+      "map_path": "/Game/Maps/L_Level07",
+      "room_id": "L07_TheIrreversible",
+      "room_display_name": "Level 07: The Irreversible",
+      "room_objective": "Your first X transformation permanently locks the central bridge. Lock X Blue remotely before breaking barriers to cross directly, or recover via Circle and Stair B.",
+      "allowed_properties": ["Red", "Blue", "Green"],
+      "completion_reward_points": 0,
+      "entry_tutorial_id": "",
+      "recipe_file": "Campaign/L_Level07.json",
+      "planned_entry_tuple": ["Green", "Blue", "Green"],
+      "planned_exit_tuple": ["Red", "Blue", "Green"]
     }
   ]
 }

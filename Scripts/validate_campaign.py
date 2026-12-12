@@ -238,8 +238,18 @@ def _regions_touch_or_stair(r_from: Dict[str, Any], r_to: Dict[str, Any], recipe
     rid0, rid1 = r_from["region_id"], r_to["region_id"]
     if rid0 == rid1:
         return True
-    if abs(r_from["surface_z"] - r_to["surface_z"]) <= 1.0 and not (r_from["max_x"] < r_to["min_x"] - 1.0 or r_to["max_x"] < r_from["min_x"] - 1.0):
-        return True
+    horizontally_adjacent = not (r_from["max_x"] < r_to["min_x"] - 1.0 or r_to["max_x"] < r_from["min_x"] - 1.0)
+    if horizontally_adjacent:
+        dz = abs(r_from["surface_z"] - r_to["surface_z"])
+        if dz <= 1.0:
+            return True
+        if dz <= 125.0 and (
+            r_from.get("kind") == "pocket"
+            or r_to.get("kind") == "pocket"
+            or r_from.get("jump_step_accessible", False)
+            or r_to.get("jump_step_accessible", False)
+        ):
+            return True
     for st in recipe.get("staircases", []):
         if {st.get("from_region"), st.get("to_region")} == {rid0, rid1}:
             return True
@@ -472,6 +482,85 @@ def validate_static_geometry(recipe: Dict[str, Any]) -> Tuple[List[str], List[st
             errors.append(f"Decorative item '{d.get('label')}' must not set collidable=True")
 
     return errors, warnings
+
+
+def _find_stacked_riders(
+    base_id: str,
+    alive_set: set,
+    blocks_by_id: Dict[str, Dict[str, Any]],
+    pos_dict: Dict[str, Tuple[float, float]],
+) -> List[str]:
+    """Return alive blocks resting directly atop base_id (recursively upward)."""
+    riders: List[str] = []
+    frontier = [base_id]
+    seen = {base_id}
+    while frontier:
+        cur = frontier.pop(0)
+        cx, cz = pos_dict[cur]
+        chz = blocks_by_id[cur]["dimensions"][2] * 0.5
+        for oid in alive_set:
+            if oid in seen:
+                continue
+            ox, oz = pos_dict[oid]
+            ohz = blocks_by_id[oid]["dimensions"][2] * 0.5
+            if abs(ox - cx) <= 40.0 and abs((oz - ohz) - (cz + chz)) <= 5.0:
+                seen.add(oid)
+                riders.append(oid)
+                frontier.append(oid)
+    return riders
+
+
+def _stack_top_at_x(
+    stack_x: float,
+    stack_z_base: float,
+    alive_set: set,
+    blocks_by_id: Dict[str, Dict[str, Any]],
+    pos_dict: Dict[str, Tuple[float, float]],
+) -> float:
+    """Measure continuous top Z of alive blocks stacked vertically near stack_x."""
+    cur_top = stack_z_base
+    used: set = set()
+    while True:
+        best_top: Optional[float] = None
+        best_id: Optional[str] = None
+        for bid in alive_set:
+            if bid in used:
+                continue
+            bx, bz = pos_dict[bid]
+            hz = blocks_by_id[bid]["dimensions"][2] * 0.5
+            if abs(bx - stack_x) <= 45.0 and abs((bz - hz) - cur_top) <= 5.0:
+                cand_top = bz + hz
+                if best_top is None or cand_top > best_top:
+                    best_top = cand_top
+                    best_id = bid
+        if best_id is None or best_top is None:
+            break
+        used.add(best_id)
+        cur_top = best_top
+    return cur_top
+
+
+def _compute_drop_zone_pos(
+    dz: Dict[str, Any],
+    bid: str,
+    blocks_by_id: Dict[str, Dict[str, Any]],
+    alive_set: set,
+    pos_dict: Dict[str, Tuple[float, float]],
+) -> Tuple[float, float]:
+    """Compute final (x, z) for block bid pushed off dz, stacking onto a base block if present."""
+    hz = blocks_by_id[bid]["dimensions"][2] * 0.5
+    rng = dz.get("stack_if_base_within_x")
+    if rng:
+        x0, x1 = float(rng[0]), float(rng[1])
+        base_floor_z = float(dz.get("stack_base_floor_z", 0.0))
+        for oid in sorted(alive_set):
+            if oid == bid:
+                continue
+            ox, oz = pos_dict[oid]
+            ohz = blocks_by_id[oid]["dimensions"][2] * 0.5
+            if x0 <= ox <= x1 and abs((oz - ohz) - base_floor_z) <= 5.0:
+                return (ox, oz + ohz + hz)
+    return (float(dz["target_x"]), float(dz["target_z"]))
 
 
 def validate_room_model(
@@ -726,6 +815,71 @@ def validate_room_model(
                 cur_region = step["target_region"]
                 cur_xz = (float(step["x"]), float(step["z"]))
 
+            elif act == "stack_drop_to_stack":
+                bid = step["target_block_id"]
+                base_id = step["base_block_id"]
+                if bid not in alive_ids or _effective_prop(bid, g_props, locked_props, blocks_by_id) != "Green":
+                    wt_ok = False
+                    wt_errs.append(f"Step {step_idx}: {bid} not alive/Green for stack_drop_to_stack")
+                    break
+                if base_id not in alive_ids:
+                    wt_ok = False
+                    wt_errs.append(f"Step {step_idx}: base {base_id} not alive")
+                    break
+                bx, bz = block_positions[base_id]
+                bhz = blocks_by_id[base_id]["dimensions"][2] * 0.5
+                hz = blocks_by_id[bid]["dimensions"][2] * 0.5
+                block_positions[bid] = (bx, bz + bhz + hz)
+                if held_block_id == bid:
+                    held_block_id = None
+                if "player_x" in step and "player_z" in step:
+                    cur_xz = (float(step["player_x"]), float(step["player_z"]))
+
+            elif act == "pull_stack_to":
+                bid = step["target_block_id"]
+                if held_block_id != bid:
+                    wt_ok = False
+                    wt_errs.append(f"Step {step_idx}: {bid} is not held for pull_stack_to")
+                    break
+                tx, tz = float(step["target_x"]), float(step["target_z"])
+                bx0, bz0 = block_positions[bid]
+                dx, dz_shift = tx - bx0, tz - bz0
+                riders = _find_stacked_riders(bid, alive_ids, blocks_by_id, block_positions)
+                for r_id in riders:
+                    if _effective_prop(r_id, g_props, locked_props, blocks_by_id) != "Green":
+                        wt_ok = False
+                        wt_errs.append(f"Step {step_idx}: stacked rider {r_id} must be Green to move cleanly")
+                        break
+                if not wt_ok:
+                    break
+                for r_id in riders:
+                    rx, rz = block_positions[r_id]
+                    block_positions[r_id] = (rx + dx, rz + dz_shift)
+                side_sign = -1.0 if cur_xz[0] < bx0 else 1.0
+                hx = blocks_by_id[bid]["dimensions"][0] * 0.5
+                new_px = tx + side_sign * (hx + CAPSULE_RADIUS + 2.0)
+                block_positions[bid] = (tx, tz)
+                cur_xz = (new_px, tz + 42.0)
+
+            elif act == "climb_stack_to":
+                sa_match = None
+                for sa in recipe.get("stack_ascents", []):
+                    if sa.get("step_region") == cur_region and sa.get("to_region") == step["target_region"]:
+                        sa_match = sa
+                        break
+                if not sa_match:
+                    wt_ok = False
+                    wt_errs.append(f"Step {step_idx}: no stack_ascent from {cur_region} to {step['target_region']}")
+                    break
+                top_z = _stack_top_at_x(float(sa_match["stack_x"]), float(sa_match.get("stack_z_base", 0.0)), alive_ids, blocks_by_id, block_positions)
+                req_top = float(sa_match.get("stack_z_base", 0.0)) + float(sa_match["required_stack_height"])
+                if top_z + 1e-3 < req_top:
+                    wt_ok = False
+                    wt_errs.append(f"Step {step_idx}: stack top Z={top_z:.1f} < required {req_top:.1f}")
+                    break
+                cur_region = step["target_region"]
+                cur_xz = (float(step["x"]), float(step["z"]))
+
             elif act == "enter_exit":
                 if not _is_region_traversable(regions_by_id[exit_region], g_props, locked_props, blocks_by_id, alive_ids, open_gates, block_positions) or cur_region != exit_region:
                     wt_ok = False
@@ -828,6 +982,14 @@ def validate_room_model(
                     if r_cur["min_x"] <= px <= r_cur["max_x"] and abs(r_cur["surface_z"] - pz) <= 5.0:
                         push_next((reg_id, g_tup, alive_fs, pos_tup, locked_fs, frozenset(set(latched_fs) | {pl["plate_id"]}), timed_fs), cost)
 
+            # 0-cost stack-assisted ascents
+            for sa in recipe.get("stack_ascents", []):
+                if reg_id == sa.get("step_region") or reg_id == sa.get("from_region"):
+                    top_z = _stack_top_at_x(float(sa["stack_x"]), float(sa.get("stack_z_base", 0.0)), alive_set, blocks_by_id, pos_dict)
+                    req_top = float(sa.get("stack_z_base", 0.0)) + float(sa["required_stack_height"])
+                    if top_z + 1e-3 >= req_top and _is_region_traversable(regions_by_id[sa["to_region"]], g_props, locked_dict, blocks_by_id, alive_set, open_gates, pos_dict):
+                        push_next((sa["to_region"], g_tup, alive_fs, pos_tup, locked_fs, latched_fs, timed_fs), cost)
+
             # Sample player positions in r_cur for laser checks
             rx0 = r_cur["min_x"] + CAPSULE_RADIUS
             rx1 = r_cur["max_x"] - CAPSULE_RADIUS
@@ -845,10 +1007,26 @@ def validate_room_model(
                 b_grp = blk["group"]
                 b_prop = _effective_prop(bid, g_props, locked_dict, blocks_by_id)
 
-                # Green push/pull along connected floor/inclined staircase component onto Hold/Latch/Timed plates or declared drop zones
-                if b_prop == "Green" and blk["dimensions"][0] <= 120.0:
+                # Green push/pull along connected floor/inclined staircase component onto Hold/Latch/Timed plates, push_targets, or drop_zones
+                if b_prop == "Green" and blk["dimensions"][0] <= 200.0:
                     blk_reg_id = _player_region_at_xz(recipe["regions"], bx, bz - blk["dimensions"][2] * 0.5)
                     if blk_reg_id in walk_comp:
+                        riders = _find_stacked_riders(bid, alive_set, blocks_by_id, pos_dict)
+                        movable_riders = [r_id for r_id in riders if _effective_prop(r_id, g_props, locked_dict, blocks_by_id) == "Green"]
+                        if len(movable_riders) == len(riders):
+                            for pt in recipe.get("push_targets", []):
+                                pt_reg = pt.get("region_id")
+                                if pt_reg in walk_comp:
+                                    tx, tz = float(pt["target_x"]), float(pt["target_z"])
+                                    dx, dz_shift = tx - bx, tz - bz
+                                    new_pos_dict = dict(pos_dict)
+                                    new_pos_dict[bid] = (tx, tz)
+                                    for r_id in riders:
+                                        rx, rz = pos_dict[r_id]
+                                        new_pos_dict[r_id] = (rx + dx, rz + dz_shift)
+                                    new_pos_tup = tuple((k, new_pos_dict[k]) for k in block_ids_sorted)
+                                    push_next((reg_id, g_tup, alive_fs, new_pos_tup, locked_fs, latched_fs, timed_fs), cost)
+
                         for pl in recipe.get("plates", []):
                             pl_x, _, pl_z = pl["surface_pos"]
                             pl_reg_id = _player_region_at_xz(recipe["regions"], pl_x, pl_z)
@@ -886,9 +1064,9 @@ def validate_room_model(
                                 push_next((reg_id, g_tup, alive_fs, new_pos_tup, locked_fs, latched_fs, next_timed_fs), cost)
 
                         for dz in recipe.get("drop_zones", []):
-                            if dz.get("from_region") in walk_comp:
+                            if dz.get("from_region") in walk_comp and blk_reg_id == dz.get("from_region"):
                                 new_pos_dict = dict(pos_dict)
-                                new_pos_dict[bid] = (float(dz["target_x"]), float(dz["target_z"]))
+                                new_pos_dict[bid] = _compute_drop_zone_pos(dz, bid, blocks_by_id, alive_set, pos_dict)
                                 new_pos_tup = tuple((k, new_pos_dict[k]) for k in block_ids_sorted)
                                 push_next((reg_id, g_tup, alive_fs, new_pos_tup, locked_fs, latched_fs, timed_fs), cost)
 
