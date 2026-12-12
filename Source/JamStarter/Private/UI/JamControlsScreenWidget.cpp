@@ -41,15 +41,10 @@ void UJamControlsScreenWidget::NativeConstruct()
 
 FReply UJamControlsScreenWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
-	if (InKeyEvent.GetKey() == EKeys::Escape)
+	if (InKeyEvent.GetKey() == EKeys::Escape && !InKeyEvent.IsRepeat())
 	{
-		// Only handle Back in non-paused menu contexts where IA_Pause is not active, or notify host cleanly.
-		const UWorld* World = GetWorld();
-		if (World && !UGameplayStatics::IsGamePaused(World))
-		{
-			HandleBackClicked();
-			return FReply::Handled();
-		}
+		HandleBackClicked();
+		return FReply::Handled();
 	}
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
 }

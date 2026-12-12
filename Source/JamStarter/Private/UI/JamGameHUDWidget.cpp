@@ -20,6 +20,8 @@
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "Input/Events.h"
+#include "InputCoreTypes.h"
 #include "Player/JamPuzzleCharacter.h"
 #include "Player/JamPuzzlePlayerController.h"
 #include "Player/ManipulationComponent.h"
@@ -54,6 +56,7 @@ void UJamGameHUDWidget::NativePreConstruct()
 void UJamGameHUDWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	SetIsFocusable(true);
 
 	ApplyPresentationDefaults();
 
@@ -188,6 +191,54 @@ void UJamGameHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 	{
 		UpdateProjectedPromptPosition();
 	}
+}
+
+FReply UJamGameHUDWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
+{
+	if (InKeyEvent.GetKey() == EKeys::Escape && !InKeyEvent.IsRepeat())
+	{
+		if (PauseMenuWidget && PauseMenuWidget->GetVisibility() == ESlateVisibility::Visible)
+		{
+			if (PauseMenuWidget->IsControlsSubScreenOpen())
+			{
+				PauseMenuWidget->ShowControlsSubScreen(false);
+				return FReply::Handled();
+			}
+			if (PauseMenuWidget->IsConfirmAbandonOpen())
+			{
+				PauseMenuWidget->ShowConfirmAbandonDialog(false);
+				return FReply::Handled();
+			}
+			HandleModalResumeClicked();
+			return FReply::Handled();
+		}
+	}
+	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
+}
+
+FReply UJamGameHUDWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	if (Border_ModalBackdrop && Border_ModalBackdrop->GetVisibility() == ESlateVisibility::Visible)
+	{
+		if (PauseMenuWidget && PauseMenuWidget->GetVisibility() == ESlateVisibility::Visible)
+		{
+			PauseMenuWidget->FocusInitialButton();
+		}
+		else if (FailureScreenWidget && FailureScreenWidget->GetVisibility() == ESlateVisibility::Visible)
+		{
+			FailureScreenWidget->FocusInitialButton();
+		}
+		else if (RoomCompleteScreenWidget && RoomCompleteScreenWidget->GetVisibility() == ESlateVisibility::Visible)
+		{
+			RoomCompleteScreenWidget->FocusInitialButton();
+		}
+		else if (CampaignCompleteScreenWidget && CampaignCompleteScreenWidget->GetVisibility() == ESlateVisibility::Visible)
+		{
+			CampaignCompleteScreenWidget->FocusInitialButton();
+		}
+		return FReply::Handled();
+	}
+	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
 }
 
 void UJamGameHUDWidget::ApplyPresentationDefaults()

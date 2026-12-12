@@ -2,6 +2,8 @@
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
+#include "Input/Events.h"
+#include "InputCoreTypes.h"
 #include "UI/JamControlsScreenWidget.h"
 #include "UI/JamUIPresentationHelpers.h"
 
@@ -61,6 +63,26 @@ void UJamPauseMenuWidget::NativeDestruct()
 		ControlsScreenHost->OnControlsClosed.RemoveDynamic(this, &UJamPauseMenuWidget::HandleControlsClosed);
 	}
 	Super::NativeDestruct();
+}
+
+FReply UJamPauseMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
+{
+	if (InKeyEvent.GetKey() == EKeys::Escape && !InKeyEvent.IsRepeat())
+	{
+		if (IsControlsSubScreenOpen())
+		{
+			ShowControlsSubScreen(false);
+			return FReply::Handled();
+		}
+		if (IsConfirmAbandonOpen())
+		{
+			ShowConfirmAbandonDialog(false);
+			return FReply::Handled();
+		}
+		HandleResumeClicked();
+		return FReply::Handled();
+	}
+	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
 }
 
 void UJamPauseMenuWidget::ApplyPresentationDefaults()

@@ -67,9 +67,13 @@ void UJamMainMenuWidget::NativeDestruct()
 
 FReply UJamMainMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
-	if (InKeyEvent.GetKey() == EKeys::Escape && IsControlsScreenOpen())
+	if (InKeyEvent.GetKey() == EKeys::Escape)
 	{
-		ShowControlsScreen(false);
+		if (!InKeyEvent.IsRepeat() && IsControlsScreenOpen())
+		{
+			ShowControlsScreen(false);
+		}
+		// Never quit or pass Esc through from root Main Menu.
 		return FReply::Handled();
 	}
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);

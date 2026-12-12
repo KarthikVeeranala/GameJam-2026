@@ -20,6 +20,9 @@
 #include "Player/JamPuzzlePlayerController.h"
 #include "Player/ManipulationComponent.h"
 #include "Slate/SlateBrushAsset.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Input/Events.h"
+#include "InputCoreTypes.h"
 #include "UnrealClient.h"
 #include "UI/JamCampaignCompleteScreenWidget.h"
 #include "UI/JamControlsScreenWidget.h"
@@ -518,8 +521,20 @@ bool FUI3MenuFlowStepCommand::Update()
 			{
 				return false;
 			}
-			// Close via Controls delegate (Main Menu -> Controls -> Return)
-			if (MenuWidget->ControlsScreenHost)
+			// Verify Esc closes Controls back to Main Menu cleanly without quitting
+			if (FSlateApplication::IsInitialized())
+			{
+				const FKeyEvent EscDown(EKeys::Escape, FModifierKeysState(), 0, false, 0, 0);
+				const FKeyEvent EscUp(EKeys::Escape, FModifierKeysState(), 0, false, 0, 0);
+				FSlateApplication::Get().ProcessKeyDownEvent(EscDown);
+				FSlateApplication::Get().ProcessKeyUpEvent(EscUp);
+				Test->TestFalse(TEXT("Esc closed Controls back to Main Menu"), MenuWidget->IsControlsScreenOpen());
+				// Pressing Esc again on root Main Menu stays cleanly in Main Menu
+				FSlateApplication::Get().ProcessKeyDownEvent(EscDown);
+				FSlateApplication::Get().ProcessKeyUpEvent(EscUp);
+				Test->TestFalse(TEXT("Root Main Menu Esc leaves Controls closed and stays active"), MenuWidget->IsControlsScreenOpen());
+			}
+			else if (MenuWidget->ControlsScreenHost)
 			{
 				MenuWidget->ControlsScreenHost->OnControlsClosed.Broadcast();
 			}
@@ -602,12 +617,19 @@ bool FUI3MenuFlowStepCommand::Update()
 			{
 				return false;
 			}
-			if (PauseW->ControlsScreenHost)
+			if (FSlateApplication::IsInitialized())
+			{
+				const FKeyEvent EscDown(EKeys::Escape, FModifierKeysState(), 0, false, 0, 0);
+				const FKeyEvent EscUp(EKeys::Escape, FModifierKeysState(), 0, false, 0, 0);
+				FSlateApplication::Get().ProcessKeyDownEvent(EscDown);
+				FSlateApplication::Get().ProcessKeyUpEvent(EscUp);
+			}
+			else if (PauseW->ControlsScreenHost)
 			{
 				PauseW->ControlsScreenHost->OnControlsClosed.Broadcast();
 			}
-			Test->TestFalse(TEXT("Controls closed inside Pause"), PauseW->IsControlsSubScreenOpen());
-			Test->TestTrue(TEXT("Closing Controls keeps game paused"), PC->IsGamePausedState());
+			Test->TestFalse(TEXT("Esc closed Controls inside Pause"), PauseW->IsControlsSubScreenOpen());
+			Test->TestTrue(TEXT("Esc closing Pause->Controls keeps game paused"), PC->IsGamePausedState());
 
 			PauseW->ShowConfirmAbandonDialog(true);
 			Test->TestTrue(TEXT("Abandon confirmation visible before leaving run"), PauseW->IsConfirmAbandonOpen());
@@ -620,8 +642,25 @@ bool FUI3MenuFlowStepCommand::Update()
 			{
 				return false;
 			}
-			PauseW->ShowConfirmAbandonDialog(false);
-			Test->TestTrue(TEXT("Resume closes Pause & clears input block"), PC->RequestResumeGame());
+			if (FSlateApplication::IsInitialized())
+			{
+				const FKeyEvent EscDown(EKeys::Escape, FModifierKeysState(), 0, false, 0, 0);
+				const FKeyEvent EscUp(EKeys::Escape, FModifierKeysState(), 0, false, 0, 0);
+				FSlateApplication::Get().ProcessKeyDownEvent(EscDown);
+				FSlateApplication::Get().ProcessKeyUpEvent(EscUp);
+				Test->TestFalse(TEXT("Esc cancelled Abandon confirmation"), PauseW->IsConfirmAbandonOpen());
+				Test->TestTrue(TEXT("Cancelling Abandon via Esc keeps game paused"), PC->IsGamePausedState());
+
+				// Pressing Esc again on Root Pause Menu resumes gameplay cleanly via IA_Pause
+				FSlateApplication::Get().ProcessKeyDownEvent(EscDown);
+				FSlateApplication::Get().ProcessKeyUpEvent(EscUp);
+				Test->TestFalse(TEXT("Root Pause Esc resumes gameplay"), PC->IsGamePausedState());
+			}
+			else
+			{
+				PauseW->ShowConfirmAbandonDialog(false);
+				Test->TestTrue(TEXT("Resume closes Pause & clears input block"), PC->RequestResumeGame());
+			}
 			Test->TestFalse(TEXT("Gameplay input unlocked after Resume"), PC->IsGameplayInputBlocked());
 
 			// Pause -> Retry test (verify points spent before Pause restore cleanly)
@@ -851,6 +890,52 @@ bool FJamUI3ConfigurableMenuPresentationTest::RunTest(const FString& Parameters)
 	FailW->ApplyPresentationDefaults();
 	TestEqual(TEXT("Custom failure heading applied"), FailW->Txt_FailureHeading->GetText().ToString(), FString(TEXT("CUSTOM FAIL HEADING")));
 	TestEqual(TEXT("FailureIcon visible when set"), FailW->Img_FailureIcon->GetVisibility(), ESlateVisibility::HitTestInvisible);
+
+	// Escape navigation hierarchy verification (MainMenu Controls -> MainMenu, Root MainMenu no-op, Pause Controls -> Pause, Abandon -> Pause, Root Pause -> Unhandled for IA_Pause)
+	UClass* PauseCls = LoadClass<UJamPauseMenuWidget>(nullptr, TEXT("/Game/UI/Widgets/Menus/WBP_PauseMenu.WBP_PauseMenu_C"));
+	TestNotNull(TEXT("WBP_PauseMenu loads"), PauseCls);
+	if (!PauseCls)
+	{
+		return false;
+	}
+	UJamPauseMenuWidget* PauseW = CreateWidget<UJamPauseMenuWidget>(World, PauseCls);
+	TestNotNull(TEXT("CreateWidget PauseMenu"), PauseW);
+	if (!PauseW)
+	{
+		return false;
+	}
+
+	// Build Slate widgets & trigger NativeConstruct BEFORE testing interactive Esc transitions
+	TSharedRef<SWidget> MenuSlate = MenuW->TakeWidget();
+	TSharedRef<SWidget> PauseSlate = PauseW->TakeWidget();
+	TSharedPtr<SWidget> MenuCtrlSlate = MenuW->ControlsScreenHost ? MenuW->ControlsScreenHost->TakeWidget() : TSharedPtr<SWidget>();
+	TSharedPtr<SWidget> PauseCtrlSlate = PauseW->ControlsScreenHost ? PauseW->ControlsScreenHost->TakeWidget() : TSharedPtr<SWidget>();
+
+	const FKeyEvent EscEvent(EKeys::Escape, FModifierKeysState(), 0, false, 0, 0);
+	MenuW->ShowControlsScreen(true);
+	if (MenuCtrlSlate.IsValid())
+	{
+		const FReply CtrlEscReply = MenuCtrlSlate->OnKeyDown(FGeometry(), EscEvent);
+		TestTrue(TEXT("ControlsScreen handles Esc"), CtrlEscReply.IsEventHandled());
+		TestFalse(TEXT("Esc closes MainMenu Controls cleanly"), MenuW->IsControlsScreenOpen());
+	}
+	const FReply RootMainEscReply = MenuSlate->OnKeyDown(FGeometry(), EscEvent);
+	TestTrue(TEXT("Root MainMenu swallows Esc safely without quitting"), RootMainEscReply.IsEventHandled());
+
+	PauseW->ShowControlsSubScreen(true);
+	if (PauseCtrlSlate.IsValid())
+	{
+		const FReply PauseCtrlEscReply = PauseCtrlSlate->OnKeyDown(FGeometry(), EscEvent);
+		TestTrue(TEXT("Pause ControlsScreen handles Esc"), PauseCtrlEscReply.IsEventHandled());
+		TestFalse(TEXT("Esc closes Pause Controls cleanly"), PauseW->IsControlsSubScreenOpen());
+	}
+	PauseW->ShowConfirmAbandonDialog(true);
+	const FReply AbandonEscReply = PauseSlate->OnKeyDown(FGeometry(), EscEvent);
+	TestTrue(TEXT("Pause ConfirmAbandon handles Esc"), AbandonEscReply.IsEventHandled());
+	TestFalse(TEXT("Esc cancels Abandon confirmation cleanly"), PauseW->IsConfirmAbandonOpen());
+
+	const FReply RootPauseEscReply = PauseSlate->OnKeyDown(FGeometry(), EscEvent);
+	TestTrue(TEXT("Root Pause handles Esc cleanly to request authoritative Resume without double-toggling"), RootPauseEscReply.IsEventHandled());
 
 	return true;
 }
