@@ -19,6 +19,7 @@
 #include "Player/JamPuzzlePlayerController.h"
 #include "Player/ManipulationComponent.h"
 #include "Slate/SlateBrushAsset.h"
+#include "UnrealClient.h"
 #include "UI/JamFallbackHUDWidget.h"
 #include "UI/JamGameHUDWidget.h"
 #include "UI/JamGroupStatusWidget.h"
@@ -50,7 +51,7 @@ class FUI2BProductionHUDStepCommand : public IAutomationLatentCommand
 {
 public:
 	FUI2BProductionHUDStepCommand(FAutomationTestBase* InTest, int32 InStep)
-		: Test(InTest), Step(InStep), Ticks(0)
+		: Test(InTest), Step(InStep), Ticks(0), bShotDone(false), ShotTicks(0)
 	{
 	}
 	virtual bool Update() override;
@@ -59,6 +60,8 @@ private:
 	FAutomationTestBase* Test;
 	int32 Step;
 	int32 Ticks;
+	bool bShotDone;
+	int32 ShotTicks;
 };
 
 bool FUI2BProductionHUDStepCommand::Update()
@@ -159,6 +162,25 @@ bool FUI2BProductionHUDStepCommand::Update()
 		UTextBlock* TxtPvTarget = Cast<UTextBlock>(HUD->GetWidgetFromName(TEXT("Txt_PreviewTarget")));
 		UTextBlock* TxtPvTrans = Cast<UTextBlock>(HUD->GetWidgetFromName(TEXT("Txt_PreviewTransition")));
 		UTextBlock* TxtPvDet = Cast<UTextBlock>(HUD->GetWidgetFromName(TEXT("Txt_PreviewDetails")));
+
+		const FString ShotDir = FPlatformMisc::GetEnvironmentVariable(TEXT("JAM_UI_SHOT_DIR"));
+		if (!ShotDir.IsEmpty() && !bShotDone)
+		{
+			if (GEngine && ShotTicks == 0)
+			{
+				GEngine->Exec(World, TEXT("DisableAllScreenMessages"));
+			}
+			++ShotTicks;
+			if (ShotTicks == 10)
+			{
+				FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotDir, TEXT("ui2b_genuine_viewport.png")), true, false);
+			}
+			if (ShotTicks >= 25)
+			{
+				bShotDone = true;
+			}
+			return false;
+		}
 
 		Test->TestEqual(TEXT("Preview panel visible"), BorderPreview->GetVisibility(), ESlateVisibility::SelfHitTestInvisible);
 		Test->TestEqual(TEXT("Preview target Group X"), TxtPvTarget->GetText().ToString(), FString(TEXT("TARGET: GROUP X")));
@@ -265,7 +287,7 @@ bool FUI2BProductionHUDStepCommand::Update()
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FJamProductionHUDRuntimeAndLifecycleTest,
 	"JamStarter.UI2B.ProductionHUDRuntimeAndLifecycle",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
 bool FJamProductionHUDRuntimeAndLifecycleTest::RunTest(const FString& Parameters)
 {

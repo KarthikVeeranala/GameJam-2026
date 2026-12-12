@@ -184,6 +184,26 @@ def ensure_modal_overlay_in_hud(asset_sub, hud_wbp):
     unreal.log("[UI2B_MODAL] Added provisional modal overlay inside WBP_GameHUD")
 
 
+def fix_room_title_responsive_wrap(asset_sub, hud_wbp):
+    eul = unreal.EditorUtilityLibrary
+    size_box = eul.find_source_widget_by_name(hud_wbp, unreal.Name("SizeBox_TopLeftRoom"))
+    txt_name = eul.find_source_widget_by_name(hud_wbp, unreal.Name("Txt_RoomName"))
+    if size_box:
+        size_box.set_max_desired_width(440.0)
+    if txt_name:
+        txt_name.set_editor_property("auto_wrap_text", True)
+        hslot = unreal.HorizontalBoxSlot.cast(txt_name.get_editor_property("slot"))
+        if hslot:
+            ss = unreal.SlateChildSize()
+            ss.set_editor_property("size_rule", unreal.SlateSizeRule.FILL)
+            ss.set_editor_property("value", 1.0)
+            hslot.set_size(ss)
+            hslot.set_horizontal_alignment(unreal.HorizontalAlignment.H_ALIGN_FILL)
+    unreal.BlueprintEditorLibrary.compile_blueprint(hud_wbp)
+    asset_sub.save_asset("/Game/UI/Widgets/HUD/WBP_GameHUD", only_if_is_dirty=False)
+    unreal.log("[UI2B_WRAP] Applied responsive wrapping to SizeBox_TopLeftRoom / Txt_RoomName in WBP_GameHUD")
+
+
 def main():
     asset_sub = unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
     bel = unreal.BlueprintEditorLibrary
@@ -232,6 +252,7 @@ def main():
         ],
     )
     ensure_modal_overlay_in_hud(asset_sub, hud_wbp)
+    fix_room_title_responsive_wrap(asset_sub, hud_wbp)
 
     # Assign WBP_GameHUD to BP_JamPuzzlePlayerController::GameplayHUDWidgetClass ONLY
     pc_bp_path = "/Game/Core/Blueprints/BP_JamPuzzlePlayerController"

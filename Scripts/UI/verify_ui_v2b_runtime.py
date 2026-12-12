@@ -11,7 +11,10 @@ import os
 import shutil
 import unreal
 
-OUT_DIR = r"C:\Users\bhupa\.gemini\antigravity\brain\3c7e6654-74be-475f-a24c-3e750fbba242\ui2b_shots"
+OUT_DIR = os.environ.get(
+    "UI2B_SHOT_DIR",
+    r"C:\Users\bhupa\.gemini\antigravity\brain\3c7e6654-74be-475f-a24c-3e750fbba242\ui2b_shots",
+)
 SHOT_STAGE = r"C:\GAMEJAM_2026\Projects\JamStarter_UI\Saved\Screenshots\WindowsEditor"
 os.makedirs(OUT_DIR, exist_ok=True)
 for old in glob.glob(os.path.join(SHOT_STAGE, "*.png")):

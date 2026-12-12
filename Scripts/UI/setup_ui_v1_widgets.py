@@ -547,7 +547,7 @@ def build_game_hud_wbp(asset_sub, asset_tools, brushes, chip_wbp, slot_wbp, prom
     # A. Top-Left: Compact Room Info + Linked Groups Panel (slightly compact per UI.2)
     # -------------------------------------------------------------------------
     tl_size = add_w(wbp, unreal.SizeBox, "SizeBox_TopLeftRoom", "RootCanvas")
-    tl_size.set_max_desired_width(400.0)
+    tl_size.set_max_desired_width(440.0)
     tl_size.set_editor_property("visibility", unreal.SlateVisibility.SELF_HIT_TEST_INVISIBLE)
     set_canvas_slot(tl_size, make_anchors(0.0, 0.0), pos=(22.0, 18.0), alignment=(0.0, 0.0), auto_size=True, z=10)
 
@@ -569,8 +569,8 @@ def build_game_hud_wbp(asset_sub, asset_tools, brushes, chip_wbp, slot_wbp, prom
     set_box_slot(txt_room_num, padding=(0, 0, 10, 0))
 
     txt_room_name = add_w(wbp, unreal.TextBlock, "Txt_RoomName", "HBox_RoomTitle")
-    style_text(txt_room_name, "FIRST CONTACT", 12, "Bold", ink_muted)
-    set_box_slot(txt_room_name, padding=(0, 1, 0, 0))
+    style_text(txt_room_name, "FIRST CONTACT", 12, "Bold", ink_muted, wrap=True)
+    set_box_slot(txt_room_name, padding=(0, 1, 0, 0), fill_rule=unreal.SlateSizeRule.FILL)
 
     txt_obj = add_w(wbp, unreal.TextBlock, "Txt_RoomObjective", "VBox_RoomInfo")
     style_text(txt_obj, "Objective: Restore the bridge and reach the exit.", 11, "Regular", ink_muted, wrap=True)
