@@ -1,139 +1,138 @@
-# Small Beginnings (Respawn Game Jam 2026)
+# SMALL BEGINNINGS
 
-A 2.5D systemic architectural puzzle-platformer built in **Unreal Engine 5.7.4** around the theme **"SMALL BEGINNINGS"** (*"Something small sets something bigger in motion."*).
+*And still, we begin.*
 
-Explore eight sunlit cut-limestone puzzle chambers (**Chambers 00–07**) as a small dormant automaton awakening into an abandoned ancient sanctuary. Alter linked matter groups (**X**, **△**, **○**) using limited Resonance Energy—making every group **Red (Dissolution)**, **Blue (Stability)**, or **Green (Mobility)**—to solve interlocking spatial and mechanical puzzles.
+![Small Beginnings Main Menu](Docs/Screenshots/01_main_menu.png)
 
----
-
-## Repository Visibility & Access
-
-- **URL:** `https://github.com/KarthikVeeranala/GameJam-2026`
-- **Current Visibility:** **PUBLIC** (intentional for teammate onboarding).
-- **Important:** Public **read** access does **not** grant **push** permissions. Developer 2 must still be invited as a repository collaborator (*Settings → Collaborators → Add people*) before pushing branches.
-
----
-
-## Documentation Source of Truth
-
-- **Shared Team Source of Truth:** This repository's [README.md](README.md), [AGENTS.md](AGENTS.md), and [Docs/](Docs/) directory are the authoritative source of truth for team-wide decisions, workflow, asset rules, and collaboration boundaries.
-- Machine-specific readiness logs and private AI review histories remain local to each developer's personal workspace outside Git.
-
-### Shared Documentation Index
-- [AGENTS.md](AGENTS.md) — Shared rules for both developers' AI agents
-- [Docs/Project_Status.md](Docs/Project_Status.md) — Current baseline, verified checks, and pending onboarding items
-- [Docs/UE5_7_4_Setup_Guide.md](Docs/UE5_7_4_Setup_Guide.md) — Engine baseline, project configuration, and packaging commands
-- [Docs/Developer2_Unreal_Quickstart.md](Docs/Developer2_Unreal_Quickstart.md) — Beginner-friendly UE 5.7.4 workflow (importing, materials, UMG, audio)
-- [Docs/Git_Workflow.md](Docs/Git_Workflow.md) — Git, Git LFS, branch strategy, and binary asset isolation
-- [Docs/AI_Collaboration_Protocol.md](Docs/AI_Collaboration_Protocol.md) — Pre-implementation explanation gate and AI collaboration rules
-- [Docs/Game_Jam_48h_Workflow.md](Docs/Game_Jam_48h_Workflow.md) — 48-hour jam production timeline and testing checklist
-- [Docs/Game_Design.md](Docs/Game_Design.md) — Living gameplay rules and scope
-- [Docs/Technical_Architecture.md](Docs/Technical_Architecture.md) — Proposed runtime architecture, offline validation and editor-time construction
-- [Docs/Level_Design.md](Docs/Level_Design.md) — Human-authored room briefs and validation evidence
-- [Docs/Decision_History.md](Docs/Decision_History.md) — Decision provenance and open questions
-- [GDD v0.8 PDF](Docs/Small_Beginnings_GDD_v0.8.pdf) and [Architecture v0.1 PDF](Docs/Game_Architecture.pdf) — historical design snapshots; living Markdown owns current project specifics
-- [Docs/Game_Design_Template.md](Docs/Game_Design_Template.md) — Generic blank template (reference only; do not create another project-specific GDD)
-- [Docs/Asset_Sources.md](Docs/Asset_Sources.md) — Curated CC0/Fab/Royalty-free 3D, audio, UI, and VFX sources
-- [Docs/Licenses.md](Docs/Licenses.md) — License reference and jam attribution log
+| Field | Details |
+|---|---|
+| **Event** | Game Jam Hyderabad 2026 (Respawn Game Jam 2026) |
+| **Theme** | **SMALL BEGINNINGS** — *"Something small sets something bigger in motion."* |
+| **Genre** | Atmospheric 2.5D Systemic Architectural Puzzle-Platformer |
+| **Engine** | Unreal Engine `5.7.4` (C++ & Native UMG) |
+| **Platform** | Windows PC (`Win64`, DirectX 12 SM6 + DX11 SM5 fallback, offline single-player) |
+| **Development** | 48-Hour Game Jam (`Dec 11–13, 2026`) |
 
 ---
 
-## What Is in This Repository
+## About the Game
 
-- `JamStarter.uproject` — Unreal project descriptor (**UE 5.7.4**, `JamStarter` Runtime module, `AndroidFileServer` disabled for Windows PC target)
-- `Source/` — Minimal C++ module (`Core`, `CoreUObject`, `Engine`, `InputCore`, `EnhancedInput`) and `AJamStarterGameModeBase`
-- `Content/Levels/Blank_Empty.umap` — Starter level (tracked via Git LFS)
-- `Config/` — Project settings tuned for Windows PC (DX12 SM6 + DX11 SM5 fallback, Enhanced Input defaults, `4 GB VRAM` scalability baseline)
-- `.gitignore` — Excludes generated IDE/Unreal folders (`Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/`, `Build/`, etc.)
-- `.gitattributes` — Tracks `.uasset`, `.umap`, and art/audio binaries via Git LFS
+Deep within the sunlit limestone ruins of a forgotten sanctuary, a small experimental automaton awakens with a single resonance emitter. Across **eight interconnected architectural chambers** (`Chambers 00–07`), every choice carries weight: transforming the physical property of **one** block instantly rewrites every linked sibling sharing its symbol—and those consequences echo forward from room to room.
 
-No packaged builds, generated folders, credentials, or theme-specific gameplay are committed; historical PDF references may contain machine-specific paths, while local logs remain outside Git.
+*Small Beginnings* pairs minimalist 2.5D platforming with deterministic systemic puzzle design, limited **Resonance Energy**, permanent matter locking, and quiet narrative cinematics culminating on the outer terrace.
 
 ---
 
-## Read Before Using AI
+## Theme Interpretation: *SMALL BEGINNINGS*
 
-Understand every task before requesting implementation help. For major tasks, agree on:
-
-1. **What** is being built and **why** the game needs it.
-2. **How** it works technically in UE 5.7.4.
-3. **Which** Unreal systems, files, and dependencies are involved.
-4. **Who** owns each shared asset or level.
-5. **The manual acceptance test** that proves it works.
-
-AI can assist with explanation, planning, and implementation, but humans own design decisions, integration, and final review. See [AGENTS.md](AGENTS.md) and [Docs/AI_Collaboration_Protocol.md](Docs/AI_Collaboration_Protocol.md).
+- **Micro-Action, Macro-Consequence:** Changing one small `X`, `△`, or `○` block transforms every unlocked instance of that symbol across the entire chamber—turning distant bridges solid, shattering barriers, or mobilizing distant counterweights.
+- **Persistent World State:** Transformed group properties (`Blue`, `Red`, `Green`) do not reset between levels. Solving an early room cheaply can complicate or simplify chambers far ahead.
+- **Finite Resonance Energy:** With limited energy and small completion rewards, players must weigh immediate convenience against long-term efficiency.
+- **Awakening to Monumental Scale:** Beginning alone inside an empty stone alcove, the tiny prototype's journey opens onto an ancient sunlit citadel overlooking a vast valley.
 
 ---
 
-## Required Software & Exact Engine Version
+## Gameplay & Core Mechanics
 
-Install the **exact** project version and required toolchain:
+**Core Loop:** Observe symbols and architectural sightlines → Preview group transformations → Spend Resonance Energy (`1 pt` per swap) → Traverse terraces, stairs, and mechanisms → Carry group state and remaining energy into the next chamber.
 
-- [Epic Games Launcher / Unreal Engine](https://www.unrealengine.com/download): **Unreal Engine 5.7.4** (must match `5.7.4`; do not use `5.6.x`)
-- [Visual Studio 2022](https://visualstudio.microsoft.com/vs/community/): **Game development with C++** workload (**MSVC `v143`** toolset), **Windows 10/11 SDK (`10.0.22621.0` or newer)**, and Visual Studio Tools for Unreal Engine
-- [Git for Windows](https://git-scm.com/download/win)
-- [Git LFS](https://git-lfs.com/): run `git lfs install` once after installing
-- [GitHub Desktop](https://desktop.github.com/) (optional, recommended if you prefer a visual Git client)
-- Optional creative tools for assigned tasks: [Blender](https://www.blender.org/download/) and [Audacity](https://www.audacityteam.org/download/)
+### Four Matter Properties
+| Property | State | Gameplay Behavior |
+|---|---|---|
+| **Grey** | Neutral | Initial inert state; blocks horizontal movement; not selectable (`1/2/3`). |
+| **Red** | Dissolution | Shatters cleanly on deliberate emitter interaction (`[E]`) or top contact. |
+| **Blue** | Stability | Solid walkable support surface; ideal for bridges and climbing. |
+| **Green** | Mobility | Simulates 2.5D gravity, tips off ledges, stacks, chain-pushes, and slides along floors/ramps when grabbed by physical contact (`[E]` + `[A/D]`). |
+
+### Systemic Layering
+- **Linked Symbol Groups (`X`, `△`, `○`):** Visual color represents current property; carved emblem represents immutable identity.
+- **Permanent Property Locking:** Designated blocks permanently fuse into their first eligible transformation, forcing thoughtful sequencing.
+- **Flush Pressure Plates & Gates:** **Hold** (`Green`-only continuous weight), **Latch** (one-way lock by player or `Green`), and **Timed** (`Green`-only countdown requiring physical exit to rearm), wired with `AND` / `OR` logic to sliding gates and locked stairwells.
+- **Cutaway Wall Stairwells (`[W]` / `[S]`):** Step off the `Y=0` gameplay plane into enclosed architectural passages connecting vertical galleries, carrying held `Green` cubes between elevations.
 
 ---
 
-## Clone, Compile & First Clean-Clone Check
+## Screenshots
 
-1. Confirm you have been invited and accepted collaborator access to `KarthikVeeranala/GameJam-2026`.
-2. Enable Git LFS once on your machine and clone to a short SSD path:
+### Chamber Exploration, Resonance HUD & Illuminated Mechanisms
+![Chamber 03 Live Gameplay](Docs/Screenshots/02_chamber03_gameplay.png)
+
+*Live gameplay inside Chamber 03 (`L_Level03`) showing the Resonance Energy counter, group states, property slots, carved emblem blocks, highlighted Hold pressure plate, and cut-limestone sanctuary framing.*
+
+---
+
+## Controls
+
+| Input | Action |
+|---|---|
+| `A` / `D` | Move left / right & push/pull grabbed `Green` cubes |
+| `Space` | Jump (and advance/skip cinematic dialogue beats) |
+| `W` / `S` | Ascend / descend cutaway wall stairwells |
+| `Mouse` | Aim hand-origin Resonance laser (`300 cm` range, clear line-of-sight) |
+| `1` / `2` / `3` | Select `Red` (Dissolution) / `Blue` (Stability) / `Green` (Mobility) |
+| `LMB` | Confirm group transformation (`1 pt`; no-op and preview cost `0`) |
+| `E` | Shatter targeted `Red` block or grab/release adjacent `Green` block (`<= 25 cm`) |
+| `Tab` | Toggle **Overview Mode** (`Mouse Wheel` pan left/right, `Ctrl + Wheel` or `↑/↓` zoom) |
+| `R` | Retry chamber cleanly from entry snapshot |
+| `Esc` | Pause menu / Dismiss tutorial / Skip active cinematic |
+
+---
+
+## Download, Installation & Source Build
+
+### Playing the Windows Shipping Build
+- **Platform:** Windows 10/11 (64-bit), offline single-player (no internet required).
+- **Package Location (local release build):** `SmallBeginnings_Final_Submission/Windows/`
+- **Launch:** Extract the packaged release archive cleanly and double-click **`JamStarter.exe`** (`Windows/JamStarter.exe`). *(If launching on a fresh PC, the required VC++ Redistributable is bundled under `Engine/Extras/Redist/en-us/vc_redist.x64.exe`.)*
+
+### Building from Source (`UE 5.7.4` + Git LFS)
+1. Install **Unreal Engine 5.7.4**, **Visual Studio 2022** (*Game development with C++*, MSVC `v143`, Windows SDK `10.0.22621.0`+), and **Git LFS**.
+2. Clone with LFS enabled:
    ```powershell
    git lfs install
    git clone https://github.com/KarthikVeeranala/GameJam-2026.git
    cd GameJam-2026
-   git lfs ls-files
+   git lfs pull
    ```
-   Confirm `Content/Levels/Blank_Empty.umap` appears in `git lfs ls-files` and is downloaded as a real `.umap` file (~51 KB), not a ~130-byte text pointer.
-3. Right-click `JamStarter.uproject` → **Generate Visual Studio project files** (or open directly in **UE 5.7.4** if prompted to build modules).
-4. Open the generated `.sln` in **Visual Studio 2022**, select **Development Editor** / **Win64**, and build the `JamStarterEditor` target.
-5. Open `JamStarter.uproject` in Unreal Editor `5.7.4`, confirm `Blank_Empty` loads cleanly, and check **Window → Output Log** for blocking errors.
-6. Press **Play (`Alt + P`)** to test Play In Editor (PIE), stop PIE (`Esc`), close the Editor, and run `git status` to confirm the working tree is clean.
-7. Report pass/fail, exact error text, and any steps taken. Do **not** push setup changes during initial verification.
+3. Generate Visual Studio project files from `JamStarter.uproject`, build **`JamStarterEditor` (`Win64` / `Development Editor`)**, and open `JamStarter.uproject` in Unreal Engine `5.7.4`.
+4. To package Windows Shipping via CLI or verify tests/math models, see [`Docs/UE5_7_4_Setup_Guide.md`](Docs/UE5_7_4_Setup_Guide.md) and [`Docs/Technical_Overview.md`](Docs/Technical_Overview.md).
 
 ---
 
-## Developer Responsibilities & File Ownership
+## Technical Architecture & Documentation
 
-| Developer | Assigned Scope | Owned Folders & Files |
-|---|---|---|
-| **Developer 1 (Karthik — Lead)** | Core gameplay architecture, technical decisions, C++ systems, Enhanced Input, AI, integration, Windows packaging | `Source/**`, `Config/**`, `*.uproject`, `Content/Core/**`, `Content/Maps/L_GameplayTest.umap` |
-| **Developer 2 (Teammate)** | UI (UMG), main level assembly, 3D/texture asset imports, audio, assigned supporting Blueprints, QA | `Content/UI/**`, `Content/Maps/**` (main playable maps), `Content/Art/**`, `Content/Audio/**` |
+- **`Source/JamStarter/` (C++ Gameplay, UI & Presentation):**
+  - `Core/`: `UJamRunSubsystem` (persistent groups, Resonance Energy, campaign progression, tutorials) & `UJamAudioSubsystem`.
+  - `World/`: `APropertyBlock`, `ARoomManager` (in-place `FBlockEntrySnapshot` restore), `APuzzlePressurePlate`, `AMechanicalGateActor`, `UJamMechanismReceiverComponent`, `AWallStairwellActor`, `ARoomCameraActor`, `ARoomExitActor`, `ARoomHazardVolume`.
+  - `Player/`: `AJamPuzzleCharacter`, `UJamCharacterMovementComponent` (`Y=0` plane lock + collision tuning), `UManipulationComponent` (`EManipulationLockReason` bitmask), `AJamPuzzlePlayerController`.
+  - `Presentation/` & `Cinematics/`: `UJamPresentationSubsystem`, `UJamPresentationWorldSubsystem`, `UJamMusicSubsystem`, `UJamCinematicSubsystem`, `JamStonework` / `JamChamberArt`, `UJamSaveGame`.
+  - `UI/`: Pure C++-driven native `UUserWidget` hierarchy (`UJamMainMenuWidget`, `UJamGameHUDWidget`, `UJamTutorialModalWidget`, `UJamSelectChamberWidget`, `UJamSettingsWidget`, `UJamCreditsWidget`, `UJamCinematicOverlayWidget`).
+- **Mathematical Validation & Level Construction (`Scripts/` & `Campaign/`):**
+  - `Scripts/validate_campaign.py` runs state-space search over `Campaign/L_Level00.json`–`L_Level07.json` (`0` errors across all 8 chambers).
+  - `Scripts/build_campaign_levels.py` deterministically constructs geometry and actors in Unreal Editor from validated recipes.
+  - `48 / 48` Unreal automation tests pass under `-NullRHI` (`JamStarter.*`).
 
-### Collaboration Rules
-
-- Pull latest work, create a task-specific branch (`dev1/<feature>` or `dev2/<feature>`), test manually, commit, push, then coordinate review/merge.
-- Do not force-push or merge to `main` without team agreement.
-- Coordinate before editing shared `.umap` maps or `.uasset` Blueprints; Unreal binary assets cannot be merged by Git.
-- Save All (`Ctrl + Shift + S`) and close Unreal Editor before committing, and run **Fix Up Redirectors in Folder** after moving/renaming assets.
-- Never commit `Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/`, `Build/`, packaged builds, raw asset archives, tokens, or credentials.
-
----
-
-## Current Readiness & Key Systems
-
-- **8-Chamber Campaign (`/Game/Maps/L_Level00`–`L_Level07`):** Mathematically validated zero-error puzzle progression, persistent cross-room group states, Resonance Energy economy, permanent Property Locking, Hold/Latch/Timed pressure plates, mechanical gates, inclined stairs, and cutaway wall stairwells.
-- **Calm Sunlit Limestone Environment & Clear Puzzle Silhouettes:** World-aligned matte limestone (`M_Stone_MatteLimestone`), open-sky background colonnade hierarchy, carved high-contrast `X` / `△` / `○` block emblems, antique-gold lock frames, non-spoiler chamber objectives, and robotic servo/stone footsteps.
-- **Cinematics & Narrative Flow:** Opening Chamber 00 awakening (`LS_OpeningCinematic` with electronic self-dialogue & title reveal), seamless Chapter 00–07 introductions, animated real-gameplay tutorial flipbook demonstrations (`T_Demo_*`), Overview Mode pan & zoom (`Tab`, `Mouse Wheel`, `Ctrl + Wheel` / `↑↓`), and the `/Game/Maps/L_EndingTerrace` finale (`MayaTemple` horizon monument) leading into Journey Summary & Credits.
-- **Preserved Fallback Builds:** Original campaign baseline (`C:\GAMEJAM_2026\Builds\SmallBeginnings_Win64_Shipping`) and OpenCode Stage A baseline (`C:\GAMEJAM_2026\Builds\Presentation_20261213_072147`).
-
-### Controls Quick Reference
-- `[A / D]`: Move left / right & push/pull held Green cubes
-- `[Space]`: Jump (also clears Green cubes & advances/skips dialogs)
-- `[W / S]`: Enter / descend cutaway wall stairwells (carry Green cubes across elevations)
-- `[Mouse]`: Aim hand-origin Resonance laser (300 cm range, requires clear line of sight)
-- `[1] / [2] / [3]`: Select Red (Breakable), Blue (Standable), Green (Movable)
-- `[LMB]`: Confirm group property change (`1 pt`)
-- `[E]`: Shatter targeted Red block or grab/release adjacent Green cube (`25 cm` gap)
-- `[Tab]`: Toggle Overview Mode (`[Mouse Wheel]` pan left/right, `[Ctrl + Wheel]` or `[↑ / ↓]` zoom in/out)
-- `[R]`: Retry chamber entry snapshot | `[Esc]`: Pause / Skip cinematic / Dismiss guide
+**Detailed Docs:** [`Docs/Technical_Overview.md`](Docs/Technical_Overview.md) · [`Docs/Technical_Architecture.md`](Docs/Technical_Architecture.md) · [`Docs/Game_Design.md`](Docs/Game_Design.md) · [`Docs/Level_Design.md`](Docs/Level_Design.md) · [`Docs/Submission_Facts.md`](Docs/Submission_Facts.md) · [`Docs/Project_Status.md`](Docs/Project_Status.md)
 
 ---
 
-## Jam-Day Start
+## Team, AI Assistance & Credits
 
-Read the organizer's rules, theme, submission requirements, and asset-license limits first. Confirm theme fit and the playable loop in [Docs/Game_Design.md](Docs/Game_Design.md), log every external asset in [Docs/Licenses.md](Docs/Licenses.md), break work into owned tasks with manual acceptance tests, and verify a packaged Windows build early.
+- **Karthik Veeranala (`Developer 1`):** Game direction, theme concept, core mechanics, puzzle/campaign design (`L_Level00`–`L_Level07`), technical architecture review, integration, manual playtesting, and Windows packaging.
+- **Developer 2 (Teammate):** External CC0/CC-BY asset research, licensing curation, UE asset import/normalization (`Content/Art/`, `Content/Audio/`).
+- **AI Assistance Disclosure:** Built with human-led game design and creative ownership assisted by **Antigravity** (primary UE C++/UMG implementation, BFS validator, UE Python builders/cinematics, testing, and `T_Bg_SanctuaryVista` skyline texture), **ChatGPT** (puzzle design structuring & prose), **OpenCode/Codex** (code review & Stage A stonework groundwork), and Dev2's import scripts. See [`Docs/AI_Assistance.md`](Docs/AI_Assistance.md).
+- **Third-Party Credits & Licenses:**
+  - *Moonlight*, *Reverie*, *Solace* — Scott Buckley (**CC BY 4.0**)
+  - *River Flute* — Kevin MacLeod (**CC BY 4.0**, trimmed seamless loop)
+  - *RobotExpressive* (`SK_CapsuleBot`) & *Modular Ruins / Columns / Arch* — Quaternius (**CC0 1.0**)
+  - *Temple of Prophecy* (Duncan Anderson, **CC BY 4.0**), *Greek Temple* (Alexandre Thomas / Ashtom, **CC BY 4.0**), *Mayan Temple* (Steve Atkins, **CC BY 4.0**)
+  - PBR Stone Textures — ambientCG (**CC0 1.0**) · Input Prompts & SFX — Kenney (**CC0 1.0**) · UI Icons — Lucide (**ISC**) · Fonts — Cormorant Garamond, Space Grotesk, Inter (**SIL OFL 1.1**).
+  - Full attribution table: [`Docs/Licenses.md`](Docs/Licenses.md).
+
+---
+
+## Known Limitations
+
+- Internal UE project/module target remains named `JamStarter` to avoid breaking serialized `.uasset` and `.umap` references, while all runtime UI and executable window titles present **Small Beginnings**.
+- Automated `-RenderOffscreen` software-rate frame hiccups can affect tight frame-count physics tolerances on 4 automated tests; running `-NullRHI` executes all `48 / 48` automated tests cleanly.
+- Playtest verification of the final 8-chamber post-polish package rests on `48 / 48` automated verification, mathematical validation (`0` errors), and live Shipping menu/chamber launch checks alongside earlier sprint PIE playtests.

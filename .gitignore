@@ -45,3 +45,6 @@ Desktop.ini
 *.log
 *.tmp
 *~
+__pycache__/
+*.pyc
+*.pyo

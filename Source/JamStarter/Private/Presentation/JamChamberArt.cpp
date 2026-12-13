@@ -234,6 +234,7 @@ namespace JamStone
 			auto* Fill = It->FindComponentByClass<UPointLightComponent>();
 			if (!Fill) continue;
 			Fill->SetMobility(EComponentMobility::Movable);
+			Fill->SetCastShadows(false);
 			const bool bExitSide = FMath::Abs(It->GetActorLocation().X - Exit.X) < 1050.0;
 			const bool bWarm = Index == 6 || Index == 7 || (bExitSide && Index != 3);
 			Fill->SetLightColor(bWarm ? FLinearColor(1.0f, 0.87f, 0.68f) : FLinearColor(0.68f, 0.82f, 0.98f));
@@ -355,6 +356,7 @@ namespace JamStone
 				if (UPointLightComponent* PL = Sconce->FindComponentByClass<UPointLightComponent>())
 				{
 					PL->SetMobility(EComponentMobility::Movable);
+					PL->SetCastShadows(false);
 					PL->SetLightColor(FLinearColor(1.0f, 0.74f, 0.38f));
 					PL->SetIntensity(360.0f);
 					PL->SetAttenuationRadius(680.0f);

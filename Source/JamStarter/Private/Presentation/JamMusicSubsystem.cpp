@@ -160,10 +160,12 @@ void UJamMusicSubsystem::TransitionToSection(EJamMusicSection TargetSection, flo
 		LoadAudioCatalog();
 	}
 
+	UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
 	UAudioComponent* ExistingComp = ActiveMusicComponent.Get();
 	const bool bAlreadyPlayingSame = (CurrentSection == TargetSection) &&
 		(IsValid(ExistingComp) && ExistingComp->IsPlaying());
-	if (bAlreadyPlayingSame || (CurrentSection == TargetSection && (!GEngine || !GEngine->UseSound() || IsRunningCommandlet())))
+	const bool bNoActiveAudioDevice = !World || !World->GetAudioDevice() || !GEngine || !GEngine->UseSound() || IsRunningCommandlet();
+	if (bAlreadyPlayingSame || (CurrentSection == TargetSection && bNoActiveAudioDevice))
 	{
 		return;
 	}
@@ -178,7 +180,6 @@ void UJamMusicSubsystem::TransitionToSection(EJamMusicSection TargetSection, flo
 		ActiveMusicComponent = nullptr;
 	}
 
-	UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
 	USoundBase* NextTrack = GetSoundForSection(TargetSection);
 	if (!World || !NextTrack || IsRunningCommandlet() || !GEngine || !GEngine->UseSound())
 	{

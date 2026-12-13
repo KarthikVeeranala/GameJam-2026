@@ -1,38 +1,49 @@
-# Asset Licenses & Attribution Log
+# Asset Licenses & Attribution Log — Small Beginnings
 
-> **Game Jam Rule:** Never assume a free download is royalty-free, commercial-safe, or attribution-free. Verify the exact license on the download page and record every third-party asset below **before** adding it to `JamStarter`.
-
----
-
-## 1. License Quick Reference
-
-| License | Commercial Use? | Attribution Required? | Key Restrictions |
-|---|---|---|---|
-| **CC0 1.0 Universal** (Kenney, Poly Haven, ambientCG, Quaternius, KayKit, filtered Freesound/itch.io) | Yes | No (appreciated) | None — public domain dedication |
-| **CC BY 3.0 / CC BY 4.0** (Game-icons.net, some Freesound/itch.io) | Yes | **YES — Mandatory** | Must display creator name, source, license, and note if modified |
-| **CC BY-NC / Non-Commercial** | **No** | Yes | Avoid during the jam if future commercial release or jam rules disallow NC |
-| **SIL Open Font License (OFL 1.1)** (Google Fonts) | Yes | Include OFL notice in docs/credits | Cannot sell the standalone font file by itself |
-| **Fab Standard License** (Fab, Quixel Megascans, Epic Samples) | Yes | No (unless creator specifies) | Cannot redistribute or resell raw `.uasset`/FBX/texture files standalone |
-| **Sonniss `#GameAudioGDC` License** | Yes | No | Cannot resell/redistribute raw WAVs standalone; **AI/ML training prohibited** |
-| **Adobe Mixamo Terms** | Yes | No | Must be embedded in a larger project (game/video); no standalone FBX redistribution or ML training |
-| **KitBash3D License** | Yes (per tier) | Follow KitBash3D terms | Individual tier = solo/0 employees; Small Business = ≤50 employees; no raw asset redistribution |
+> **Compliance Summary:** Every third-party asset shipped in **Small Beginnings** (`Win64` Shipping build and public GitHub repository) has been checked for both packaged game distribution and public repository redistribution rules. Required attributions appear here, in `README.md`, and in-game on the **Credits** screen (`WBP_Credits` / `UJamCreditsWidget`).
 
 ---
 
-## 2. Jam Project Attribution Log (Fill During Event)
+## 1. Soundtrack (CC BY 4.0 — Attribution Required)
 
-Copy this table into your submission page / in-game Credits screen:
+| Game Section | Track | Creator | Official Source | License | Exact Credit & Modification Note |
+|---|---|---|---|---|---|
+| **Main Menu & Opening** | *Moonlight* | Scott Buckley | https://www.scottbuckley.com.au/library/moonlight/ | **CC BY 4.0** (`https://creativecommons.org/licenses/by/4.0/`) | `'Moonlight' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au` (48 kHz 16-bit PCM WAV loop) |
+| **Chambers 00–02** | *River Flute* | Kevin MacLeod | https://incompetech.com/music/royalty-free/index.php?isrc=USUAN1900005 | **CC BY 4.0** (`http://creativecommons.org/licenses/by/4.0/`) | `"River Flute" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 License http://creativecommons.org/licenses/by/4.0/` — trimmed from 20:28 to a ~3:30 seamless crossfade loop (`48 kHz` 16-bit WAV) for 4 GB VRAM memory safety |
+| **Chambers 03–07** | *Reverie* | Scott Buckley | https://www.scottbuckley.com.au/library/reverie/ | **CC BY 4.0** (`https://creativecommons.org/licenses/by/4.0/`) | `'Reverie' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au` (48 kHz 16-bit PCM WAV loop) |
+| **Ending & Credits** | *Solace* | Scott Buckley | https://www.scottbuckley.com.au/library/solace/ | **CC BY 4.0** (`https://creativecommons.org/licenses/by/4.0/`) | `'Solace' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au` (48 kHz 16-bit PCM WAV) |
 
-| Asset / Pack Name | Category | Creator / Source | Direct URL | License | Attribution Required? | Exact Credit Text |
-|---|---|---|---|---|---|---|
-| **Input Prompts (Curated 14 Key/Mouse PNGs)** | UI Key Prompts | Kenney | https://kenney.nl/assets/input-prompts | CC0 1.0 Universal | No (appreciated) | `Input Prompts by Kenney (CC0 1.0)` |
-| **Interface Sounds, Impact Sounds, Sci-Fi Sounds (20 SFX)** | Audio (SFX) | Kenney | https://kenney.nl/assets | CC0 1.0 Universal | No (appreciated) | `Sound effects by Kenney (CC0 1.0)` |
-| **Space Grotesk & Inter Fonts** | UI Fonts | Florian Karsten / Rasmus Andersson (Google Fonts) | https://fonts.google.com/ | SIL Open Font License 1.1 | Include OFL notice | `Fonts: Space Grotesk & Inter via Google Fonts (SIL OFL 1.1)` |
-| **Bricks008, Travertine001, Tiles144 (1K PBR)** | Environment Materials | ambientCG | https://ambientcg.com/ | CC0 1.0 Universal | No (appreciated) | `PBR Textures by ambientCG (CC0 1.0)` |
-| **RobotExpressive (`SK_CapsuleBot` + 14 Anims)** | Character | Tomás Laulhé / Quaternius | https://quaternius.com/ | CC0 1.0 Universal | No (appreciated) | `Robot character by Tomás Laulhé / Quaternius (CC0 1.0)` |
-| **Cormorant Garamond Font (`Regular`, `Medium`, `SemiBold`, `Italic`)** | Title & Narrative Font | Christian Thalmann / Catharsis Fonts | https://github.com/CatharsisFonts/Cormorant | SIL Open Font License 1.1 | Include OFL notice | `Cormorant Garamond — Christian Thalmann / Catharsis Fonts (SIL OFL 1.1)` |
-| **Lucide Icons (`book-open`, `compass`, `coins`, `lock`, `pause`, `triangle-alert`, `volume-2`, `rotate-ccw`, `log-out`, `chevron-right`)** | UI Icons | Lucide Icons & Contributors | https://github.com/lucide-icons/lucide | ISC License | Retain copyright/permission notice | `UI Geometric Icons — Lucide Icons & Contributors (ISC License)` |
-| **Moonlight & Reverie & Solace** | Music (Menu, Chambers 03–07, Ending/Credits) | Scott Buckley | https://www.scottbuckley.com.au/library/ | CC BY 4.0 | **YES — Mandatory** | `'Moonlight', 'Reverie', 'Solace' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au` |
-| **River Flute** | Music (Chambers 00–02) | Kevin MacLeod | https://incompetech.com/music/royalty-free/index.php?isrc=USUAN1900005 | CC BY 4.0 | **YES — Mandatory** | `"River Flute" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 License http://creativecommons.org/licenses/by/4.0/` (trimmed ~3:30 loop) |
-| **UI Icons, Emblems, Modular Stone Kit, Chamber Loop, VFX** | UI / Art / Audio / VFX | Team Dev 2 / UE5 Engine Niagara Templates | — | CC0 1.0 / Fab Standard (UE5) | No | — |
-| **Mayan Temple (`Ending_ColossalMonument`)** | 3D Environment | Steve Atkins (Poly Pizza) | https://poly.pizza/m/cf3QwX0JqGN | CC-BY (Creative Commons Attribution) | Yes | Credits (`WBP_Credits`) & `Asset_Sources.md` |
+---
+
+## 2. 3D Models, Characters & Architectural Ruins
+
+| Asset / Pack | Creator / Source | Official URL | License | Usage in *Small Beginnings* | Attribution Required? |
+|---|---|---|---|---|---|
+| **RobotExpressive (`SK_CapsuleBot` + 14 animations)** | Tomás Laulhé / Quaternius | https://quaternius.com/ | **CC0 1.0 Universal** | Player automaton mesh & locomotion/idle/emote animations (`/Game/Art/Character/SK_CapsuleBot_Unified/`) | No (credited) |
+| **Modular Ruins Pack & Round Columns & Ruins Arch** | Quaternius | https://poly.pizza/m/F2LAK03B0r, https://poly.pizza/m/QwWdOcNIMh, https://poly.pizza/m/n8ZvVFcJhl | **CC0 1.0 Universal** | Outer flanking sanctuary ruins, columns, torches & foliage (`/Game/Art/Environment/BackgroundRuins/`) | No (credited) |
+| **Temple of Prophecy: Ruined** | Duncan Anderson | https://poly.pizza/m/7LV6QMkGBNo | **CC BY 4.0** | `NoCollision` outer flanking sanctuary silhouette (`/Game/Art/Environment/BackgroundRuins/TempleOfProphecy/`) | **Yes** |
+| **Greek Temple** | Alexandre Thomas (Ashtom) | https://poly.pizza/m/cdMQnl19MB9 | **CC BY 4.0** | `NoCollision` outer flanking temple vista (`/Game/Art/Environment/BackgroundRuins/GreekTemple/`) | **Yes** |
+| **Mayan Temple** | Steve Atkins | https://poly.pizza/m/cf3QwX0JqGN | **CC BY 4.0** | Monumental citadel skyline in `L_EndingTerrace` (`/Game/Art/Environment/EndingMonument/`) styled with CC0 limestone materials | **Yes** |
+| **Modular Stone Kit & Beveled Puzzle Blocks** | Team Authored | In-repo (`/Game/Art/Environment/Meshes/`, `/Game/Art/PuzzleBlocks/`) | **Project Original** | Procedural/imported limestone slabs, frames, staircases, wall stairwells, beveled `100 cm` block mesh & `X/△/○` emblem decals | — |
+
+---
+
+## 3. Materials, Textures, UI Iconography & Typography
+
+| Resource | Creator / Source | Official URL | License | Usage | Notice |
+|---|---|---|---|---|---|
+| **Bricks008, Travertine001, Tiles144 (1K PBR sets)** | ambientCG | https://ambientcg.com/ | **CC0 1.0 Universal** | World-aligned matte limestone & ashlar masonry materials (`M_Stone_WorldPBR`, `MI_World_*`) | No attribution required (credited) |
+| **Kenney Input Prompts 1.5A (`Double/*_outline.png`)** | Kenney | https://kenney.nl/assets/input-prompts | **CC0 1.0 Universal** | Keyboard & mouse keycap icons (`T_Key_*`) | No attribution required (credited) |
+| **Lucide Icons (`book-open`, `compass`, `coins`, `lock`, `pause`, `triangle-alert`, `volume-2`, `rotate-ccw`, `log-out`, `chevron-right`)** | Lucide Icons & Contributors | https://lucide.dev/ (`https://github.com/lucide-icons/lucide`) | **ISC License** | Architectural HUD icons rendered to `64×64` PNGs (`/Game/UI/Assets/Icons/`) | Retain copyright/permission notice |
+| **Cormorant Garamond** | Christian Thalmann / Catharsis Fonts | https://github.com/CatharsisFonts/Cormorant | **SIL OFL 1.1** | Display, chapter title & cinematic fonts (`Regular`, `Medium`, `SemiBold`, `Italic`) | Included in Credits & repo; standalone font sale prohibited |
+| **Space Grotesk & Inter** | Florian Karsten / Rasmus Andersson (Google Fonts) | https://fonts.google.com/ | **SIL OFL 1.1** | HUD headings, body labels & numeric counters | Included in Credits & repo; standalone font sale prohibited |
+| **UI Emblems, Panel Frames, Sanctuary Vista & Laser/VFX** | Team Authored / UE5 Engine Niagara Templates | In-repo (`Content/UI/Assets/`, `Content/Art/Environment/Textures/`, `Content/VFX/`) | **Project Original / UE5 Engine Content** | Group/property badges, `T_Bg_SanctuaryVista` sky/valley horizon, laser & debris VFX | Uses UE5 Engine Niagara templates permitted under Unreal EULA |
+
+---
+
+## 4. Sound Effects & Ambience
+
+| Resource | Creator / Source | Official URL | License | Usage | Notice |
+|---|---|---|---|---|---|
+| **Interface Sounds, Impact Sounds, Sci-Fi Sounds & RPG Audio (20 WAVs)** | Kenney | https://kenney.nl/assets | **CC0 1.0 Universal** | `SFX_*` cues & pitch/mix variations for laser select/confirm, shatter, grab/release, pressure plates, gates, stairwell traversal, robotic footsteps & chatter | No attribution required (credited) |
+| **Chamber Ambient Loop (`A_Ambient_ChamberLoop`)** | Team Curated / Kenney CC0 | In-repo (`Content/Audio/Ambient/`) | **CC0 1.0 Universal** | Continuous 48 kHz stereo chamber ambience loop | Included in Shipping package |
