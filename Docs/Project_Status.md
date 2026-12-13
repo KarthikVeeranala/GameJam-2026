@@ -175,3 +175,17 @@ Audited `main` at `2f197fe` (add GDD and architecture PDFs), preceded by `aa4cb7
   - **Shipping Build & Windows Packaging:** `JamStarter Win64 Shipping` compiled cleanly; `RunUAT BuildCookRun -platform=Win64 -clientconfig=Shipping` succeeded (`549` cooked packages including `L_MainMenu` + `L_Level00..L_Level07`, `211.70 MiB` IoStore) and `JamStarter.exe` passed startup smoke launch. Preserved externally outside Git.
   - **Human Playtest Status:** `L_Level00` was previously Human-Playtested; **full 8-chamber interactive human playtesting (`L_Level00`–`L_Level07`) remains PENDING** and has not yet been completed.
   - **Integration & Workspace Handoff:** `dev1/sprint2b-level-builder` merged into `main`; primary `JamStarter` workspace clean (`.vsconfig` preserved) and released for Presentation integration, environmental polish, cinematics, human playtesting, and final release packaging. Levels `08–10` remain deferred.
+
+---
+
+## Presentation Revision & Agent Transition Status (Branch `dev1/presentation-p1` @ `570703c`)
+
+- **Workspace & Branch State:** Isolated worktree `C:\GAMEJAM_2026\Projects\JamStarter_Presentation` on `dev1/presentation-p1` (`HEAD = 570703c`, merged `main @ 767cad1` cleanly with zero conflicts; pushed to `origin/dev1/presentation-p1`). Original `C:\GAMEJAM_2026\Projects\JamStarter` remains untouched on `main @ 767cad1`.
+- **Completed Baseline:** Stages A–F Character (`SK_CapsuleBot` rig/facing/grounding fix), Hand-Origin Laser & restricted VFX (`M_CapsuleLaserCore/Halo`, `M_StoneDebris`, `M_ResonancePulse`), Research-backed UMG HUD & Menus (plus `960x540` thumbnails `T_Thumb_Chamber00..07`), and Sprint 2B/2C 8-chamber campaign integration (`L_Level00..L_Level07` with confirmation-based advance and Shipping-safe `RestoreSavedRoomEntryState`).
+- **Latest Verified Checks (at `570703c`):**
+  - `Scripts/validate_campaign.py`: `VALIDATION_SUMMARY: Errors=0` across `L_Level00..L_Level07`.
+  - UE Automation (`JamStarter.`): **41 / 41 passed, 0 failed** (`Success=41 Fail=0` in `Saved/Logs/JamStarter.log`).
+  - `Build.bat JamStarter Win64 Shipping`: **Succeeded** (`Exit=0`). Full integrated `BuildCookRun` on `dev1/presentation-p1` remains **pending** after upcoming fixes & environment polish.
+- **Open Regressions & Transition Scope (See `Docs/Agent_Transition_Handoff.md`):**
+  - User manual playtest identified **missing gameplay audio regression** + missing mandatory gate/lock/unlock/plate-deactivate/tutorial cues, and **character foot sliding during Green block pushing/pulling** (caused by `MoveAttachedBlockAndPlayerHorizontally` using `TeleportPhysics` without updating `Velocity` read by `UJamCapsuleBotAnimInstance`), followed by **Puzzle Block & Mechanism Art**, **Limestone Architecture**, **Chapter Lighting & Materials**, **Tutorial Demos**, and **Full `BuildCookRun` Packaging**.
+  - Detailed takeover report, root-cause file/line references, active PIDs, and command checklist recorded in [Agent Transition Handoff](Agent_Transition_Handoff.md).
