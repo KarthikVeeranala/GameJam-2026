@@ -54,7 +54,7 @@ public:
 	float PanelOpacity = 1.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation")
-	FMargin ContentPadding = FMargin(8.0f, 4.0f, 8.0f, 4.0f);
+	FMargin ContentPadding = FMargin(14.0f, 8.0f, 16.0f, 8.0f);
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation", meta = (InlineEditConditionToggle))
 	bool bUseOverridePanelBrush = false;

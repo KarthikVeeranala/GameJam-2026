@@ -498,11 +498,14 @@ void UJamGameHUDWidget::ApplyPresentationDefaults()
 
 	if (Prompt_WorldContextual)
 	{
+		Prompt_WorldContextual->HeadingFont = HeadingFont;
+		Prompt_WorldContextual->BodyFont = BodyFont;
 		Prompt_WorldContextual->PrimaryTextColor = PrimaryTextColor;
 		Prompt_WorldContextual->SecondaryTextColor = SecondaryTextColor;
 		Prompt_WorldContextual->PanelOuterBrushAsset = PanelOuterBrushAsset;
 		Prompt_WorldContextual->PanelInnerBrushAsset = PanelInnerBrushAsset;
 		Prompt_WorldContextual->KeycapBrushAsset = KeycapBrushAsset;
+		Prompt_WorldContextual->ContentPadding = FMargin(14.0f, 8.0f, 16.0f, 8.0f);
 		Prompt_WorldContextual->ApplyPresentationDefaults();
 	}
 
@@ -1251,7 +1254,7 @@ void UJamGameHUDWidget::UpdateProjectedPromptPosition()
 		const float DPIScale = FMath::Max(0.1f, UWidgetLayoutLibrary::GetViewportScale(this));
 		const FVector2D LogicalSize = ViewportSize / DPIScale;
 
-		WidgetPos.X = FMath::Clamp(WidgetPos.X, 110.0f, FMath::Max(110.0f, LogicalSize.X - 110.0f));
+		WidgetPos.X = FMath::Clamp(WidgetPos.X, 165.0f, FMath::Max(165.0f, LogicalSize.X - 165.0f));
 		WidgetPos.Y = FMath::Clamp(WidgetPos.Y, 64.0f, FMath::Max(64.0f, LogicalSize.Y - 120.0f));
 
 		if (UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(Prompt_WorldContextual->Slot))

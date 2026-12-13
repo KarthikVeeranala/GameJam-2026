@@ -362,14 +362,18 @@ namespace JamStone
 			}
 		}
 
-		// Left & Right garden wings + center-bay sanctuary ruins (spaced nicely behind chamber openings, never sticking half-clipped off walls!)
+		// Left & Right flanking sanctuary garden wings only (do NOT place 3D ruins directly behind chamber design [Left-180..Right+180]).
 		const double SpanExtLeft = Left - 980.0;
 		const double SpanExtRight = Right + 980.0;
-		const int32 CourtyardCount = FMath::Max(5, FMath::RoundToInt((SpanExtRight - SpanExtLeft) / 680.0));
+		const int32 CourtyardCount = FMath::Max(6, FMath::RoundToInt((SpanExtRight - SpanExtLeft) / 620.0));
 		for (int32 i = 0; i <= CourtyardCount; ++i)
 		{
 			const double Alpha = (double)i / (double)CourtyardCount;
 			const double X = SpanExtLeft + Alpha * (SpanExtRight - SpanExtLeft);
+			if (X >= Left - 180.0 && X <= Right + 180.0)
+			{
+				continue;
+			}
 			const double DepthY = -1260.0 - ((i + Index) % 3) * 160.0;
 			const double ArchZ = FloorBaseZ + 220.0 + ((i + Index) % 2) * 40.0;
 
@@ -411,12 +415,14 @@ namespace JamStone
 			ModStatueFox.PlaceUniformCentered(FVector(Right + 380.0, -1080.0, FloorBaseZ + 220.0), 1.05, -18.0);
 		}
 
-		// Elevated distant temples across every chamber horizon (Y = -2350..-2950)
-		const int32 HeroCount = (Span > 2600.0) ? 4 : 3;
+		// Flanking elevated distant temples (strictly outside chamber X span so chamber backdrop stays clean)
+		const int32 HeroCount = 4;
 		for (int32 h = 0; h < HeroCount; ++h)
 		{
-			const double OffsetFrac = (double)(h + 0.5) / (double)HeroCount;
-			const double HeroX = (Left - 950.0) + OffsetFrac * (Span + 1900.0);
+			const bool bLeftWing = (h < 2);
+			const double HeroX = bLeftWing
+				? (Left - 520.0 - (h % 2) * 620.0)
+				: (Right + 520.0 + (h % 2) * 620.0);
 			const double HeroY = -2450.0 - ((h + Index) % 2) * 380.0;
 			const double HeroZ = FloorBaseZ + ((Index >= 6) ? 540.0 : 420.0);
 			const double Yaw = (h % 2 == 0) ? -12.0 : 14.0;
@@ -498,6 +504,8 @@ namespace JamStone
 		FCourse Ashlar(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_WallPanel.SM_Arch_WallPanel"), TEXT("/Game/Art/Materials/MI_World_Bricks.MI_World_Bricks"), ShadedStone, 250.0f);
 		FCourse Coping(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_FloorSlab.SM_Arch_FloorSlab"), TEXT("/Game/Art/Materials/MI_World_Tiles.MI_World_Tiles"), CopingIvory, 200.0f);
 		FCourse Portal(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_Doorframe.SM_Arch_Doorframe"), TEXT("/Game/Art/Materials/MI_World_Travertine.MI_World_Travertine"), FLinearColor(0.98f, 0.86f, 0.62f), 170.0f);
+		FCourse FrameGoldRim(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_FloorSlab.SM_Arch_FloorSlab"), TEXT("/Game/Art/Materials/MI_World_Travertine.MI_World_Travertine"), FLinearColor(1.24f, 0.94f, 0.44f), 160.0f);
+		FCourse FrameOuterPier(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_WallPanel.SM_Arch_WallPanel"), TEXT("/Game/Art/Materials/MI_World_Bricks.MI_World_Bricks"), FLinearColor(0.42f, 0.39f, 0.36f), 200.0f);
 
 		if (Piers.Ready() && Arches.Ready() && Ashlar.Ready() && Coping.Ready())
 		{
@@ -514,14 +522,12 @@ namespace JamStone
 				if (I == Bays) break;
 
 				const double Mid = X + W * 0.5;
-				const bool bOpenSky = (I > 0 && I < Bays - 1 && (I % C.OpenEvery == 0 || Index >= 2)) || (Index <= 1 && I == Bays / 2);
-				if (bOpenSky)
+				const bool bBlindArchBay = (I > 0 && I < Bays - 1 && (I % C.OpenEvery == 0 || Index >= 2)) || (Index <= 1 && I == Bays / 2);
+				// Always keep calm carved masonry behind the chamber so background assets never clutter puzzle design
+				Ashlar.Place(Mid, -700, H * 0.5, W, 64, H + 60.0);
+				if (bBlindArchBay)
 				{
 					Arches.Place(Mid, -640, H * 0.52, W - 36, 74, H * 0.92);
-				}
-				else
-				{
-					Ashlar.Place(Mid, -700, H * 0.5, W, 64, H + 60.0);
 				}
 				Ashlar.Place(Mid, -710, -400, W, 96, 860);
 				Coping.Place(Mid, -610, -24, W, 120, 28);
@@ -529,6 +535,29 @@ namespace JamStone
 				{
 					Coping.Place(Mid, -620, H, W, 118, 42);
 				}
+			}
+
+			// Sculpted architectural proscenium frame separating each chamber crisply from the outer background
+			const double FrameBottomZ = -560.0;
+			const double FrameTopZ = H + 56.0;
+			const double FrameHeight = FrameTopZ - FrameBottomZ;
+			const double FrameCenterZ = (FrameBottomZ + FrameTopZ) * 0.5;
+			const double FrameCenterX = (Left + Right) * 0.5;
+			const double FrameWidth = (Right - Left) + 196.0;
+
+			if (FrameOuterPier.Ready())
+			{
+				FrameOuterPier.Place(Left - 54.0, -255.0, FrameCenterZ, 96.0, 200.0, FrameHeight);
+				FrameOuterPier.Place(Right + 54.0, -255.0, FrameCenterZ, 96.0, 200.0, FrameHeight);
+				FrameOuterPier.Place(FrameCenterX, -255.0, FrameTopZ + 22.0, FrameWidth, 210.0, 68.0);
+				FrameOuterPier.Finish();
+			}
+			if (FrameGoldRim.Ready())
+			{
+				FrameGoldRim.Place(Left - 12.0, -172.0, FrameCenterZ, 24.0, 36.0, FrameHeight - 16.0);
+				FrameGoldRim.Place(Right + 12.0, -172.0, FrameCenterZ, 24.0, 36.0, FrameHeight - 16.0);
+				FrameGoldRim.Place(FrameCenterX, -172.0, FrameTopZ - 6.0, FrameWidth - 140.0, 40.0, 24.0);
+				FrameGoldRim.Finish();
 			}
 
 			Portal.Place(Exit.X, -170, Exit.Z + 144, 210, 62, 288);
@@ -541,16 +570,10 @@ namespace JamStone
 			Portal.Finish();
 		}
 
-		// Populate restyled Poly Pizza ruins, trees, torches & painted SanctuaryVista behind every chamber
+		// Populate flanking Poly Pizza ruins & painted SanctuaryVista around the outside of the chamber borders
 		PopulateExternalLicensedRuins(World, Root, Index, Left, Right);
 
-		// Open wide flat solid back screens across all chambers so rear colonnades, vista & ruins remain richly visible
-		for (auto* Panel : SolidBackScreens)
-		{
-			Panel->SetHiddenInGame(true);
-		}
-
-		UE_LOG(LogTemp, Display, TEXT("JamStone chamber %d: textured world-PBR stone applied, %d back-screens opened to sanctuary vista"),
+		UE_LOG(LogTemp, Display, TEXT("JamStone chamber %d: proscenium border framed, rear clutter removed (%d internal back-screens preserved)"),
 			Index, SolidBackScreens.Num());
 	}
 }

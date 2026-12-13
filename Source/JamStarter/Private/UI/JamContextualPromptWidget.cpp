@@ -33,7 +33,7 @@ void UJamContextualPromptWidget::SetPromptContent(const FString& KeyText, const 
 		}
 	}
 
-	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_PromptKeyIcon, ResolvedIcon, FVector2D(22.0f, 22.0f), FLinearColor(0.91f, 0.87f, 0.79f, 1.0f));
+	JamUIPresentationHelpers::ApplyCompactIconBrush(Img_PromptKeyIcon, ResolvedIcon, FVector2D(36.0f, 36.0f), FLinearColor(0.95f, 0.91f, 0.82f, 1.0f));
 
 	if (Txt_PromptKey)
 	{
@@ -75,6 +75,24 @@ void UJamContextualPromptWidget::ApplyPresentationDefaults()
 		}
 	}
 
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PromptKey, BodyFont, PrimaryTextColor, true);
-	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PromptAction, HeadingFont, PrimaryTextColor, true);
+	FSlateFontInfo EffectiveKeyFont = BodyFont.HasValidFont() ? BodyFont : (Txt_PromptKey ? Txt_PromptKey->GetFont() : FSlateFontInfo());
+	EffectiveKeyFont.Size = 20.0f;
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PromptKey, EffectiveKeyFont, PrimaryTextColor, false);
+
+	FSlateFontInfo EffectiveActionFont = HeadingFont.HasValidFont() ? HeadingFont : (Txt_PromptAction ? Txt_PromptAction->GetFont() : FSlateFontInfo());
+	EffectiveActionFont.Size = 21.0f;
+	JamUIPresentationHelpers::ApplyFontIfValid(Txt_PromptAction, EffectiveActionFont, PrimaryTextColor, false);
+
+	if (Txt_PromptKey && !EffectiveKeyFont.HasValidFont())
+	{
+		FSlateFontInfo FallbackKeyFont = Txt_PromptKey->GetFont();
+		FallbackKeyFont.Size = 20.0f;
+		Txt_PromptKey->SetFont(FallbackKeyFont);
+	}
+	if (Txt_PromptAction && !EffectiveActionFont.HasValidFont())
+	{
+		FSlateFontInfo FallbackActionFont = Txt_PromptAction->GetFont();
+		FallbackActionFont.Size = 21.0f;
+		Txt_PromptAction->SetFont(FallbackActionFont);
+	}
 }

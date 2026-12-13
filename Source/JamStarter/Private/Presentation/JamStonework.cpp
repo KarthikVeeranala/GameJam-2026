@@ -245,16 +245,21 @@ namespace JamStone
 		FCarving Rails, Indicator;
 		for (int Sign : {-1, 1})
 		{
-			Rails.Bar(Sign * (Size.X * .5 - 4), 0, -1, 8, Size.Y, 4);
-			Rails.Bar(0, Sign * (Size.Y * .5 - 3), -1, Size.X - 16, 6, 4);
+			Rails.Bar(Sign * (Size.X * .5 - 3), 0, -0.5, 10, Size.Y + 4, 5.5);
+			Rails.Bar(0, Sign * (Size.Y * .5 - 2.5), -0.5, Size.X - 12, 8, 5.5);
+			// Glowing perimeter rim bars & end beacons so plates stand out clearly on every stone floor
+			Indicator.Bar(Sign * (Size.X * .5 + 1.5), 0, 2.2, 7.0, Size.Y + 6.0, 2.6);
+			Indicator.Bar(0, Sign * (Size.Y * .5 + 1.5), 2.2, Size.X + 4.0, 5.0, 2.6);
 			const int Count = Mode == EPressurePlateMode::Hold ? 1 : (Mode == EPressurePlateMode::Latch ? 2 : 3);
 			for (int I = 0; I < Count; ++I)
-				Indicator.Bar(Sign * (Size.X * .5 - 4), (I - (Count - 1) * .5) * 14, 1.4, 7.5, 5.5, .8);
+			{
+				Indicator.Bar(Sign * (Size.X * .5 - 7), (I - (Count - 1) * .5) * 14, 2.8, 9.0, 6.5, 1.4);
+			}
 		}
 		const FLinearColor ModeAccent = (Mode == EPressurePlateMode::Hold)
-			? FLinearColor(0.24f, 0.72f, 0.96f)
-			: (Mode == EPressurePlateMode::Latch ? FLinearColor(0.26f, 0.90f, 0.58f) : FLinearColor(0.98f, 0.56f, 0.22f));
+			? FLinearColor(0.24f, 0.80f, 1.00f)
+			: (Mode == EPressurePlateMode::Latch ? FLinearColor(0.26f, 0.96f, 0.60f) : FLinearColor(1.00f, 0.62f, 0.22f));
 		Rails.Apply(Layer(Root, Stone()));
-		Indicator.Apply(Layer(Root, Glaze(Root, ModeAccent, .62f)));
+		Indicator.Apply(Layer(Root, Glaze(Root, ModeAccent, 1.35f)));
 	}
 }

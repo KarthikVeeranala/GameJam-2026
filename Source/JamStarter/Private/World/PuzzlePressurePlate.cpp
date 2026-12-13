@@ -670,15 +670,15 @@ void APuzzlePressurePlate::UpdateVisuals()
 
 	if (ModeText)
 	{
-		ModeText->SetWorldSize(PlateMode == EPressurePlateMode::Timed && bIsActive ? 19.0f : 14.0f);
+		ModeText->SetWorldSize(PlateMode == EPressurePlateMode::Timed && bIsActive ? 22.0f : 18.0f);
 		ModeText->SetText(FText::FromString(Label));
-		ModeText->SetTextRenderColor(bIsActive ? FColor(255, 240, 140) : FColor::White);
+		ModeText->SetTextRenderColor(bIsActive ? FColor(255, 248, 150) : FColor(245, 240, 215));
 	}
 
 	if (PlatePadMesh)
 	{
 		// Purely visual depression without altering PlateBaseCollider flush Z=0 support height.
-		PlatePadMesh->SetRelativeLocation(FVector(0.0f, 0.0f, bIsActive ? -1.5f : 0.4f));
+		PlatePadMesh->SetRelativeLocation(FVector(0.0f, 0.0f, bIsActive ? -1.5f : 0.6f));
 
 		if (!PadMaterial && BaseMaterial)
 		{
@@ -690,10 +690,12 @@ void APuzzlePressurePlate::UpdateVisuals()
 		}
 		if (PadMaterial)
 		{
-			const FLinearColor PadColor = bIsActive ? ActiveTint : FLinearColor(0.45f, 0.47f, 0.50f, 1.0f);
+			const FLinearColor PadColor = bIsActive
+				? ActiveTint
+				: FMath::Lerp(FLinearColor(0.26f, 0.29f, 0.34f, 1.0f), ActiveTint, 0.48f);
 			PadMaterial->SetVectorParameterValue(TEXT("Color"), PadColor);
 			PadMaterial->SetVectorParameterValue(TEXT("HighlightColor"), ActiveTint);
-			PadMaterial->SetScalarParameterValue(TEXT("HighlightStrength"), bIsActive ? 0.55f : 0.0f);
+			PadMaterial->SetScalarParameterValue(TEXT("HighlightStrength"), bIsActive ? 1.40f : 0.52f);
 		}
 	}
 
@@ -709,7 +711,12 @@ void APuzzlePressurePlate::UpdateVisuals()
 		}
 		if (FrameMaterial)
 		{
-			FrameMaterial->SetVectorParameterValue(TEXT("Color"), InactiveColor);
+			const FLinearColor RimColor = bIsActive
+				? ActiveTint
+				: FMath::Lerp(FLinearColor(0.18f, 0.20f, 0.24f, 1.0f), ActiveTint, 0.60f);
+			FrameMaterial->SetVectorParameterValue(TEXT("Color"), RimColor);
+			FrameMaterial->SetVectorParameterValue(TEXT("HighlightColor"), ActiveTint);
+			FrameMaterial->SetScalarParameterValue(TEXT("HighlightStrength"), bIsActive ? 1.45f : 0.72f);
 		}
 	}
 }
