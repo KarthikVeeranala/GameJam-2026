@@ -10,6 +10,7 @@ class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class USceneComponent;
 class UStaticMeshComponent;
+namespace JamStone { struct FArtifact; }
 class UTextRenderComponent;
 class USoundBase;
 
@@ -255,6 +256,7 @@ private:
 	UFUNCTION()
 	void HandleRedTopBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
 
+	TSharedPtr<JamStone::FArtifact> Artifact;
 	void SyncDimensionsAndSymbol();
 	void UpdateVisualAppearance();
 	void UpdateCollisionState();

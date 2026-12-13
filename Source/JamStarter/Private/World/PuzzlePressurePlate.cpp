@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Core/JamAudioSubsystem.h"
+#include "Presentation/JamStonework.h"
 #include "Sound/SoundBase.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/GameInstance.h"
@@ -99,6 +100,16 @@ void APuzzlePressurePlate::OnConstruction(const FTransform& Transform)
 void APuzzlePressurePlate::BeginPlay()
 {
 	Super::BeginPlay();
+	if (JamStone::IsCampaign(this))
+	{
+		JamStone::DressPlate(RootScene, PlateDimensions, PlateMode);
+		if (auto* Styled = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/PuzzleBlocks/M_PuzzleBlock_Styled.M_PuzzleBlock_Styled")))
+		{
+			BaseMaterial = Styled;
+			PadMaterial = nullptr;
+			FrameMaterial = nullptr;
+		}
+	}
 	if (!ActivationSound || ActivationSound->GetFName() == TEXT("SFX_InteractPrompt"))
 		ActivationSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_Green_Grab.SFX_Green_Grab"));
 	if (!DeactivationSound)
@@ -641,7 +652,7 @@ void APuzzlePressurePlate::UpdateVisuals()
 	else if (PlateMode == EPressurePlateMode::Timed)
 	{
 		ActiveTint = TimedActiveColor;
-		const FString IdPrefix = PlateId.IsNone() ? TEXT("TIMED") : PlateId.ToString();
+		const FString IdPrefix = TEXT("TIMED");
 		if (bIsActive)
 		{
 			Label = FString::Printf(TEXT("%s %.1fs"), *IdPrefix, RemainingTime);
@@ -658,6 +669,7 @@ void APuzzlePressurePlate::UpdateVisuals()
 
 	if (ModeText)
 	{
+		ModeText->SetWorldSize(PlateMode == EPressurePlateMode::Timed && bIsActive ? 19.0f : 14.0f);
 		ModeText->SetText(FText::FromString(Label));
 		ModeText->SetTextRenderColor(bIsActive ? FColor(255, 240, 140) : FColor::White);
 	}

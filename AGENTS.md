@@ -19,7 +19,8 @@ These rules apply to **all AI coding assistants** used by either developer in th
 - **Developer 2:** Owns assigned UI (`Content/UI/**`), level assembly (`Content/Maps/**`), art imports (`Content/Art/**`), audio (`Content/Audio/**`), and assigned supporting gameplay/testing tasks.
 - **AI Agents per Developer:**
   - Both human developers may use an AI implementation agent **strictly within their assigned task scope**.
-  - **Karthik's primary implementation agent** is **Antigravity**, and **OpenCode** remains Karthik's **independent read-only technical reviewer**.
+  - **Ownership transfer (2026-12-13):** Karthik explicitly promoted **OpenCode** to **primary implementation agent** for `JamStarter_Presentation` after Antigravity formally released workspace ownership and the subsequent Astra/Codex session stopped. OpenCode may implement, test, package, commit and push verified milestones within the authorized presentation scope. Do not run concurrent implementation agents against the same files or binary assets. All other technical safeguards and human design authority remain unchanged.
+- **Parallel cinematic ownership (2026-12-13 update):** OpenCode remains the **exclusive implementation owner** of `C:\GAMEJAM_2026\Projects\JamStarter_Presentation` and `dev1/presentation-p1`. Antigravity independently owns reusable cinematic systems and narrative sequences only in `C:\GAMEJAM_2026\Projects\JamStarter_Cinematics` on `dev1/cinematics-experience`. Do not duplicate cinematic work or modify the other worktree. Coordinate before resource-intensive Unreal compilation, editor or packaging processes.
   - Never assume an agent has reviewed or approved work unless the human explicitly provides that confirmation.
 
 ---

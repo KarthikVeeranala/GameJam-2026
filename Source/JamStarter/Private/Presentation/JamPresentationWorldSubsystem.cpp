@@ -1,4 +1,5 @@
 #include "Presentation/JamPresentationWorldSubsystem.h"
+#include "Presentation/JamStonework.h"
 #include "Misc/App.h"
 #include "Animation/AnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -45,6 +46,7 @@ void UJamPresentationWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	StoneDebrisMaterialAsset = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Character/Materials/M_StoneDebris.M_StoneDebris"));
 	ResonancePulseMaterialAsset = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Character/Materials/M_ResonancePulse.M_ResonancePulse"));
 
+	JamStone::DressChamber(InWorld);
 	BindWorldGameplayActors(InWorld);
 }
 

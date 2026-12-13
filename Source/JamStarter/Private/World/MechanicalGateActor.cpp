@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Core/JamAudioSubsystem.h"
+#include "Presentation/JamStonework.h"
 #include "Sound/SoundBase.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
@@ -90,6 +91,15 @@ void AMechanicalGateActor::OnConstruction(const FTransform& Transform)
 void AMechanicalGateActor::BeginPlay()
 {
 	Super::BeginPlay();
+	if (JamStone::IsCampaign(this))
+	{
+		JamStone::DressGate(GateLeafCollider, GateDimensions);
+		if (auto* Styled = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/PuzzleBlocks/M_PuzzleBlock_Styled.M_PuzzleBlock_Styled")))
+		{
+			BaseMaterial = Styled;
+			LeafMaterial = nullptr;
+		}
+	}
 	if (!OpenSound || OpenSound->GetFName() == TEXT("SFX_Green_Slide"))
 		OpenSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_WallStairwell.SFX_WallStairwell"));
 	if (!CloseSound || CloseSound->GetFName() == TEXT("SFX_Green_Slide"))
@@ -364,6 +374,8 @@ void AMechanicalGateActor::ApplyLeafCollisionAndVisuals()
 				Color = OpenColor;
 			}
 			LeafMaterial->SetVectorParameterValue(TEXT("Color"), Color);
+			LeafMaterial->SetVectorParameterValue(TEXT("HighlightColor"), Color);
+			LeafMaterial->SetScalarParameterValue(TEXT("HighlightStrength"), bDesiredOpen ? 0.24f : 0.04f);
 		}
 	}
 

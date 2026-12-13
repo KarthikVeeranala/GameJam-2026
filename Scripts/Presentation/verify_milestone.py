@@ -39,7 +39,16 @@ def suite(label, pattern, minimum, render=False):
     run(label, [editor, project, "-unattended", "-nop4", "-nosplash", "-NoCrashDialog",
                 "-NoLiveCoding", "-abslog=" + str(path), "-UserDir=" + str(out / label),
                 "-ExecCmds=Automation RunTests " + pattern + ";Quit", *flags], 900, extra)
+    if not path.is_file():
+        raise RuntimeError(f"Unreal exited before creating {path}. Run from normal Windows PowerShell.")
     data = path.read_text(encoding="utf-8-sig", errors="replace")
+    if render:
+        # These capture tests end through FExitGameCommand, which can exit before
+        # the controller emits Test Completed. Validate their required PNGs below.
+        if "Test Started." not in data or re.search(r"Fatal error|LogAutomationController: Error|Result=\{Failed\}", data):
+            raise RuntimeError(f"{label} did not complete cleanly. Inspect {path}")
+        print(f"{label} render commands completed; validating captures", flush=True)
+        return
     passed = set(re.findall(r"Test Completed. Result=\{Success\}.*?Path=\{(JamStarter\.[^}]+)", data))
     if len(passed) < minimum or re.search(r"Test Completed. Result=\{(?!Success)", data):
         raise RuntimeError(f"{label} passed {len(passed)}. Inspect {path}")
@@ -69,11 +78,33 @@ def main():
                 run(config, [batch / "Build.bat", target, "Win64", config, "-Project=" + str(project),
                              "-WaitMutex", "-MaxParallelActions=2", "-NoUBA"], 1800)
         suite("Regression", "JamStarter.", 41)
-    try:
-        suite("Rendered", "JamStarter.Presentation.StageF_ProductionCampaignShowcase+JamStarter.Presentation.CaptureProductionThumbnails", 2, True)
-    except Exception as exc:
-        print("Render verification incomplete", exc, flush=True)
-        (out / "RenderIncomplete.txt").write_text(str(exc))
+    # Both capture commands can terminate a game client. Keep sessions independent.
+    failures = []
+    for label, test in [("Rendered", "StageF_ProductionCampaignShowcase"),
+                        ("Overviews", "CaptureProductionThumbnails")]:
+        try:
+            suite(label, "JamStarter.Presentation." + test, 1, True)
+        except Exception as exc:
+            failures.append(str(exc))
+            print("Render verification incomplete", exc, flush=True)
+    for pattern, expected in [("T_Thumb_Chamber*.png", 8), ("stride_push_*.png", 14),
+                              ("stride_pull_*.png", 14), ("[0-9][0-9]_*.png", 26)]:
+        count = len(list(out.glob(pattern)))
+        if count < expected:
+            failures.append(f"Missing capture frames {pattern} ({count}/{expected})")
+    rendered_log = out / "Rendered.log"
+    if rendered_log.is_file():
+        log_text = rendered_log.read_text(encoding="utf-8-sig", errors="replace")
+        for direction, sign in [("push", 1), ("pull", -1)]:
+            samples = [float(value) for value in re.findall(
+                rf"JamStride {direction} x=[^ ]+ speed=([-0-9.]+)", log_text)]
+            moving = [value for value in samples if value * sign > 80.0]
+            if len(moving) < 3:
+                failures.append(f"Insufficient moving {direction} samples ({len(moving)}/3)")
+    if failures:
+        (out / "RenderIncomplete.txt").write_text("\n".join(failures))
+        if args.tests_only or args.render_only:
+            raise RuntimeError("Review RenderIncomplete.txt in " + str(out))
     if args.tests_only or args.render_only:
         return
     check_space()
@@ -82,7 +113,7 @@ def main():
     run("ShippingPackage", [batch / "RunUAT.bat", "BuildCookRun", "-project=" + str(project),
         "-nop4", "-platform=Win64", "-clientconfig=Shipping", "-build", "-cook", "-stage", "-pak",
         "-iostore", "-archive", "-archivedirectory=" + str(archive), "-unattended",
-        "-ubtargs=-MaxParallelActions=2 -NoUBA"], 3600)
+        "-ubtargs=-MaxParallelActions=2 -NoUBA -WaitMutex"], 3600)
     cooked = root / "Saved/Cooked/Windows/JamStarter/Content"
     needed = ["Maps/L_MainMenu.umap"] + [f"Maps/L_Level0{i}.umap" for i in range(8)]
     for folder in ["Audio", "UI", "Art", "VFX"]:

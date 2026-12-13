@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Core/JamAudioSubsystem.h"
+#include "Presentation/JamStonework.h"
 #include "Sound/SoundBase.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/GameInstance.h"
@@ -124,6 +125,25 @@ void APropertyBlock::OnConstruction(const FTransform& Transform)
 void APropertyBlock::BeginPlay()
 {
 	Super::BeginPlay();
+	if (JamStone::IsCampaign(this) && BlockMesh && !Artifact)
+	{
+		auto* Bevel = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/PuzzleBlocks/Meshes/SM_PuzzleBlock_Beveled.SM_PuzzleBlock_Beveled"));
+		auto* Styled = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/PuzzleBlocks/M_PuzzleBlock_Styled.M_PuzzleBlock_Styled"));
+		if (Styled)
+		{
+			if (Bevel && Bevel->GetBoundingBox().GetCenter().IsNearlyZero(.5) && Bevel->GetBoundingBox().GetSize().GetMin() > .01)
+				BlockMesh->SetStaticMesh(Bevel);
+			BaseMaterial = Styled;
+			DynamicMaterial = nullptr;
+			LockTrimMaterial = nullptr;
+			Artifact = MakeShared<JamStone::FArtifact>();
+			if (!Artifact->Build(BlockMesh, BlockDimensions, Group, bCanPermanentlyLockProperty))
+				Artifact.Reset();
+			// Keep the proven high-contrast group signature above the cosmetic carving.
+			SymbolText->SetHiddenInGame(false);
+			SymbolText->SetTextRenderColor(FColor(28, 35, 42));
+		}
+	}
 	if (!LockConfirmSound)
 		LockConfirmSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_Confirm_Blue.SFX_Confirm_Blue"));
 	ImpactSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_Land.SFX_Land"));
@@ -427,8 +447,14 @@ void APropertyBlock::SyncDimensionsAndSymbol()
 
 	if (BlockMesh)
 	{
-		// Engine BasicShapes/Cube is 100x100x100 cm.
-		BlockMesh->SetRelativeScale3D(BlockDimensions / 100.0f);
+		FVector MeshSize(100.0);
+		if (Artifact && BlockMesh->GetStaticMesh())
+		{
+			const FBox Bounds = BlockMesh->GetStaticMesh()->GetBoundingBox();
+			if (Bounds.GetSize().GetMin() > 0.01 && Bounds.GetCenter().IsNearlyZero(0.5))
+				MeshSize = Bounds.GetSize();
+		}
+		BlockMesh->SetRelativeScale3D(BlockDimensions / MeshSize);
 		BlockMesh->SetRelativeLocation(FVector::ZeroVector);
 	}
 
@@ -460,7 +486,7 @@ void APropertyBlock::SyncDimensionsAndSymbol()
 	{
 		SymbolText->SetText(FText::FromString(JamPuzzleUtils::GetGroupSymbolText(Group)));
 		// Place on +Y face facing camera (+Y -> -Y, so text faces +Y via Yaw = 90).
-		SymbolText->SetRelativeLocation(FVector(0.0f, HalfExtents.Y + 1.5f, bCanPermanentlyLockProperty ? FMath::Min(BlockDimensions.Z * 0.12f, 12.0f) : 0.0f));
+		SymbolText->SetRelativeLocation(FVector(0.0f, HalfExtents.Y + 3.0f, bCanPermanentlyLockProperty ? FMath::Min(BlockDimensions.Z * 0.12f, 12.0f) : 0.0f));
 		SymbolText->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
 		const float MinFaceDim = FMath::Min(BlockDimensions.X, BlockDimensions.Z);
 		SymbolText->SetWorldSize(FMath::Clamp(MinFaceDim * 0.42f, 18.0f, 58.0f));
@@ -475,7 +501,7 @@ void APropertyBlock::SyncDimensionsAndSymbol()
 
 	if (LockIndicatorText)
 	{
-		LockIndicatorText->SetRelativeLocation(FVector(0.0f, HalfExtents.Y + 2.0f, -FMath::Min(BlockDimensions.Z * 0.28f, 26.0f)));
+		LockIndicatorText->SetRelativeLocation(FVector(0.0f, HalfExtents.Y + 2.5f, -FMath::Min(BlockDimensions.Z * 0.32f, 32.0f)));
 		LockIndicatorText->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
 		const float MinFaceDim = FMath::Min(BlockDimensions.X, BlockDimensions.Z);
 		LockIndicatorText->SetWorldSize(FMath::Clamp(MinFaceDim * 0.16f, 9.0f, 18.0f));
@@ -506,6 +532,10 @@ void APropertyBlock::UpdateVisualAppearance()
 		DynamicMaterial->SetScalarParameterValue(HighlightStrengthParameterName, bShowHighlight ? PreviewHighlightStrength : 0.0f);
 	}
 
+	if (Artifact)
+	{
+		Artifact->SetProperty(CurrentProperty, GetColorForProperty(CurrentProperty), bIsPropertyLocked);
+	}
 	const bool bShowLockUi = bIsAlive && (bCanPermanentlyLockProperty || bIsPropertyLocked);
 	if (LockTrimMesh)
 	{

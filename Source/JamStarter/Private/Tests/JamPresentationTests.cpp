@@ -1355,6 +1355,12 @@ public:
 			}
 			if (SubStep == 2)
 			{
+				// The push crosses the plate/gate tutorial trigger. Dismiss its modal
+				// so this capture measures real pull travel instead of locked input.
+				if (RunSub->IsTutorialModalActive())
+				{
+					RunSub->DismissActiveTutorial();
+				}
 				++ActionTicks;
 				const FString CaptureDir = FPlatformMisc::GetEnvironmentVariable(TEXT("JAM_STAGEF_DIR"));
 				Manip->MoveAttachedBlockAndPlayerHorizontally(-1.0f, World->GetDeltaSeconds());
