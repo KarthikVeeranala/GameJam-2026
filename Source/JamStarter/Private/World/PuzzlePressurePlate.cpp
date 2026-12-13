@@ -1,4 +1,5 @@
 #include "World/PuzzlePressurePlate.h"
+#include "Cinematics/JamCinematicSubsystem.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
@@ -169,7 +170,7 @@ void APuzzlePressurePlate::Tick(float DeltaSeconds)
 		const UWorld* World = GetWorld();
 		const UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
 		const UJamRunSubsystem* RunSub = GI ? GI->GetSubsystem<UJamRunSubsystem>() : nullptr;
-		const bool bPaused = UGameplayStatics::IsGamePaused(World) || (RunSub && RunSub->IsPaused());
+		const bool bPaused = UGameplayStatics::IsGamePaused(World) || (RunSub && RunSub->IsPaused()) || UJamCinematicSubsystem::IsCinematicActiveForWorld(World);
 		const bool bPlaying = !RunSub || RunSub->GetRoomLifecycleState() == ERoomLifecycleState::Playing;
 
 		if (!bPaused && bPlaying)

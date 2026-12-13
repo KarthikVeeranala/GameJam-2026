@@ -8,6 +8,8 @@
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Kismet/GameplayStatics.h"
+#include "Presentation/JamPresentationSubsystem.h"
+#include "Presentation/JamSaveGame.h"
 #include "UI/JamMainMenuWidget.h"
 #include "UObject/SoftObjectPath.h"
 
@@ -67,9 +69,42 @@ void AJamMainMenuPlayerController::BindMenuCamera()
 
 	for (TActorIterator<ACameraActor> It(World); It; ++It)
 	{
+		CachedMenuCamera = *It;
+		BaseMenuCameraLocation = It->GetActorLocation();
+		BaseMenuCameraRotation = It->GetActorRotation();
+		bHasMenuCameraBaseline = true;
 		SetViewTarget(*It);
 		break;
 	}
+}
+
+void AJamMainMenuPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+
+	if (!bHasMenuCameraBaseline || !CachedMenuCamera.IsValid())
+	{
+		return;
+	}
+
+	if (const UJamPresentationSubsystem* Pres = UJamPresentationSubsystem::Get(this))
+	{
+		if (const UJamSettingsSaveGame* Settings = Pres->GetSettingsSave())
+		{
+			if (Settings->bReducedCameraEffects)
+			{
+				CachedMenuCamera->SetActorLocationAndRotation(BaseMenuCameraLocation, BaseMenuCameraRotation);
+				return;
+			}
+		}
+	}
+
+	MenuCameraBreathTime += FMath::Clamp(DeltaTime, 0.0f, 0.05f);
+	const float PhaseA = MenuCameraBreathTime * 0.36f;
+	const float PhaseB = MenuCameraBreathTime * 0.24f;
+	const FVector Offset(FMath::Sin(PhaseA) * 14.0f, FMath::Cos(PhaseB) * 8.0f, FMath::Sin(PhaseB * 1.15f) * 5.0f);
+	const FRotator RotOffset(FMath::Sin(PhaseB) * 0.35f, FMath::Cos(PhaseA) * 0.55f, 0.0f);
+	CachedMenuCamera->SetActorLocationAndRotation(BaseMenuCameraLocation + Offset, BaseMenuCameraRotation + RotOffset);
 }
 
 void AJamMainMenuPlayerController::EnsureMainMenuWidget()

@@ -75,6 +75,11 @@ AJamPuzzleCharacter::AJamPuzzleCharacter(const FObjectInitializer& ObjectInitial
 	{
 		FootstepSounds.Add(DefaultFootstep2.Get());
 	}
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultFootstepServo(TEXT("/Game/Audio/SFX/SFX_UI_Click.SFX_UI_Click"));
+	if (DefaultFootstepServo.Succeeded())
+	{
+		FootstepServoSound = DefaultFootstepServo.Get();
+	}
 }
 
 UJamCharacterMovementComponent* AJamPuzzleCharacter::GetJamMovementComponent() const
@@ -714,6 +719,7 @@ void AJamPuzzleCharacter::Tick(float DeltaSeconds)
 				if (FootstepDistanceAccum >= FMath::Max(40.0f, FootstepStrideDistance * (bHoldingCube ? 0.62f : 1.0f)))
 				{
 					FootstepDistanceAccum = 0.0f;
+					const int32 CurrentStepParity = FootstepSoundIndex % 2;
 					USoundBase* StepSound = FootstepSounds[FootstepSoundIndex % FootstepSounds.Num()].Get();
 					FootstepSoundIndex = (FootstepSoundIndex + 1) % FootstepSounds.Num();
 					if (StepSound && HasActorBegunPlay())
@@ -721,7 +727,14 @@ void AJamPuzzleCharacter::Tick(float DeltaSeconds)
 						if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
 						{
 							const float HalfHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.0f;
-							AudioSub->PlayWorldSound(this, StepSound, GetActorLocation() - FVector(0.0f, 0.0f, HalfHeight), TEXT("Footstep"), FootstepVolume * (bHoldingCube ? 0.85f : 1.0f));
+							const FVector FootLocation = GetActorLocation() - FVector(0.0f, 0.0f, HalfHeight);
+							const float HoldScale = bHoldingCube ? 0.85f : 1.0f;
+							AudioSub->PlayWorldSound(this, StepSound, FootLocation, TEXT("Footstep"), FootstepVolume * 0.65f * HoldScale, 1.18f);
+							if (FootstepServoSound)
+							{
+								const float ServoPitch = (CurrentStepParity == 0) ? 1.56f : 1.72f;
+								AudioSub->PlayWorldSound(this, FootstepServoSound, FootLocation, TEXT("FootstepServo"), FootstepVolume * 0.42f * HoldScale, ServoPitch);
+							}
 						}
 					}
 				}

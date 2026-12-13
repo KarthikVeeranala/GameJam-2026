@@ -16,6 +16,17 @@ void FJamCapsuleBotAnimInstanceProxy::Initialize(UAnimInstance* InAnimInstance)
 	LocomotionTime = 0.0f;
 	AirTime = 0.0f;
 	DeathTime = 0.0f;
+	DeathAnim = nullptr;
+	SittingAnim = nullptr;
+	StandingAnim = nullptr;
+	WaveAnim = nullptr;
+	YesAnim = nullptr;
+	NoAnim = nullptr;
+	CinematicPoseOverride = EJamCinematicBotPose::Gameplay;
+	CinematicPoseTime = 0.0f;
+	CinematicPoseRate = 1.0f;
+	bLoopCinematicPose = true;
+	SeenResetSerial = 0;
 	AirBlendAlpha = 0.0f;
 	HoldBlendAlpha = 0.0f;
 	AimBlendAlpha = 0.0f;
@@ -38,6 +49,21 @@ void FJamCapsuleBotAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, f
 		JumpAnim = BotAnim->JumpSequence;
 		WalkJumpAnim = BotAnim->WalkJumpSequence;
 		DeathAnim = BotAnim->DeathSequence;
+		SittingAnim = BotAnim->SittingSequence;
+		StandingAnim = BotAnim->StandingSequence;
+		WaveAnim = BotAnim->WaveSequence;
+		YesAnim = BotAnim->YesSequence;
+		NoAnim = BotAnim->NoSequence;
+		const bool bPoseChanged = (CinematicPoseOverride != BotAnim->CinematicPoseOverride);
+		CinematicPoseOverride = BotAnim->CinematicPoseOverride;
+		CinematicPoseRate = BotAnim->CinematicPoseRate;
+		CinematicPoseStartNormalized = BotAnim->CinematicPoseStartNormalized;
+		bLoopCinematicPose = BotAnim->bLoopCinematicPose;
+		if (bPoseChanged || SeenResetSerial != BotAnim->CinematicPoseResetSerial)
+		{
+			SeenResetSerial = BotAnim->CinematicPoseResetSerial;
+			bPendingPoseTimeReset = true;
+		}
 
 		HorizontalSpeed = BotAnim->HorizontalSpeed;
 		SignedVelocityX = BotAnim->SignedVelocityX;
@@ -54,6 +80,41 @@ void FJamCapsuleBotAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, f
 	}
 
 	const float ClampedDt = FMath::Clamp(DeltaSeconds, 0.0f, 0.1f);
+
+	if (CinematicPoseOverride != EJamCinematicBotPose::Gameplay)
+	{
+		const UAnimSequence* ActiveCineSeq = nullptr;
+		switch (CinematicPoseOverride)
+		{
+		case EJamCinematicBotPose::Sitting: ActiveCineSeq = SittingAnim.Get(); break;
+		case EJamCinematicBotPose::Standing: ActiveCineSeq = StandingAnim.Get(); break;
+		case EJamCinematicBotPose::Idle: ActiveCineSeq = IdleAnim.Get(); break;
+		case EJamCinematicBotPose::Walking: ActiveCineSeq = WalkAnim.Get(); break;
+		case EJamCinematicBotPose::Wave: ActiveCineSeq = WaveAnim.Get(); break;
+		case EJamCinematicBotPose::Yes: ActiveCineSeq = YesAnim.Get(); break;
+		case EJamCinematicBotPose::No: ActiveCineSeq = NoAnim.Get(); break;
+		default: break;
+		}
+		if (!ActiveCineSeq)
+		{
+			ActiveCineSeq = IdleAnim.Get();
+		}
+		const float SeqLen = ActiveCineSeq ? FMath::Max(0.05f, ActiveCineSeq->GetPlayLength()) : 1.0f;
+		if (bPendingPoseTimeReset)
+		{
+			CinematicPoseTime = FMath::Clamp(CinematicPoseStartNormalized, 0.0f, 1.0f) * SeqLen;
+			bPendingPoseTimeReset = false;
+		}
+		const float EffectiveRate = FMath::Max(0.0f, CinematicPoseRate);
+		if (bLoopCinematicPose)
+		{
+			CinematicPoseTime = FMath::Fmod(CinematicPoseTime + ClampedDt * EffectiveRate, SeqLen);
+		}
+		else
+		{
+			CinematicPoseTime = FMath::Clamp(CinematicPoseTime + ClampedDt * EffectiveRate, 0.0f, SeqLen);
+		}
+	}
 
 	// Stride rate matching to minimize foot sliding across walk/run speeds
 	float RateScale = 1.0f;
@@ -139,6 +200,34 @@ bool FJamCapsuleBotAnimInstanceProxy::Evaluate(FPoseContext& Output)
 	{
 		DeathAnim->GetAnimationPose(OutPoseData, FAnimExtractContext(static_cast<double>(DeathTime), false));
 		return true;
+	}
+
+	if (CinematicPoseOverride != EJamCinematicBotPose::Gameplay)
+	{
+		const UAnimSequence* ActiveCineSeq = nullptr;
+		switch (CinematicPoseOverride)
+		{
+		case EJamCinematicBotPose::Sitting: ActiveCineSeq = SittingAnim.Get(); break;
+		case EJamCinematicBotPose::Standing: ActiveCineSeq = StandingAnim.Get(); break;
+		case EJamCinematicBotPose::Idle: ActiveCineSeq = IdleAnim.Get(); break;
+		case EJamCinematicBotPose::Walking: ActiveCineSeq = WalkAnim.Get(); break;
+		case EJamCinematicBotPose::Wave: ActiveCineSeq = WaveAnim.Get(); break;
+		case EJamCinematicBotPose::Yes: ActiveCineSeq = YesAnim.Get(); break;
+		case EJamCinematicBotPose::No: ActiveCineSeq = NoAnim.Get(); break;
+		default: break;
+		}
+		if (!ActiveCineSeq)
+		{
+			ActiveCineSeq = IdleAnim.Get();
+		}
+		if (ActiveCineSeq)
+		{
+			const double SampleT = bLoopCinematicPose
+				? FMath::Fmod(static_cast<double>(CinematicPoseTime), FMath::Max(0.05, static_cast<double>(ActiveCineSeq->GetPlayLength())))
+				: FMath::Clamp(static_cast<double>(CinematicPoseTime), 0.0, static_cast<double>(ActiveCineSeq->GetPlayLength()));
+			ActiveCineSeq->GetAnimationPose(OutPoseData, FAnimExtractContext(SampleT, false));
+			return true;
+		}
 	}
 
 	// 1. Evaluate ground locomotion pose (BlendSpace1D preferred, Idle/Walk/Run fallback)
@@ -284,6 +373,47 @@ void UJamCapsuleBotAnimInstance::EnsureDefaultAnimationsLoaded()
 	{
 		DeathSequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Art/Character/SK_CapsuleBot_Unified/SkeletalMeshes/SK_CapsuleBotDeath.SK_CapsuleBotDeath"));
 	}
+	if (!SittingSequence)
+	{
+		SittingSequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Art/Character/SK_CapsuleBot_Unified/SkeletalMeshes/SK_CapsuleBotSitting.SK_CapsuleBotSitting"));
+	}
+	if (!StandingSequence)
+	{
+		StandingSequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Art/Character/SK_CapsuleBot_Unified/SkeletalMeshes/SK_CapsuleBotStanding.SK_CapsuleBotStanding"));
+	}
+	if (!WaveSequence)
+	{
+		WaveSequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Art/Character/SK_CapsuleBot_Unified/SkeletalMeshes/SK_CapsuleBotWave.SK_CapsuleBotWave"));
+	}
+	if (!YesSequence)
+	{
+		YesSequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Art/Character/SK_CapsuleBot_Unified/SkeletalMeshes/SK_CapsuleBotYes.SK_CapsuleBotYes"));
+	}
+	if (!NoSequence)
+	{
+		NoSequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Art/Character/SK_CapsuleBot_Unified/SkeletalMeshes/SK_CapsuleBotNo.SK_CapsuleBotNo"));
+	}
+}
+
+void UJamCapsuleBotAnimInstance::SetCinematicPoseOverride(EJamCinematicBotPose InPose, float InPlayRate, bool bInLoop, bool bResetTime, float InStartNormalized)
+{
+	CinematicPoseOverride = InPose;
+	CinematicPoseRate = FMath::Max(0.0f, InPlayRate);
+	CinematicPoseStartNormalized = FMath::Clamp(InStartNormalized, 0.0f, 1.0f);
+	bLoopCinematicPose = bInLoop;
+	if (bResetTime)
+	{
+		++CinematicPoseResetSerial;
+	}
+}
+
+void UJamCapsuleBotAnimInstance::ClearCinematicPoseOverride()
+{
+	CinematicPoseOverride = EJamCinematicBotPose::Gameplay;
+	CinematicPoseRate = 1.0f;
+	CinematicPoseStartNormalized = 0.0f;
+	bLoopCinematicPose = true;
+	++CinematicPoseResetSerial;
 }
 
 FAnimInstanceProxy* UJamCapsuleBotAnimInstance::CreateAnimInstanceProxy()
@@ -313,11 +443,21 @@ void UJamCapsuleBotAnimInstance::NativeInitializeAnimation()
 	AimPitchDegrees = 0.0f;
 	CosmeticLeanDegrees = 0.0f;
 	TargetFacingYaw = -90.0f;
+	CinematicPoseOverride = EJamCinematicBotPose::Gameplay;
+	CinematicPoseRate = 1.0f;
+	bLoopCinematicPose = true;
 }
 
 void UJamCapsuleBotAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 {
 	Super::NativeUpdateAnimation(DeltaSeconds);
+
+	if (CinematicPoseOverride != EJamCinematicBotPose::Gameplay)
+	{
+		bIsMoving = (CinematicPoseOverride == EJamCinematicBotPose::Walking);
+		HorizontalSpeed = bIsMoving ? 180.0f : 0.0f;
+		return;
+	}
 
 	AJamPuzzleCharacter* PuzzleChar = Cast<AJamPuzzleCharacter>(TryGetPawnOwner());
 	if (!PuzzleChar)

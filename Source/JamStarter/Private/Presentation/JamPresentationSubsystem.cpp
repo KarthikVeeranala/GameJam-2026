@@ -265,6 +265,7 @@ void UJamPresentationSubsystem::ClearCampaignSave()
 	}
 	CachedCampaignSave = nullptr;
 	bIsReplaySessionActive = false;
+	bPresentationJourneyActive = false;
 	ActiveReplayChapterIndex = INDEX_NONE;
 	bPendingOpeningCinematic = false;
 	bPendingChapterIntro = false;
@@ -299,6 +300,7 @@ bool UJamPresentationSubsystem::DoesMapAssetExist(FName MapName) const
 bool UJamPresentationSubsystem::StartNewJourney(bool bPlayOpeningCinematic, bool bOpenFirstMapIfAvailable)
 {
 	bIsReplaySessionActive = false;
+	bPresentationJourneyActive = true;
 	ActiveReplayChapterIndex = INDEX_NONE;
 	bPendingOpeningCinematic = bPlayOpeningCinematic;
 	bPendingChapterIntro = !bPlayOpeningCinematic;
@@ -383,6 +385,7 @@ bool UJamPresentationSubsystem::ContinueSavedJourney()
 	}
 
 	bIsReplaySessionActive = false;
+	bPresentationJourneyActive = true;
 	ActiveReplayChapterIndex = INDEX_NONE;
 	bPendingOpeningCinematic = false;
 	bPendingChapterIntro = false;
@@ -486,6 +489,7 @@ void UJamPresentationSubsystem::EndReplaySession()
 {
 	const bool bWasReplay = bIsReplaySessionActive;
 	bIsReplaySessionActive = false;
+	bPresentationJourneyActive = false;
 	ActiveReplayChapterIndex = INDEX_NONE;
 	if (bWasReplay)
 	{
@@ -691,6 +695,10 @@ void UJamPresentationSubsystem::HandleRunRoomCompleted(int32 RoomIndex, int32 Ro
 			CachedCampaignSave->CurrentMapName = Rooms[NextIdx].MapName;
 			CachedCampaignSave->RoomEntryAllowedPropertiesMask = Rooms[NextIdx].AllowedPropertiesMask;
 			CachedCampaignSave->UnlockedRoomIds.AddUnique(Rooms[NextIdx].RoomId);
+			if (bPresentationJourneyActive)
+			{
+				bPendingChapterIntro = true;
+			}
 		}
 	}
 

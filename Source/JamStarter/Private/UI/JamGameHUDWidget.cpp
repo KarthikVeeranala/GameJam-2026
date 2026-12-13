@@ -20,6 +20,7 @@
 #include "Components/TextBlock.h"
 #include "Core/JamAudioSubsystem.h"
 #include "Core/JamRunSubsystem.h"
+#include "Cinematics/JamCinematicSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -614,6 +615,13 @@ void UJamGameHUDWidget::BindSubsystemAndController()
 		PC->OnPauseStateChanged.AddUniqueDynamic(this, &UJamGameHUDWidget::HandlePauseStateChanged);
 		BoundController = PC;
 	}
+
+	UJamCinematicSubsystem* CineSub = GI ? GI->GetSubsystem<UJamCinematicSubsystem>() : nullptr;
+	if (CineSub && BoundCinematicSubsystem.Get() != CineSub)
+	{
+		CineSub->OnCinematicStateChanged.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleCinematicStateChanged);
+		BoundCinematicSubsystem = CineSub;
+	}
 }
 
 void UJamGameHUDWidget::UnbindSubsystemAndController()
@@ -648,6 +656,12 @@ void UJamGameHUDWidget::UnbindSubsystemAndController()
 		PC->OnPauseStateChanged.RemoveDynamic(this, &UJamGameHUDWidget::HandlePauseStateChanged);
 	}
 	BoundController = nullptr;
+
+	if (UJamCinematicSubsystem* CineSub = BoundCinematicSubsystem.Get())
+	{
+		CineSub->OnCinematicStateChanged.RemoveDynamic(this, &UJamGameHUDWidget::HandleCinematicStateChanged);
+	}
+	BoundCinematicSubsystem = nullptr;
 }
 
 void UJamGameHUDWidget::BindCharacter(AJamPuzzleCharacter* InCharacter)
@@ -1245,6 +1259,17 @@ void UJamGameHUDWidget::UpdateProjectedPromptPosition()
 
 void UJamGameHUDWidget::RefreshModeAndModalOverlays()
 {
+	const bool bCinematicActive = UJamCinematicSubsystem::IsCinematicActiveForWorld(this);
+	if (RootCanvas)
+	{
+		RootCanvas->SetVisibility(bCinematicActive ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+	}
+	if (bCinematicActive)
+	{
+		if (Border_ModalBackdrop) Border_ModalBackdrop->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+
 	const AJamPuzzlePlayerController* PC = BoundController.Get();
 	const UJamRunSubsystem* RunSub = BoundRunSubsystem.Get();
 	const bool bOverview = PC && PC->IsCameraOverviewActive();
@@ -2099,4 +2124,13 @@ void UJamGameHUDWidget::HandleModalMainMenuClicked()
 		}
 		RunSub->ReturnToMainMenu();
 	}
+}
+
+void UJamGameHUDWidget::HandleCinematicStateChanged(bool bIsActive, EJamCinematicKind Kind, int32 ChapterIndex)
+{
+	if (bIsActive)
+	{
+		ClearTransientFeedback();
+	}
+	RefreshAllFromAuthoritativeState();
 }

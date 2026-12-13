@@ -302,7 +302,7 @@ private:
 	EPuzzleProperty SelectedProperty = EPuzzleProperty::Blue;
 	FManipulationPreviewState CurrentPreviewState;
 	EManipulationRejectionReason CurrentTargetRejection = EManipulationRejectionReason::NoTarget;
-	uint8 ManipulationLockMask = 0;
+	uint16 ManipulationLockMask = 0;
 	bool bHasValidDirectTarget = false;
 	bool bHasActiveBeam = false;
 	bool bHoldingInWallStairwell = false;

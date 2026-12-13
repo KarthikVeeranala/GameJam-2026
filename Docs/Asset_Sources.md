@@ -81,3 +81,5 @@
   - `Ambient/`: `A_Ambient_ChamberLoop` (looping 48 kHz `.wav`, CC0 1.0)
 - **VFX (`/Game/VFX/`):**
   - `NS_BeamSpark`, `NS_PropertyPulse`, `NS_RedShatter`, `NS_ExitShimmer` (UE5 Engine Niagara Lightweight Templates)
+- **Ending Monument (`/Game/Art/Environment/EndingMonument/`):**
+  - `MayanTemple`: Combined stepped pyramid sanctuary (`https://poly.pizza/m/cf3QwX0JqGN`, *Mayan Temple* by Steve Atkins, Creative Commons Attribution / CC-BY, styled with `MI_Stone_LimestoneTrim`, `MI_Stone_AshlarWall`, and `MI_Stone_FloorSlab` in `L_EndingTerrace`)

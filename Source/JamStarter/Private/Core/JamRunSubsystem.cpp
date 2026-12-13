@@ -362,6 +362,7 @@ void UJamRunSubsystem::ResetRunState()
 
 	ClearTutorialMessage(NAME_None);
 	ClearActiveTutorialModalInternal(true, false);
+	DeferredEntryTutorialId = NAME_None;
 	if (UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr)
 	{
 		if (UGameplayStatics::IsGamePaused(World))
@@ -370,6 +371,8 @@ void UJamRunSubsystem::ResetRunState()
 		}
 	}
 	IntroducedTutorialIds.Reset();
+	bDeferEntryTutorial = false;
+	DeferredEntryTutorialId = NAME_None;
 
 	if (OldBalance != ManipulationPoints)
 	{
@@ -639,6 +642,7 @@ void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapNam
 	PointsSpentInCurrentRoom = 0;
 	ClearTutorialMessage(NAME_None);
 	ClearActiveTutorialModalInternal(true, false);
+	DeferredEntryTutorialId = NAME_None;
 
 	const int32 MatchedIndex = FindCampaignRoomIndexByMapName(MapName);
 	uint8 ResolvedAllowedMask = JamPuzzleUtils::AllPropertiesMask;
@@ -711,7 +715,14 @@ void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapNam
 
 	if (!PendingEntryTutorialId.IsNone())
 	{
-		TriggerTutorial(PendingEntryTutorialId, false);
+		if (bDeferEntryTutorial)
+		{
+			DeferredEntryTutorialId = PendingEntryTutorialId;
+		}
+		else
+		{
+			TriggerTutorial(PendingEntryTutorialId, false);
+		}
 	}
 }
 
@@ -1132,6 +1143,28 @@ TArray<FTutorialDefinition> UJamRunSubsystem::GetReplayableTutorials() const
 		}
 	}
 	return Result;
+}
+
+void UJamRunSubsystem::SetDeferEntryTutorial(bool bInDefer)
+{
+	bDeferEntryTutorial = bInDefer;
+	if (!bDeferEntryTutorial)
+	{
+		DeferredEntryTutorialId = NAME_None;
+	}
+}
+
+bool UJamRunSubsystem::ActivateDeferredEntryTutorial()
+{
+	bDeferEntryTutorial = false;
+	if (DeferredEntryTutorialId.IsNone())
+	{
+		return false;
+	}
+
+	const FName TutorialToShow = DeferredEntryTutorialId;
+	DeferredEntryTutorialId = NAME_None;
+	return TriggerTutorial(TutorialToShow, false);
 }
 
 void UJamRunSubsystem::SetLifecycleState(ERoomLifecycleState NewState)

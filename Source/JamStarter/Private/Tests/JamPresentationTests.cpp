@@ -18,6 +18,7 @@
 #include "Player/JamPuzzlePlayerController.h"
 #include "Player/ManipulationComponent.h"
 #include "Presentation/JamCapsuleBotAnimInstance.h"
+#include "Cinematics/JamCinematicSubsystem.h"
 #include "Presentation/JamMusicSubsystem.h"
 #include "Presentation/JamPresentationSubsystem.h"
 #include "Presentation/JamPresentationTypes.h"
@@ -983,6 +984,14 @@ public:
 		{
 			return false;
 		}
+		if (UJamCinematicSubsystem* Cine = GI->GetSubsystem<UJamCinematicSubsystem>())
+		{
+			Cine->SetAutoLaunchEndingOnCampaignComplete(false);
+			if (Cine->IsCinematicActive())
+			{
+				Cine->SkipActiveCinematic();
+			}
+		}
 
 		// Step 0: Main Menu (clear save), Controls, Settings, Credits, then launch New Journey -> L_Level00
 		if (Step == 0)
@@ -1559,6 +1568,10 @@ public:
 			Test->TestEqual(TEXT("[StageE] Replay did not mutate saved campaign energy"), AfterSummary.RemainingEnergy, SubStep);
 			Test->TestEqual(TEXT("[StageE] Replay did not mutate completed count"), AfterSummary.ChambersCompleted, ActionTicks);
 
+			if (UJamCinematicSubsystem* Cine = GI->GetSubsystem<UJamCinematicSubsystem>())
+			{
+				Cine->SetAutoLaunchEndingOnCampaignComplete(true);
+			}
 			Pres->EndReplaySession();
 			Pres->ClearCampaignSave();
 			RunSub->ResetCampaignRoomsToDefault();

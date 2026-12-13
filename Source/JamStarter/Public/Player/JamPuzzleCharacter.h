@@ -160,6 +160,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio")
 	TArray<TObjectPtr<USoundBase>> FootstepSounds;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio")
+	TObjectPtr<USoundBase> FootstepServoSound;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio", meta = (ClampMin = "40.0"))
 	float FootstepStrideDistance = 135.0f;
 

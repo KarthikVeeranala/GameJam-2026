@@ -138,7 +138,7 @@ enum class ERoomFailureReason : uint8
 };
 
 /** Independent lock sources that disable gameplay manipulation without clobbering each other. */
-enum class EManipulationLockReason : uint8
+enum class EManipulationLockReason : uint16
 {
 	None = 0,
 	CameraOverview = 1 << 0,
@@ -148,7 +148,8 @@ enum class EManipulationLockReason : uint8
 	RoomTransition = 1 << 4,
 	CampaignComplete = 1 << 5,
 	External = 1 << 6,
-	TutorialModal = 1 << 7
+	TutorialModal = 1 << 7,
+	Cinematic = 1 << 8
 };
 ENUM_CLASS_FLAGS(EManipulationLockReason);
 

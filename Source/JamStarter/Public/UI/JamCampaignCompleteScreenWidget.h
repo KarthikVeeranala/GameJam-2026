@@ -32,6 +32,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "UI|CampaignComplete")
 	FOnCampaignCompleteActionRequested OnMainMenuRequested;
 
+	UPROPERTY(BlueprintAssignable, Category = "UI|CampaignComplete")
+	FOnCampaignCompleteActionRequested OnCreditsRequested;
+
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|CampaignComplete")
 	TObjectPtr<UBorder> Border_CampaignOuter;
 
@@ -157,4 +160,7 @@ private:
 
 	UFUNCTION()
 	void HandleMainMenuClicked();
+
+	UFUNCTION()
+	void HandleCreditsClicked();
 };

@@ -5,7 +5,10 @@
 #include "Core/JamPuzzleTypes.h"
 #include "Styling/SlateBrush.h"
 #include "Fonts/SlateFontInfo.h"
+#include "Presentation/JamPresentationTypes.h"
 #include "JamGameHUDWidget.generated.h"
+
+class UJamCinematicSubsystem;
 
 class AJamPuzzleCharacter;
 class AJamPuzzlePlayerController;
@@ -607,7 +610,11 @@ private:
 	UFUNCTION()
 	void HandleModalMainMenuClicked();
 
+	UFUNCTION()
+	void HandleCinematicStateChanged(bool bIsActive, EJamCinematicKind Kind, int32 ChapterIndex);
+
 	TWeakObjectPtr<UJamRunSubsystem> BoundRunSubsystem;
+	TWeakObjectPtr<UJamCinematicSubsystem> BoundCinematicSubsystem;
 	TWeakObjectPtr<AJamPuzzlePlayerController> BoundController;
 	TWeakObjectPtr<AJamPuzzleCharacter> BoundCharacter;
 	TWeakObjectPtr<UManipulationComponent> BoundManipComponent;

@@ -337,6 +337,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Puzzle|Tutorial")
 	bool DismissActiveTutorial();
 
+	/** Holds any pending room-entry tutorial modal until the active cinematic finishes or is skipped. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Tutorial")
+	void SetDeferEntryTutorial(bool bInDefer);
+
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Tutorial")
+	bool IsEntryTutorialDeferred() const { return bDeferEntryTutorial; }
+
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Tutorial")
+	bool HasDeferredEntryTutorial() const { return !DeferredEntryTutorialId.IsNone(); }
+
+	/** Presents a held entry tutorial once gameplay control resumes after a cinematic. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Tutorial")
+	bool ActivateDeferredEntryTutorial();
+
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Tutorial")
 	bool IsTutorialModalActive() const { return bIsTutorialModalActive; }
 
@@ -412,6 +426,8 @@ private:
 	bool bPausedByTutorial = false;
 	bool bTutorialModalWasReplay = false;
 	bool bTutorialPresentationReady = false;
+	bool bDeferEntryTutorial = false;
+	FName DeferredEntryTutorialId = NAME_None;
 
 	ERoomLifecycleState LifecycleState = ERoomLifecycleState::Playing;
 	ERoomLifecycleState PrePauseLifecycleState = ERoomLifecycleState::Playing;

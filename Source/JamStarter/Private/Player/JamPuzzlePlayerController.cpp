@@ -1,5 +1,6 @@
 #include "Player/JamPuzzlePlayerController.h"
 #include "Blueprint/UserWidget.h"
+#include "Cinematics/JamCinematicSubsystem.h"
 #include "Components/InputComponent.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/Engine.h"
@@ -80,6 +81,11 @@ void AJamPuzzlePlayerController::OnPossess(APawn* InPawn)
 		PuzzleChar->RefreshWallStairwellHint();
 		OnControlledPawnReady.Broadcast(PuzzleChar);
 	}
+
+	if (UJamCinematicSubsystem* Cine = UJamCinematicSubsystem::Get(this))
+	{
+		Cine->NotifyGameplayControllerReady(this);
+	}
 }
 
 void AJamPuzzlePlayerController::OnUnPossess()
@@ -101,6 +107,14 @@ void AJamPuzzlePlayerController::SetupInputComponent()
 		{
 			EnhancedInput->BindAction(RetryRoomAction, ETriggerEvent::Started, this, &AJamPuzzlePlayerController::HandleRetryTriggered);
 		}
+	}
+
+	if (InputComponent)
+	{
+		FInputKeyBinding& SpaceSkip = InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AJamPuzzlePlayerController::HandleCinematicSkipTriggered);
+		SpaceSkip.bConsumeInput = false;
+		FInputKeyBinding& EscSkip = InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AJamPuzzlePlayerController::HandleCinematicSkipTriggered);
+		EscSkip.bConsumeInput = false;
 	}
 
 #if !UE_BUILD_SHIPPING
@@ -276,7 +290,10 @@ void AJamPuzzlePlayerController::BindRoomCamera()
 		CachedRoomCamera = FoundCamera;
 		FoundCamera->SetOverviewMode(false);
 		FoundCamera->SetFollowTargetActor(GetPawn(), true);
-		SetViewTarget(FoundCamera);
+		if (!UJamCinematicSubsystem::IsCinematicActiveForWorld(this))
+		{
+			SetViewTarget(FoundCamera);
+		}
 	}
 	else
 	{
@@ -347,6 +364,11 @@ bool AJamPuzzlePlayerController::IsGamePausedState() const
 
 bool AJamPuzzlePlayerController::IsGameplayInputBlocked() const
 {
+	if (UJamCinematicSubsystem::IsCinematicActiveForWorld(this))
+	{
+		return true;
+	}
+
 	if (IsGamePausedState())
 	{
 		return true;
@@ -455,6 +477,15 @@ void AJamPuzzlePlayerController::RefreshGameplayInputMode()
 
 void AJamPuzzlePlayerController::HandlePauseTriggered()
 {
+	if (UJamCinematicSubsystem* Cine = UJamCinematicSubsystem::Get(this))
+	{
+		if (Cine->IsCinematicActive())
+		{
+			Cine->SkipActiveCinematic();
+			return;
+		}
+	}
+
 	if (UGameInstance* GI = GetGameInstance())
 	{
 		if (UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
@@ -471,12 +502,23 @@ void AJamPuzzlePlayerController::HandlePauseTriggered()
 
 void AJamPuzzlePlayerController::HandleRetryTriggered()
 {
-	// Ignore accidental R presses while the pause menu itself is open; use Pause Menu UI Retry button or unpause first.
-	if (IsGamePausedState())
+	// Ignore accidental R presses while paused or while a cinematic is active.
+	if (IsGamePausedState() || UJamCinematicSubsystem::IsCinematicActiveForWorld(this))
 	{
 		return;
 	}
 	RequestRetryRoom();
+}
+
+void AJamPuzzlePlayerController::HandleCinematicSkipTriggered()
+{
+	if (UJamCinematicSubsystem* Cine = UJamCinematicSubsystem::Get(this))
+	{
+		if (Cine->IsCinematicActive())
+		{
+			Cine->SkipActiveCinematic();
+		}
+	}
 }
 
 #if !UE_BUILD_SHIPPING

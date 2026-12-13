@@ -35,6 +35,10 @@ void UJamCampaignCompleteScreenWidget::NativeConstruct()
 	{
 		Btn_ReturnMainMenu->OnClicked.AddUniqueDynamic(this, &UJamCampaignCompleteScreenWidget::HandleMainMenuClicked);
 	}
+	if (Btn_Credits)
+	{
+		Btn_Credits->OnClicked.AddUniqueDynamic(this, &UJamCampaignCompleteScreenWidget::HandleCreditsClicked);
+	}
 
 	ApplyPresentationDefaults();
 }
@@ -150,4 +154,10 @@ void UJamCampaignCompleteScreenWidget::HandleMainMenuClicked()
 {
 	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
 	OnMainMenuRequested.Broadcast();
+}
+
+void UJamCampaignCompleteScreenWidget::HandleCreditsClicked()
+{
+	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
+	OnCreditsRequested.Broadcast();
 }

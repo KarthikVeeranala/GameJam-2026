@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "Presentation/JamPresentationTypes.h"
 #include "JamCapsuleBotAnimInstance.generated.h"
 
 class UAnimSequence;
@@ -46,6 +47,29 @@ public:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> DeathAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> SittingAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> StandingAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> WaveAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> YesAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> NoAnim;
+
+	EJamCinematicBotPose CinematicPoseOverride = EJamCinematicBotPose::Gameplay;
+	float CinematicPoseTime = 0.0f;
+	float CinematicPoseRate = 1.0f;
+	float CinematicPoseStartNormalized = 0.0f;
+	bool bLoopCinematicPose = true;
+	bool bPendingPoseTimeReset = false;
+	uint64 SeenResetSerial = 0;
 
 	float HorizontalSpeed = 0.0f;
 	float SignedVelocityX = 0.0f;
@@ -107,6 +131,41 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets")
 	TObjectPtr<UAnimSequence> DeathSequence;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets|Cinematics")
+	TObjectPtr<UAnimSequence> SittingSequence;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets|Cinematics")
+	TObjectPtr<UAnimSequence> StandingSequence;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets|Cinematics")
+	TObjectPtr<UAnimSequence> WaveSequence;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets|Cinematics")
+	TObjectPtr<UAnimSequence> YesSequence;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets|Cinematics")
+	TObjectPtr<UAnimSequence> NoSequence;
+
+	UFUNCTION(BlueprintCallable, Category = "CapsuleBot|Cinematics")
+	void SetCinematicPoseOverride(EJamCinematicBotPose InPose, float InPlayRate = 1.0f, bool bInLoop = true, bool bResetTime = true, float InStartNormalized = 0.0f);
+
+	UFUNCTION(BlueprintCallable, Category = "CapsuleBot|Cinematics")
+	void ClearCinematicPoseOverride();
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Cinematics")
+	EJamCinematicBotPose CinematicPoseOverride = EJamCinematicBotPose::Gameplay;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Cinematics")
+	float CinematicPoseRate = 1.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Cinematics")
+	float CinematicPoseStartNormalized = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Cinematics")
+	bool bLoopCinematicPose = true;
+
+	uint64 CinematicPoseResetSerial = 0;
 
 	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Locomotion")
 	float HorizontalSpeed = 0.0f;
