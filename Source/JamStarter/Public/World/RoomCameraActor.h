@@ -98,6 +98,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room Camera|Overview", meta = (ClampMin = "50.0"))
 	float OverviewPanStep = 260.0f;
 
+	/** Minimum zoomed-in +Y distance in Overview mode (inspect blocks closely). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room Camera|Overview", meta = (ClampMin = "800.0"))
+	float OverviewMinDistanceY = 1150.0f;
+
+	/** Maximum zoomed-out +Y distance in Overview mode. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room Camera|Overview", meta = (ClampMin = "1200.0"))
+	float OverviewMaxDistanceY = 4800.0f;
+
+	/** Zoom distance step (cm) per Ctrl+Wheel notch in Overview mode. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room Camera|Overview", meta = (ClampMin = "50.0"))
+	float OverviewZoomStep = 360.0f;
+
 	/** Interpolation speed when pulling back/returning or scrolling in Overview mode. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room Camera|Overview", meta = (ClampMin = "0.5"))
 	float OverviewInterpSpeed = 7.0f;
@@ -121,6 +133,19 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Room Camera")
 	void PanOverviewByWheel(float WheelAxisDelta);
 
+	/** Zooms the camera in/out smoothly when in Overview mode (Ctrl + Mouse Wheel or Up/Down). */
+	UFUNCTION(BlueprintCallable, Category = "Room Camera")
+	void ZoomOverviewByWheel(float WheelAxisDelta);
+
+	UFUNCTION(BlueprintPure, Category = "Room Camera")
+	float GetCurrentOverviewDistanceY() const { return CurrentOverviewDistanceY; }
+
+	UFUNCTION(BlueprintPure, Category = "Room Camera")
+	float GetEffectiveOverviewMaxDistanceY() const;
+
+	UFUNCTION(BlueprintPure, Category = "Room Camera")
+	void GetEffectiveOverviewPanBounds(float& OutMinX, float& OutMaxX) const;
+
 	UFUNCTION(BlueprintPure, Category = "Room Camera")
 	bool IsInOverviewMode() const { return CameraMode == ERoomCameraMode::RoomOverview; }
 
@@ -140,4 +165,5 @@ private:
 	ERoomCameraMode CameraMode = ERoomCameraMode::FollowPlayer;
 	TWeakObjectPtr<AActor> FollowTarget;
 	float OverviewPanX = 0.0f;
+	float CurrentOverviewDistanceY = 0.0f;
 };

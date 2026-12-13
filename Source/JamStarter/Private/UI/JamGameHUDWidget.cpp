@@ -430,6 +430,10 @@ void UJamGameHUDWidget::ApplyPresentationDefaults()
 	{
 		Txt_PointDelta->SetColorAndOpacity(FSlateColor(WarningColor));
 	}
+	if (Txt_OverviewInstructions)
+	{
+		Txt_OverviewInstructions->SetText(FText::FromString(TEXT("OVERVIEW MODE — [Scroll] Pan Horizontally  |  [Ctrl + Scroll / \u2191\u2193] Zoom In/Out  |  [Tab] Return to Play")));
+	}
 	if (Txt_UtilityShortcuts)
 	{
 		Txt_UtilityShortcuts->SetText(FText::FromString(TEXT("[TAB] Overview   [R] Retry   [ESC] Pause")));

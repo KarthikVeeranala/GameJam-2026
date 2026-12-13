@@ -1,6 +1,8 @@
-# Game Jam 2026 — Unreal Starter (`JamStarter`)
+# Small Beginnings (Respawn Game Jam 2026)
 
-A clean, generic **Unreal Engine 5.7.4** C++/Blueprint starter project for our 2-person game jam team. This is **not a finished game**. The Small Beginnings design baseline is documented; theme-specific implementation must follow the official event theme and rules.
+A 2.5D systemic architectural puzzle-platformer built in **Unreal Engine 5.7.4** around the theme **"SMALL BEGINNINGS"** (*"Something small sets something bigger in motion."*).
+
+Explore eight sunlit cut-limestone puzzle chambers (**Chambers 00–07**) as a small dormant automaton awakening into an abandoned ancient sanctuary. Alter linked matter groups (**X**, **△**, **○**) using limited Resonance Energy—making every group **Red (Dissolution)**, **Blue (Stability)**, or **Green (Mobility)**—to solve interlocking spatial and mechanical puzzles.
 
 ---
 
@@ -112,10 +114,23 @@ Install the **exact** project version and required toolchain:
 
 ---
 
-## Current Readiness
+## Current Readiness & Key Systems
 
-- **Completed:** Clean UE `5.7.4` starter setup, C++ compilation (`JamStarterEditor`), DX12 Editor launch, Blueprint subclass + Enhanced Input + PIE verification, Windows (`Win64`) packaging verification, `AndroidFileServer` disabled for Windows PC, and Git/Git LFS repository synchronization.
-- **Pending Verification:** Normal interactive packaged-build shutdown test (`Alt+F4` / window close) and Developer 2's independent clean-clone verification.
+- **8-Chamber Campaign (`/Game/Maps/L_Level00`–`L_Level07`):** Mathematically validated zero-error puzzle progression, persistent cross-room group states, Resonance Energy economy, permanent Property Locking, Hold/Latch/Timed pressure plates, mechanical gates, inclined stairs, and cutaway wall stairwells.
+- **Calm Sunlit Limestone Environment & Clear Puzzle Silhouettes:** World-aligned matte limestone (`M_Stone_MatteLimestone`), open-sky background colonnade hierarchy, carved high-contrast `X` / `△` / `○` block emblems, antique-gold lock frames, non-spoiler chamber objectives, and robotic servo/stone footsteps.
+- **Cinematics & Narrative Flow:** Opening Chamber 00 awakening (`LS_OpeningCinematic` with electronic self-dialogue & title reveal), seamless Chapter 00–07 introductions, animated real-gameplay tutorial flipbook demonstrations (`T_Demo_*`), Overview Mode pan & zoom (`Tab`, `Mouse Wheel`, `Ctrl + Wheel` / `↑↓`), and the `/Game/Maps/L_EndingTerrace` finale (`MayaTemple` horizon monument) leading into Journey Summary & Credits.
+- **Preserved Fallback Builds:** Original campaign baseline (`C:\GAMEJAM_2026\Builds\SmallBeginnings_Win64_Shipping`) and OpenCode Stage A baseline (`C:\GAMEJAM_2026\Builds\Presentation_20261213_072147`).
+
+### Controls Quick Reference
+- `[A / D]`: Move left / right & push/pull held Green cubes
+- `[Space]`: Jump (also clears Green cubes & advances/skips dialogs)
+- `[W / S]`: Enter / descend cutaway wall stairwells (carry Green cubes across elevations)
+- `[Mouse]`: Aim hand-origin Resonance laser (300 cm range, requires clear line of sight)
+- `[1] / [2] / [3]`: Select Red (Breakable), Blue (Standable), Green (Movable)
+- `[LMB]`: Confirm group property change (`1 pt`)
+- `[E]`: Shatter targeted Red block or grab/release adjacent Green cube (`25 cm` gap)
+- `[Tab]`: Toggle Overview Mode (`[Mouse Wheel]` pan left/right, `[Ctrl + Wheel]` or `[↑ / ↓]` zoom in/out)
+- `[R]`: Retry chamber entry snapshot | `[Esc]`: Pause / Skip cinematic / Dismiss guide
 
 ---
 

@@ -138,10 +138,14 @@ void APropertyBlock::BeginPlay()
 			LockTrimMaterial = nullptr;
 			Artifact = MakeShared<JamStone::FArtifact>();
 			if (!Artifact->Build(BlockMesh, BlockDimensions, Group, bCanPermanentlyLockProperty))
+			{
 				Artifact.Reset();
-			// Keep the proven high-contrast group signature above the cosmetic carving.
-			SymbolText->SetHiddenInGame(false);
-			SymbolText->SetTextRenderColor(FColor(28, 35, 42));
+			}
+			else if (SymbolText)
+			{
+				// Bold carved 3D geometric emblems (X / Triangle / Circle) supersede flat TextRender glyphs.
+				SymbolText->SetHiddenInGame(true);
+			}
 		}
 	}
 	if (!LockConfirmSound)
@@ -556,7 +560,8 @@ void APropertyBlock::UpdateVisualAppearance()
 			LockTrimMaterial->SetVectorParameterValue(HighlightColorParameterName, TrimColor);
 			LockTrimMaterial->SetScalarParameterValue(HighlightStrengthParameterName, bIsPropertyLocked ? 0.55f : 0.15f);
 		}
-		LockTrimMesh->SetVisibility(bShowLockUi, true);
+		// Keep bulky un-locked outer trim cube hidden when carved Artifact indicators are active.
+		LockTrimMesh->SetVisibility(Artifact ? (bIsAlive && bIsPropertyLocked && !Artifact.IsValid()) : bShowLockUi, true);
 	}
 
 	if (LockIndicatorText)

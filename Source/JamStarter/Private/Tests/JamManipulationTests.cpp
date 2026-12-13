@@ -12,6 +12,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Player/JamPuzzleCharacter.h"
 #include "Player/ManipulationComponent.h"
+#include "UI/JamTutorialModalWidget.h"
 #include "World/PropertyBlock.h"
 #include "World/RoomCameraActor.h"
 #include "World/RoomManager.h"
@@ -670,6 +671,84 @@ bool FJamSprint1BB4PIEMidHoldAndPreviewTransitionTest::RunTest(const FString& Pa
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitForSpecifiedMapToLoadCommand(TEXT("L_PersistenceTest")));
 	ADD_LATENT_AUTOMATION_COMMAND(FVerifySprint1BMidHoldMapTravelCommand(this, 2));
 	ADD_LATENT_AUTOMATION_COMMAND(FExitGameCommand());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamSprint1BB6OverviewZoomAndUXTest,
+	"JamStarter.Sprint1B.B6_OverviewZoomAndNonSpoilerObjectives",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamSprint1BB6OverviewZoomAndUXTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper WorldWrapper;
+	if (!WorldWrapper.CreateTestWorld(EWorldType::Game))
+	{
+		return false;
+	}
+	UWorld* World = WorldWrapper.GetTestWorld();
+	ARoomCameraActor* Cam = World->SpawnActor<ARoomCameraActor>(FVector(0.0f, 1250.0f, 120.0f), FRotator(0.0f, -90.0f, 0.0f));
+	TestNotNull(TEXT("Camera spawned"), Cam);
+	if (!Cam) { return false; }
+
+	Cam->OverviewDistanceY = 3600.0f;
+	Cam->OverviewMinDistanceY = 1150.0f;
+	Cam->OverviewMaxDistanceY = 4800.0f;
+	Cam->OverviewMinX = -400.0f;
+	Cam->OverviewMaxX = 400.0f;
+	Cam->OverviewZoomStep = 400.0f;
+	WorldWrapper.BeginPlayInTestWorld();
+
+	// 1. Overview zoom in / out & zoom-expanded pan bounds
+	Cam->SetOverviewMode(true);
+	const float StartY = Cam->ComputeDesiredCameraLocation().Y;
+	TestTrue(TEXT("Starts at OverviewDistanceY (3600)"), FMath::IsNearlyEqual(StartY, 3600.0f, 0.5f));
+
+	Cam->ZoomOverviewByWheel(2.0f); // Zoom IN 800 cm -> 2800
+	const float ZoomedInY = Cam->ComputeDesiredCameraLocation().Y;
+	TestTrue(TEXT("Zoom IN pulls Y closer than 3600"), ZoomedInY < 3000.0f && ZoomedInY >= 1150.0f);
+
+	float MinPan = 0.0f, MaxPan = 0.0f;
+	Cam->GetEffectiveOverviewPanBounds(MinPan, MaxPan);
+	TestTrue(TEXT("Pan bounds widen symmetrically when zoomed in"), MinPan < -400.0f && MaxPan > 400.0f);
+
+	Cam->ZoomOverviewByWheel(-10.0f); // Zoom OUT clamps at OverviewMaxDistanceY (4800)
+	TestTrue(TEXT("Zoom OUT clamps at OverviewMaxDistanceY (4800)"), FMath::IsNearlyEqual(Cam->ComputeDesiredCameraLocation().Y, 4800.0f, 0.5f));
+
+	Cam->ZoomOverviewByWheel(20.0f); // Zoom IN clamps at OverviewMinDistanceY (1150)
+	TestTrue(TEXT("Zoom IN clamps at OverviewMinDistanceY (1150)"), FMath::IsNearlyEqual(Cam->ComputeDesiredCameraLocation().Y, 1150.0f, 0.5f));
+
+	Cam->SetOverviewMode(false);
+	TestTrue(TEXT("Follow distance restored on exit"), FMath::IsNearlyEqual(Cam->ComputeDesiredCameraLocation().Y, Cam->FollowDistanceY, 0.5f));
+
+	// 2. Non-spoiler campaign objectives & tutorial demo asset links
+	UGameInstance* GI = World->GetGameInstance();
+	UJamRunSubsystem* RunSub = GI ? GI->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (RunSub)
+	{
+		RunSub->ResetCampaignRoomsToDefault();
+		RunSub->ResetTutorialCatalogToDefault();
+		for (const FRoomCampaignEntry& Room : RunSub->GetCampaignRooms())
+		{
+			const FString ObjStr = Room.RoomObjective.ToString();
+			TestFalse(TEXT("Objective contains no keybind hint '[1'/'[2'/'[3'/'LMB'"),
+				ObjStr.Contains(TEXT("[1")) || ObjStr.Contains(TEXT("[2")) || ObjStr.Contains(TEXT("[3")) || ObjStr.Contains(TEXT("LMB")));
+			TestFalse(TEXT("Objective contains no Contradiction walkthrough"), ObjStr.Contains(TEXT("Open Stair A")));
+		}
+		RunSub->SetTutorialPresentationReady(true);
+		TestTrue(TEXT("Tut_BlueSupport triggers cleanly"), RunSub->TriggerTutorial(TEXT("Tut_BlueSupport"), false));
+		const FTutorialDefinition BlueDef = RunSub->GetActiveTutorialDefinition();
+		TestEqual(TEXT("Tut_BlueSupport active"), BlueDef.TutorialId, FName(TEXT("Tut_BlueSupport")));
+		TestTrue(TEXT("Tut_BlueSupport links T_Demo_BlueSupport"), !BlueDef.OptionalMediaAsset.IsNull());
+		RunSub->DismissActiveTutorial();
+		TestTrue(TEXT("Tut_OverviewMode triggers cleanly"), RunSub->TriggerTutorial(TEXT("Tut_OverviewMode"), false));
+		const FTutorialDefinition OvDef = RunSub->GetActiveTutorialDefinition();
+		TestTrue(TEXT("Tut_OverviewMode links T_Demo_OverviewMode"), !OvDef.OptionalMediaAsset.IsNull());
+		RunSub->DismissActiveTutorial();
+	}
+
+	WorldWrapper.EndPlayInTestWorld();
+	WorldWrapper.DestroyTestWorld(true);
 	return true;
 }
 

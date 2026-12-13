@@ -224,7 +224,7 @@ FText UJamFallbackHUDWidget::GetTargetAndPromptText() const
 
 	if (PC && PC->IsCameraOverviewActive())
 	{
-		return FText::FromString(TEXT("[MAP OVERVIEW] Mouse Scroll: Pan Camera  |  [Tab]: Return to Play Camera (Actions Frozen)"));
+		return FText::FromString(TEXT("[MAP OVERVIEW] Mouse Scroll: Pan  |  Ctrl + Scroll / Up-Down: Zoom  |  [Tab]: Return to Play Camera"));
 	}
 
 	if (!Manip)

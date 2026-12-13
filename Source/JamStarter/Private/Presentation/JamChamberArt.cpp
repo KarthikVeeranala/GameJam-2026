@@ -19,6 +19,7 @@
 #include "Materials/MaterialInterface.h"
 #include "World/RoomCameraActor.h"
 #include "World/RoomExitActor.h"
+#include "World/WallStairwellActor.h"
 
 namespace JamStone
 {
@@ -28,26 +29,35 @@ namespace JamStone
 		int32 BayWidth, Height, OpenEvery;
 	};
 
-	// Sun direction, contrast and the proportion of open bays follow the story beats.
+	// Spacious open-air architectural rhythm & soft sunlit/cool-shadow balance per chamber beat.
 	static constexpr FChapterLight Chapters[] = {
-		{-42,-58, 4.0f,2.05f,.32f,.016f, 520,630,4},  // awakening
-		{-30,-46, 4.8f,1.72f,.29f,.014f, 480,830,3},  // shaded passages
-		{-54,-68, 4.3f,2.08f,.27f,.016f, 560,900,3},  // two levels of machinery
-		{-37,-41, 4.9f,1.82f,.46f,.019f, 640,980,2},  // warm gallery over cool vaults
-		{-24,-36, 5.1f,1.67f,.49f,.017f, 700,1120,2}, // long shadows
-		{-57,-66, 4.6f,2.2f,.26f,.024f, 740,1420,2},  // atrium
-		{-32,-59, 4.5f,1.94f,.52f,.017f, 530,930,3},  // workshop
-		{-26,-54, 5.2f,2.05f,.63f,.021f, 920,1250,1}  // open terrace
+		{-38,-56, 3.80f,2.65f,.22f,.010f, 820, 680,1}, // L00: quiet morning awakening
+		{-32,-48, 4.10f,2.45f,.20f,.011f, 760, 820,2}, // L01: calm shaded gallery & sealed passage
+		{-44,-60, 4.00f,2.60f,.18f,.011f, 840, 880,1}, // L02: dual-level sanctuary
+		{-36,-44, 4.20f,2.65f,.28f,.012f, 880, 960,1}, // L03: airy sunlit gallery over cool court
+		{-28,-38, 4.30f,2.40f,.32f,.012f, 900,1040,2}, // L04: calm permanence & long shadows
+		{-46,-62, 4.05f,2.75f,.20f,.014f, 940,1220,1}, // L05: tall open atrium
+		{-34,-54, 4.10f,2.60f,.36f,.011f, 840, 920,1}, // L06: warm sunlit workshop & terrace
+		{-26,-50, 4.50f,2.70f,.44f,.013f,1020,1180,1}  // L07: expansive golden open horizon
 	};
 
-	// Batch by mesh and finish. Mesh bounds normalize imported pivots, never actor collision.
+	static UMaterialInterface* LoadWorldAlignedStoneBase()
+	{
+		if (UMaterialInterface* Matte = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/M_Stone_MatteLimestone.M_Stone_MatteLimestone")))
+		{
+			return Matte;
+		}
+		return LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_Stone_FloorSlab.MI_Stone_FloorSlab"));
+	}
+
+	// Batch by mesh and clean world-projected matte limestone finish. Never touches actor collision.
 	class FCourse
 	{
 		UInstancedStaticMeshComponent* Mesh = nullptr;
 		FVector NativeSize, Pivot;
 		TArray<FTransform> Pieces;
 	public:
-		FCourse(USceneComponent* Parent, const TCHAR* Name, const TCHAR* Finish, FLinearColor Tint, float Tiling)
+		FCourse(USceneComponent* Parent, const TCHAR* Name, const TCHAR* Finish, FLinearColor Tint, float WorldTileCm)
 		{
 			const FString Asset = FString::Printf(TEXT("/Game/Art/Environment/Meshes/SM_Arch_%s.SM_Arch_%s"), Name, Name);
 			auto* Source = LoadObject<UStaticMesh>(nullptr, *Asset);
@@ -64,12 +74,15 @@ namespace JamStone
 			Mesh->SetCanEverAffectNavigation(false);
 			Mesh->SetCastShadow(false);
 			Mesh->ComponentTags.Add(TEXT("JamStonework"));
-			const FString Path = FString::Printf(TEXT("/Game/Art/Materials/MI_Stone_%s.MI_Stone_%s"), Finish, Finish);
-			if (auto* Base = LoadObject<UMaterialInterface>(nullptr, *Path))
+			UMaterialInterface* Base = (FCString::Strcmp(Finish, TEXT("AshlarWall")) == 0)
+				? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_Stone_AshlarWall.MI_Stone_AshlarWall"))
+				: LoadWorldAlignedStoneBase();
+			if (Base)
 			{
 				auto* Material = UMaterialInstanceDynamic::Create(Base, Mesh);
 				Material->SetVectorParameterValue(TEXT("Tint"), Tint);
-				Material->SetScalarParameterValue(TEXT("UVScale"), Tiling);
+				Material->SetScalarParameterValue(TEXT("WorldTileSize"), WorldTileCm);
+				Material->SetScalarParameterValue(TEXT("UVScale"), FMath::Clamp(WorldTileCm / 70.0f, 1.5f, 5.5f));
 				for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot) Mesh->SetMaterial(Slot, Material);
 			}
 		}
@@ -78,7 +91,7 @@ namespace JamStone
 
 		void Place(double X, double Y, double Z, double W, double D, double H)
 		{
-			if (!Mesh || Y + D*.5 > -98.0 || W <= 0 || D <= 0 || H <= 0) return;
+			if (!Mesh || Y + D*.5 > -150.0 || W <= 0 || D <= 0 || H <= 0) return;
 			const FVector Scale = FVector(W,D,H) / NativeSize;
 			Pieces.Emplace(FQuat::Identity, FVector(X,Y,Z) - Pivot*Scale, Scale);
 		}
@@ -91,9 +104,75 @@ namespace JamStone
 		}
 	};
 
+	static void HarmonizeStaticArchitectureMaterials(UWorld& World)
+	{
+		UMaterialInterface* MatteLimestone = LoadWorldAlignedStoneBase();
+		UMaterialInterface* AshlarWall = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_Stone_AshlarWall.MI_Stone_AshlarWall"));
+		if (!MatteLimestone)
+		{
+			return;
+		}
+
+		UMaterialInstanceDynamic* WalkableLimestoneMID = UMaterialInstanceDynamic::Create(MatteLimestone, &World);
+		WalkableLimestoneMID->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.92f, 0.90f, 0.86f));
+		WalkableLimestoneMID->SetScalarParameterValue(TEXT("WorldTileSize"), 240.0f);
+		WalkableLimestoneMID->SetScalarParameterValue(TEXT("GrainStrength"), 0.22f);
+		WalkableLimestoneMID->SetScalarParameterValue(TEXT("RoughnessVal"), 0.90f);
+
+		UMaterialInstanceDynamic* MuteTrimMID = UMaterialInstanceDynamic::Create(MatteLimestone, &World);
+		MuteTrimMID->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.87f, 0.87f, 0.85f));
+		MuteTrimMID->SetScalarParameterValue(TEXT("WorldTileSize"), 220.0f);
+		MuteTrimMID->SetScalarParameterValue(TEXT("GrainStrength"), 0.16f);
+		MuteTrimMID->SetScalarParameterValue(TEXT("RoughnessVal"), 0.92f);
+
+		UMaterialInstanceDynamic* SoftAshlarMID = AshlarWall ? UMaterialInstanceDynamic::Create(AshlarWall, &World) : MuteTrimMID;
+		if (AshlarWall && SoftAshlarMID)
+		{
+			SoftAshlarMID->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.82f, 0.84f, 0.86f));
+			SoftAshlarMID->SetScalarParameterValue(TEXT("UVScale"), 3.6f);
+		}
+
+		auto ApplyCleanStoneSlots = [&](UStaticMeshComponent* Comp, bool bTreatAsDecor)
+		{
+			if (!Comp || !Comp->GetStaticMesh()) return;
+			const int32 NumMats = Comp->GetNumMaterials();
+			for (int32 Slot = 0; Slot < NumMats; ++Slot)
+			{
+				const UMaterialInterface* Existing = Comp->GetMaterial(Slot);
+				if (!Existing) continue;
+				const FString MatName = Existing->GetName();
+				if (MatName.Contains(TEXT("LimestoneTrim")) || MatName.Contains(TEXT("FloorSlab")) || MatName.Contains(TEXT("StairTread")))
+				{
+					Comp->SetMaterial(Slot, bTreatAsDecor ? MuteTrimMID : WalkableLimestoneMID);
+				}
+				else if (MatName.Contains(TEXT("AshlarWall")))
+				{
+					const FVector Scale3D = Comp->GetComponentScale();
+					const bool bStretchedBrick = (Scale3D.Z < 0.01f) || (Scale3D.X / Scale3D.Z > 2.6f) || (Scale3D.Z / FMath::Max(0.01f, Scale3D.X) > 2.6f);
+					Comp->SetMaterial(Slot, bStretchedBrick ? MuteTrimMID : SoftAshlarMID);
+				}
+			}
+		};
+
+		for (TActorIterator<AStaticMeshActor> It(&World); It; ++It)
+		{
+			UStaticMeshComponent* Comp = It->GetStaticMeshComponent();
+			ApplyCleanStoneSlots(Comp, Comp && Comp->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+		}
+		for (TActorIterator<AWallStairwellActor> It(&World); It; ++It)
+		{
+			TArray<UStaticMeshComponent*> Meshes;
+			It->GetComponents<UStaticMeshComponent>(Meshes);
+			for (UStaticMeshComponent* Comp : Meshes)
+			{
+				ApplyCleanStoneSlots(Comp, true);
+			}
+		}
+	}
+
 	static void LightRoom(UWorld& World, int32 Index, const FChapterLight& C, FVector Exit)
 	{
-		const FLinearColor Honey = FMath::Lerp(FLinearColor::White, FLinearColor(1.f,.65f,.32f), C.Warmth);
+		const FLinearColor Sunlight = FMath::Lerp(FLinearColor(0.98f, 0.97f, 0.94f), FLinearColor(1.0f, 0.90f, 0.76f), C.Warmth);
 		for (TActorIterator<ADirectionalLight> It(&World); It; ++It)
 		{
 			auto* Sun = It->FindComponentByClass<UDirectionalLightComponent>();
@@ -101,14 +180,14 @@ namespace JamStone
 			Sun->SetMobility(EComponentMobility::Movable);
 			Sun->SetWorldRotation(FRotator(C.Pitch, C.Yaw, 0));
 			Sun->SetIntensity(C.Sun);
-			Sun->SetLightColor(Honey);
+			Sun->SetLightColor(Sunlight);
 		}
 		for (TActorIterator<ASkyLight> It(&World); It; ++It)
 		{
 			auto* Sky = It->GetLightComponent();
 			if (!Sky) continue;
 			Sky->SetMobility(EComponentMobility::Movable);
-			Sky->SetLightColor(FLinearColor(.76f,.87f,1.f));
+			Sky->SetLightColor(FLinearColor(0.79f, 0.89f, 1.0f));
 			Sky->SetIntensity(C.Sky);
 			Sky->RecaptureSky();
 		}
@@ -119,29 +198,29 @@ namespace JamStone
 			Fill->SetMobility(EComponentMobility::Movable);
 			const bool bExitSide = FMath::Abs(It->GetActorLocation().X - Exit.X) < 1050;
 			const bool bWarm = Index == 6 || (bExitSide && Index != 3);
-			Fill->SetLightColor(bWarm ? FLinearColor(1,.78f,.51f) : FLinearColor(.55f,.72f,1));
-			Fill->SetIntensity(bExitSide ? 165 : 110);
+			Fill->SetLightColor(bWarm ? FLinearColor(1.0f, 0.90f, 0.74f) : FLinearColor(0.74f, 0.85f, 0.98f));
+			Fill->SetIntensity(bExitSide ? 115.0f : 85.0f);
 		}
 		for (TActorIterator<ARoomCameraActor> It(&World); It; ++It)
 		{
 			auto& Settings = It->GetCameraComponent()->PostProcessSettings;
 			Settings.bOverride_BloomIntensity = Settings.bOverride_MotionBlurAmount = true;
 			Settings.bOverride_SceneFringeIntensity = Settings.bOverride_VignetteIntensity = true;
-			Settings.BloomIntensity = .18f;
-			Settings.MotionBlurAmount = Settings.SceneFringeIntensity = 0;
-			Settings.VignetteIntensity = .21f;
+			Settings.BloomIntensity = 0.11f;
+			Settings.MotionBlurAmount = Settings.SceneFringeIntensity = 0.0f;
+			Settings.VignetteIntensity = 0.12f;
 			Settings.bOverride_AutoExposureBias = true;
-			Settings.AutoExposureBias = -.12f;
+			Settings.AutoExposureBias = 0.08f;
 		}
 		if (auto* Fog = World.SpawnActor<AExponentialHeightFog>())
 		{
 			auto* Haze = Fog->GetComponent();
 			Haze->SetMobility(EComponentMobility::Movable);
 			Haze->SetFogDensity(C.Haze);
-			Haze->SetFogHeightFalloff(.11f);
-			Haze->SetFogMaxOpacity(.38f);
-			Haze->SetStartDistance(1710);
-			Haze->SetFogInscatteringColor(FLinearColor(.51f,.67f,.79f));
+			Haze->SetFogHeightFalloff(0.085f);
+			Haze->SetFogMaxOpacity(0.45f);
+			Haze->SetStartDistance(1100.0f);
+			Haze->SetFogInscatteringColor(FLinearColor(0.74f, 0.83f, 0.92f));
 			Haze->SetVolumetricFog(false);
 		}
 	}
@@ -149,28 +228,40 @@ namespace JamStone
 	void DressChamber(UWorld& World)
 	{
 		if (!IsCampaign(&World) || !FApp::CanEverRender()) return;
-		const int32 Index = UGameplayStatics::GetCurrentLevelName(&World,true)[8] - '0';
-		const auto& C = Chapters[Index];
+		const int32 Index = UGameplayStatics::GetCurrentLevelName(&World, true)[8] - '0';
+		const auto& C = Chapters[FMath::Clamp(Index, 0, 7)];
 		FVector Exit = FVector::ZeroVector;
 		for (TActorIterator<ARoomExitActor> It(&World); It; ++It) { Exit = It->GetActorLocation(); break; }
 
-		// Only replace the builder's NoCollision rear screen and recessed back panels.
-		// Keep pilasters, lintels, functional walls, stairwell routes and the play lane intact.
-		double Left = 0, Right = 0;
+		HarmonizeStaticArchitectureMaterials(World);
+
+		double Left = 0.0, Right = 0.0;
+		bool bHasSpan = false;
 		TArray<UStaticMeshComponent*> Backing;
 		for (TActorIterator<AStaticMeshActor> It(&World); It; ++It)
 		{
 			auto* Part = It->GetStaticMeshComponent();
-			if (!Part || Part->GetCollisionEnabled() != ECollisionEnabled::NoCollision) continue;
+			if (!Part || !Part->GetStaticMesh()) continue;
 			const FVector P = Part->Bounds.Origin, E = Part->Bounds.BoxExtent;
-			if (FMath::Abs(P.Y+300) < 1 && FMath::Abs(E.Y-20) < 1 && E.X > 800)
+			if (FMath::Abs(P.Y + 300.0) < 40.0 && E.X > 600.0)
 			{
-				Left = P.X - E.X;
-				Right = P.X + E.X;
+				Left = bHasSpan ? FMath::Min(Left, P.X - E.X) : (P.X - E.X);
+				Right = bHasSpan ? FMath::Max(Right, P.X + E.X) : (P.X + E.X);
+				bHasSpan = true;
+			}
+			if (Part->GetCollisionEnabled() != ECollisionEnabled::NoCollision) continue;
+
+			const FString MeshName = Part->GetStaticMesh()->GetName();
+			const bool bIsRearClutter = (P.Y <= -205.0) &&
+				(MeshName.Contains(TEXT("WallPanel")) ||
+				 MeshName.Contains(TEXT("RecessFrame")) ||
+				 MeshName.Contains(TEXT("Balustrade")) ||
+				 MeshName.Contains(TEXT("Pillar")) ||
+				 MeshName.Contains(TEXT("Archway")));
+			if (bIsRearClutter)
+			{
 				Backing.Add(Part);
 			}
-			else if (FMath::Abs(P.Y+290) < 1 && FMath::Abs(E.Y-15) < 1 && E.Z > 100)
-				Backing.Add(Part);
 		}
 
 		auto* Host = World.SpawnActor<AActor>();
@@ -182,63 +273,82 @@ namespace JamStone
 		LightRoom(World, Index, C, Exit);
 		if (Right <= Left) return;
 
-		const FLinearColor Ivory(.89f,.82f,.69f), Dust(.65f,.58f,.47f), Shade(.36f,.42f,.48f);
-		FCourse Piers(Root,TEXT("Pillar"),TEXT("LimestoneTrim"),Dust,1.6f);
-		FCourse Arches(Root,TEXT("Archway"),TEXT("LimestoneTrim"),Ivory,1.8f);
-		FCourse Ashlar(Root,TEXT("WallPanel"),TEXT("AshlarWall"),Shade,2.2f);
-		FCourse Coping(Root,TEXT("FloorSlab"),TEXT("FloorSlab"),Ivory,1.5f);
-		FCourse Rails(Root,TEXT("Balustrade"),TEXT("LimestoneTrim"),Dust,1.15f);
-		FCourse Horizon(Root,TEXT("Pillar"),TEXT("AshlarWall"),FLinearColor(.51f,.57f,.61f),3.1f);
-		FCourse Trim(Root,TEXT("RecessFrame"),TEXT("LimestoneTrim"),Ivory,1.1f);
-		FCourse Portal(Root,TEXT("Doorframe"),TEXT("LimestoneTrim"),FLinearColor(1,.84f,.54f),1);
-		if (!Piers.Ready() || !Arches.Ready() || !Ashlar.Ready() || !Coping.Ready()) return;
-		const int Bays = FMath::Max(3,FMath::RoundToInt((Right-Left)/C.BayWidth));
-		const double W = (Right-Left)/Bays;
-		const double H = C.Height;
-		for (int I=0; I<=Bays; ++I)
-		{
-			const double X = Left + I*W;
-			Piers.Place(X,-490,H*.5-235,84,104,H+470);
-			Coping.Place(X,-490,H-37,132,138,32);
-			Piers.Place(X,-550,-790,126,180,820);
-			if (I == Bays) break;
-			const double Mid = X + W*.5;
-			const bool bWindow = (I + Index)%C.OpenEvery == 0 || (Index == 6 && FMath::Abs(Mid-Exit.X)<600);
-			Arches.Place(Mid,-545,H*.5,W-22,86,H);
-			if (!bWindow)
-			{
-				for (int J=0; J<3; ++J) Ashlar.Place(Mid,-700,H*(J+.5)/3,W,65,H/3);
-				Trim.Place(Mid,-640,H*.58,W*.64,50,H*.53);
-				for (int Mark=-1; Mark<=1; ++Mark)
-					Coping.Place(Mid+Mark*34,-650,H*.55,11,44,Mark == 0 ? 145 : 87);
-			}
-			const double Deck = Index == 5 ? 625 : (Index == 0 ? 290 : 405);
-			Coping.Place(Mid,-524,Deck,W,135,34);
-			if ((I+Index)%3 != 1) Rails.Place(Mid,-485,Deck+64,W-65,38,96);
-			Ashlar.Place(Mid,-710,-425,W,110,810);
-			Coping.Place(Mid,-475,-43,W,145,32);
-			if (Index != 7) Coping.Place(Mid,-492,H,W,132,50);
-		}
-		// A distant aqueduct opens into isolated, weathered towers toward the final terrace.
-		for (int I=-8; I<=8; ++I)
-		{
-			const double X = (Left+Right)*.5 + I*785;
-			const double Z = 280 + ((I+9)*7 + Index*5)%6 * 123;
-			const double Y = -2650 - ((I+9)%3)*430;
-			Horizon.Place(X,Y,Z-1040,330,410,2080);
-			Coping.Place(X,Y,Z,390,460,77);
-			if (I%3 != 0) Arches.Place(X+390,-2510,-234,835,160,1120);
-			if (I%2 == 0) Horizon.Place(X+87,Y-134,Z+172,107,165,368);
-		}
-		Portal.Place(Exit.X,-176,Exit.Z+144,210,68,288);
-		for (int Sign : {-1,1})
-			Piers.Place(Exit.X+Sign*119,-159,Exit.Z+136,30,64,272);
-		Coping.Place(Exit.X,-166,Exit.Z+288,277,88,24);
+		const FLinearColor Ivory(0.93f, 0.92f, 0.89f);
+		const FLinearColor CoolStone(0.85f, 0.87f, 0.90f);
+		const FLinearColor PlinthShade(0.76f, 0.79f, 0.83f);
+		const FLinearColor HorizonMist(0.78f, 0.84f, 0.90f);
 
-		Piers.Finish(); Arches.Finish(); Ashlar.Finish(); Coping.Finish();
-		Rails.Finish(); Horizon.Finish(); Trim.Finish(); Portal.Finish();
-		for (auto* Panel : Backing) Panel->SetHiddenInGame(true);
-		UE_LOG(LogTemp, Display, TEXT("JamStone chamber %d: %d bays, %d decorative panels replaced"), Index,Bays,Backing.Num());
+		FCourse Piers(Root, TEXT("Pillar"), TEXT("MatteLimestone"), CoolStone, 240.0f);
+		FCourse Arches(Root, TEXT("Archway"), TEXT("MatteLimestone"), Ivory, 240.0f);
+		FCourse Ashlar(Root, TEXT("WallPanel"), TEXT("AshlarWall"), PlinthShade, 260.0f);
+		FCourse Coping(Root, TEXT("FloorSlab"), TEXT("MatteLimestone"), Ivory, 240.0f);
+		FCourse Horizon(Root, TEXT("Pillar"), TEXT("MatteLimestone"), HorizonMist, 320.0f);
+		FCourse HorizonArch(Root, TEXT("Archway"), TEXT("MatteLimestone"), HorizonMist, 320.0f);
+		FCourse Portal(Root, TEXT("Doorframe"), TEXT("MatteLimestone"), FLinearColor(0.98f, 0.90f, 0.72f), 200.0f);
+		if (!Piers.Ready() || !Arches.Ready() || !Ashlar.Ready() || !Coping.Ready()) return;
+
+		const int Bays = FMath::Max(2, FMath::RoundToInt((Right - Left) / C.BayWidth));
+		const double W = (Right - Left) / Bays;
+		const double H = C.Height;
+		for (int I = 0; I <= Bays; ++I)
+		{
+			const double X = Left + I * W;
+			const double PierBottom = -420.0;
+			const double PierHeight = (H - PierBottom);
+			Piers.Place(X, -640, PierBottom + PierHeight * 0.5, 76, 92, PierHeight);
+			Coping.Place(X, -640, H - 24, 118, 124, 28);
+			if (I == Bays) break;
+
+			const double Mid = X + W * 0.5;
+			const bool bOpenSky = (I > 0 && I < Bays - 1 && (I % C.OpenEvery == 0 || Index != 1));
+			if (bOpenSky)
+			{
+				Arches.Place(Mid, -660, H * 0.52, W - 36, 72, H * 0.92);
+			}
+			else
+			{
+				Ashlar.Place(Mid, -720, H * 0.5, W, 64, H);
+			}
+			Ashlar.Place(Mid, -730, -425, W, 96, 810);
+			Coping.Place(Mid, -630, -24, W, 118, 28);
+			if (Index != 7)
+			{
+				Coping.Place(Mid, -640, H, W, 116, 42);
+			}
+		}
+
+		// Keep Chamber 00 intimate and enclosed; place grounded distant aqueduct silhouettes in Chambers 02–07
+		if (Index >= 2)
+		{
+			for (int I = -3; I <= 3; ++I)
+			{
+				const double X = (Left + Right) * 0.5 + I * 1450.0;
+				const double ZTop = 260.0 + ((I + 4) * 3 + Index) % 3 * 120.0;
+				const double Y = -2950.0 - (FMath::Abs(I) % 2) * 420.0;
+				const double PillarHeight = 980.0;
+				Horizon.Place(X, Y, ZTop - PillarHeight * 0.5, 290, 360, PillarHeight);
+				if (I < 3 && I % 2 != 0)
+				{
+					HorizonArch.Place(X + 725.0, Y - 60.0, ZTop - 360.0, 1180, 160, 720);
+				}
+			}
+		}
+
+		Portal.Place(Exit.X, -170, Exit.Z + 144, 210, 62, 288);
+		Coping.Place(Exit.X, -166, Exit.Z + 288, 260, 82, 22);
+
+		Piers.Finish();
+		Arches.Finish();
+		Ashlar.Finish();
+		Coping.Finish();
+		Horizon.Finish();
+		HorizonArch.Finish();
+		Portal.Finish();
+
+		for (auto* Panel : Backing)
+		{
+			Panel->SetHiddenInGame(true);
+		}
+		UE_LOG(LogTemp, Display, TEXT("JamStone calm chamber %d: %d spacious bays, hid %d cluttered backing panels"), Index, Bays, Backing.Num());
 	}
 }
-

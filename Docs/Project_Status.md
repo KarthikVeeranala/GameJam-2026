@@ -207,3 +207,23 @@ Audited `main` at `2f197fe` (add GDD and architecture PDFs), preceded by `aa4cb7
 - **Architectural puzzle blocks + mechanism presentation implemented runtime-only:** `JamStonework.*`, `JamChamberArt.*`, `JamPresentationWorldSubsystem.cpp` apply limestone decoration and chapter lighting to all 8 chambers via `NoCollision` instanced meshes; functional geometry, recipes, and `.umap`s untouched.
 - **Outstanding (not fixed by OpenCode per user direction):** environmental clutter/noise/material/lighting hierarchy, puzzle block symbol/indicator clarity, tutorial video/animated demos, Overview Mode zoom in/out, UX enjoyability review, cinematic integration. Antigravity owns remaining revisions via `JamStarter_Cinematics` (`dev1/cinematics-experience`).
 - **Full status, file inventory, and recommended next steps:** `Docs/OpenCode_Transition_Handoff.md`.
+
+---
+
+## 2026-12-13 | Consolidated Cinematics, Calm Environment Revision, Overview Zoom & Tutorial Demos (`dev1/presentation-p1`)
+
+- **Consolidated Milestone:** Merged `dev1/cinematics-experience` (`579c3d5`) into `dev1/presentation-p1` inside `C:\GAMEJAM_2026\Projects\JamStarter_Presentation`, preserving OpenCode's audio routing fixes, Green push/pull locomotion, footsteps, gate/completion SFX, all 8 production campaign maps, and both fallback packages (`C:\GAMEJAM_2026\Builds\SmallBeginnings_Win64_Shipping` and `C:\GAMEJAM_2026\Builds\Presentation_20261213_072147`).
+- **Environment, Materials & Readability Revision (`JamChamberArt.cpp`, `JamStonework.cpp`, `PropertyBlock.cpp`, `M_Stone_MatteLimestone`):**
+  - Eliminated stretched wood-grain travertine textures and shiny specular by building world-aligned matte limestone (`M_Stone_MatteLimestone`), harmonizing floors, walls, colonnades, stairwell frames, and plates.
+  - Decluttered noisy background bays behind `Y <= -205`, widened sky-lit limestone colonnades (`BayWidth` `760–1020 cm`), softened warm sunlight + cool sky fill, and anchored distant aqueduct silhouettes to `Index >= 2`.
+  - Enabled bold carved 3D geometric `X` / `△` / `○` block emblems (`JamStone::Inscribe`) paired with non-color Red/Blue/Green edge channels, distinct antique-gold permanent lock bars, and glowing Hold/Latch/Timed floor strips.
+- **UX, Overview Zoom, Objectives & Tutorial Demos:**
+  - Removed solution walkthroughs from all 8 player-facing `RoomObjective` entries across `JamRunSubsystem.cpp` and `Campaign/campaign_manifest.json` while keeping recipe walkthroughs intact for offline validation.
+  - Added player-controlled **Overview Mode Zoom** (`Ctrl + Mouse Wheel` and `↑ / ↓` keyboard fallback in `ARoomCameraActor` / `AJamPuzzlePlayerController`) with smooth Y interpolation (`1150–4800+ cm`) and zoom-expanded horizontal pan bounds, plus updated `WBP_GameHUD` and `WBP_ControlsScreen` hints.
+  - Added 6 offline Shipping-safe real-gameplay 3×2 tutorial flipbook demonstrations (`T_Demo_BlueSupport`, `T_Demo_RedDestruct`, `T_Demo_GreenPushPull`, `T_Demo_PlatesAndGates`, `T_Demo_PropertyLocking`, `T_Demo_OverviewMode`) played via `M_TutorialFlipbook` inside `UJamTutorialModalWidget`.
+- **Verification Snapshot:**
+  - `python Scripts/validate_campaign.py`: `VALIDATION_SUMMARY: Errors=0` across `L_Level00..L_Level07`.
+  - Unreal Automation (`-NullRHI -nosound -usefixedtimestep -fps=60`): **`45 / 45` `JamStarter.*` passed (`Failed=0, Skipped=0`)**, including new `B6_OverviewZoomAndNonSpoilerObjectives` and `Z_Cinematics.RealMapOpeningAndEndingShowcase`.
+  - Compilations: `JamStarterEditor Win64 Development` (`25.19s`) and `JamStarter Win64 Shipping` (`59.16s`) both succeeded cleanly.
+  - **Integrated Submission Shipping Package:** `RunUAT BuildCookRun -platform=Win64 -clientconfig=Shipping -cook -allmaps -build -stage -pak -iostore` succeeded (`662` cooked packages, `248.77 MiB` IoStore, `MissingCookedCount=0`, archived at `C:\GAMEJAM_2026\Builds\SmallBeginnings_Final_Shipping\Windows\JamStarter.exe`), and smoke-launched cleanly (`AliveAfter8s=True`).
+  - **Remaining Human Verification:** Complete end-to-end interactive playtest of the revised environment, Overview Mode zoom, tutorial flipbook playback, audio playback, and final `Build` package (`L_Level00`–`L_Level07` + `L_EndingTerrace`).

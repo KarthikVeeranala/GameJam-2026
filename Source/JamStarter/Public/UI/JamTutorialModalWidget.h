@@ -10,6 +10,7 @@
 class UBorder;
 class UButton;
 class UImage;
+class UMaterialInstanceDynamic;
 class USizeBox;
 class USlateBrushAsset;
 class USoundBase;
@@ -170,6 +171,7 @@ protected:
 	virtual void NativePreConstruct() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
 private:
@@ -179,7 +181,15 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> ActiveAnimatedWidget;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> ActiveFlipbookMID;
+
 	FTutorialDefinition CurrentDefinition;
 	bool bCurrentIsReplay = false;
 	bool bHasMediaPreview = false;
+	bool bIsPlayingFlipbook = false;
+	float FlipbookElapsedSeconds = 0.0f;
+	float FlipbookFrameDuration = 0.72f;
+	int32 FlipbookFrameCount = 6;
+	int32 CurrentFlipbookFrame = -1;
 };

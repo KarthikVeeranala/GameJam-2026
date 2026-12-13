@@ -194,7 +194,7 @@ void UJamRunSubsystem::ResetCampaignRoomsToDefault()
 	L00.MapName = TEXT("L_Level00");
 	L00.RoomId = TEXT("L00_TheBeginning");
 	L00.RoomDisplayName = FText::FromString(TEXT("Level 00: The Beginning"));
-	L00.RoomObjective = FText::FromString(TEXT("Transform the X bridge to Blue [2 + LMB] and cross the chasm to the exit."));
+	L00.RoomObjective = FText::FromString(TEXT("Bridge the chasm and reach the opposite platform."));
 	L00.AllowedPropertiesMask = JamPuzzleUtils::PropertyToMaskBit(EPuzzleProperty::Blue);
 	L00.CompletionRewardPoints = 1;
 	L00.EntryTutorialId = TEXT("Tut_BlueSupport");
@@ -204,7 +204,7 @@ void UJamRunSubsystem::ResetCampaignRoomsToDefault()
 	L01.MapName = TEXT("L_Level01");
 	L01.RoomId = TEXT("L01_SealedPassage");
 	L01.RoomDisplayName = FText::FromString(TEXT("Level 01: The Sealed Passage"));
-	L01.RoomObjective = FText::FromString(TEXT("Turn Triangle barriers Red [1 + LMB], shatter both [E], climb the wall stairs [W], and cross X."));
+	L01.RoomObjective = FText::FromString(TEXT("Find a way through the sealed passage."));
 	L01.AllowedPropertiesMask = JamPuzzleUtils::PropertyToMaskBit(EPuzzleProperty::Red) | JamPuzzleUtils::PropertyToMaskBit(EPuzzleProperty::Blue);
 	L01.CompletionRewardPoints = 1;
 	CampaignRooms.Add(L01);
@@ -213,7 +213,7 @@ void UJamRunSubsystem::ResetCampaignRoomsToDefault()
 	L02.MapName = TEXT("L_Level02");
 	L02.RoomId = TEXT("L02_TheMechanism");
 	L02.RoomDisplayName = FText::FromString(TEXT("Level 02: The Mechanism"));
-	L02.RoomObjective = FText::FromString(TEXT("Make Circle Green [3 + LMB], grab [E] & push onto Hold plate, climb wall stairs [W], trigger Latch plate, and exit."));
+	L02.RoomObjective = FText::FromString(TEXT("Activate the mechanism and reach the upper exit."));
 	L02.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
 	L02.CompletionRewardPoints = 1;
 	CampaignRooms.Add(L02);
@@ -222,7 +222,7 @@ void UJamRunSubsystem::ResetCampaignRoomsToDefault()
 	L03.MapName = TEXT("L_Level03");
 	L03.RoomId = TEXT("L03_TheContradiction");
 	L03.RoomDisplayName = FText::FromString(TEXT("Level 03: The Contradiction"));
-	L03.RoomObjective = FText::FromString(TEXT("Open Stair A [Circle->Hold], cross Triangle Blue, flip Triangle Red on the terrace, descend Stair B [S], shatter Barrier, cross X."));
+	L03.RoomObjective = FText::FromString(TEXT("Find a route through the linked chambers."));
 	L03.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
 	L03.CompletionRewardPoints = 1;
 	CampaignRooms.Add(L03);
@@ -231,7 +231,7 @@ void UJamRunSubsystem::ResetCampaignRoomsToDefault()
 	L04.MapName = TEXT("L_Level04");
 	L04.RoomId = TEXT("L04_PointOfNoReturn");
 	L04.RoomDisplayName = FText::FromString(TEXT("Level 04: Point of No Return"));
-	L04.RoomObjective = FText::FromString(TEXT("Lock Triangle Bridge Blue, flip Triangle Red on the terrace, descend Stair B, clear the Workshop stairs, push Circle onto Timed Plate, and sprint back through the Exit Gate."));
+	L04.RoomObjective = FText::FromString(TEXT("Reach the exit by choosing permanent changes wisely."));
 	L04.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
 	L04.CompletionRewardPoints = 1;
 	CampaignRooms.Add(L04);
@@ -240,7 +240,7 @@ void UJamRunSubsystem::ResetCampaignRoomsToDefault()
 	L05.MapName = TEXT("L_Level05");
 	L05.RoomId = TEXT("L05_TheCounterweight");
 	L05.RoomDisplayName = FText::FromString(TEXT("Level 05: The Counterweight"));
-	L05.RoomObjective = FText::FromString(TEXT("Carry Circle up the stone flights, turn X Green, drop X onto lower Hold B while placing Circle on Hold A, climb the unlocked stairwell, and cross Triangle Blue."));
+	L05.RoomObjective = FText::FromString(TEXT("Activate both mechanisms to open the upper path."));
 	L05.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
 	L05.CompletionRewardPoints = 1;
 	CampaignRooms.Add(L05);
@@ -249,7 +249,7 @@ void UJamRunSubsystem::ResetCampaignRoomsToDefault()
 	L06.MapName = TEXT("L_Level06");
 	L06.RoomId = TEXT("L06_TheFork");
 	L06.RoomDisplayName = FText::FromString(TEXT("Level 06: The Fork"));
-	L06.RoomObjective = FText::FromString(TEXT("Ascend to the upper terrace via the Triangle Hold mechanism on the right, or stack Circle onto X to scale the central stone step."));
+	L06.RoomObjective = FText::FromString(TEXT("Discover a route up to the exit terrace."));
 	L06.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
 	L06.CompletionRewardPoints = 1;
 	CampaignRooms.Add(L06);
@@ -258,7 +258,7 @@ void UJamRunSubsystem::ResetCampaignRoomsToDefault()
 	L07.MapName = TEXT("L_Level07");
 	L07.RoomId = TEXT("L07_TheIrreversible");
 	L07.RoomDisplayName = FText::FromString(TEXT("Level 07: The Irreversible"));
-	L07.RoomObjective = FText::FromString(TEXT("Your first X transformation permanently locks the central bridge. Lock X Blue remotely before breaking barriers to cross directly, or recover via Circle and Stair B."));
+	L07.RoomObjective = FText::FromString(TEXT("Find a way beyond the final chamber."));
 	L07.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
 	L07.CompletionRewardPoints = 0;
 	CampaignRooms.Add(L07);
@@ -653,9 +653,12 @@ void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapNam
 		const FRoomCampaignEntry& Entry = CampaignRooms[MatchedIndex];
 		CurrentRoomId = !AuthoredRoomId.IsNone() ? AuthoredRoomId : Entry.RoomId;
 		CurrentRoomDisplayName = !AuthoredDisplayName.IsEmpty() ? AuthoredDisplayName : Entry.RoomDisplayName;
-		CurrentRoomObjective = !AuthoredObjective.IsEmpty()
-			? AuthoredObjective
-			: (!Entry.RoomObjective.IsEmpty() ? Entry.RoomObjective : FText::FromString(TEXT("Reach the chamber exit.")));
+		const bool bIsCanonicalCampaignMap = MapName.ToString().StartsWith(TEXT("L_Level0"));
+		CurrentRoomObjective = (bIsCanonicalCampaignMap && !Entry.RoomObjective.IsEmpty())
+			? Entry.RoomObjective
+			: (!AuthoredObjective.IsEmpty()
+				? AuthoredObjective
+				: (!Entry.RoomObjective.IsEmpty() ? Entry.RoomObjective : FText::FromString(TEXT("Reach the chamber exit."))));
 		ResolvedAllowedMask = Entry.AllowedPropertiesMask;
 		PendingEntryTutorialId = Entry.EntryTutorialId;
 	}
@@ -923,7 +926,7 @@ void UJamRunSubsystem::ResetTutorialCatalogToDefault()
 {
 	TutorialCatalog.Reset();
 
-	auto AddDef = [this](FName Id, const TCHAR* Title, const TCHAR* Body, const TCHAR* Inputs, ETutorialTriggerCondition Cond)
+	auto AddDef = [this](FName Id, const TCHAR* Title, const TCHAR* Body, const TCHAR* Inputs, ETutorialTriggerCondition Cond, const TCHAR* MediaAssetPath)
 	{
 		FTutorialDefinition Def;
 		Def.TutorialId = Id;
@@ -933,24 +936,37 @@ void UJamRunSubsystem::ResetTutorialCatalogToDefault()
 		Def.TriggerCondition = Cond;
 		Def.bAllowReplay = true;
 		Def.bPauseGameplayWhileDisplayed = true;
+		if (MediaAssetPath && *MediaAssetPath)
+		{
+			Def.OptionalMediaAsset = FSoftObjectPath(MediaAssetPath);
+		}
 		TutorialCatalog.Add(Def);
 	};
 
 	AddDef(TEXT("Tut_BlueSupport"), TEXT("Blue: Solid Support"),
 		TEXT("Aim at a symbol block and press LMB to make all linked blocks Blue so you can walk and jump across them."),
-		TEXT("[2] Select Blue  |  [LMB] Transform Group"), ETutorialTriggerCondition::OnRoomEntered);
+		TEXT("[2] Select Blue  |  [LMB] Transform Group"), ETutorialTriggerCondition::OnRoomEntered,
+		TEXT("/Game/UI/Assets/TutorialDemos/T_Demo_BlueSupport.T_Demo_BlueSupport"));
 	AddDef(TEXT("Tut_RedDestruct"), TEXT("Red: Break & Clear"),
 		TEXT("Red blocks break on aim + [E] or when you drop onto them from above—use this to clear barriers permanently."),
-		TEXT("[1] Select Red  |  [LMB] Transform  |  [E] Shatter Targeted Red Block"), ETutorialTriggerCondition::TriggerVolume);
+		TEXT("[1] Select Red  |  [LMB] Transform  |  [E] Shatter Targeted Red Block"), ETutorialTriggerCondition::TriggerVolume,
+		TEXT("/Game/UI/Assets/TutorialDemos/T_Demo_RedDestruct.T_Demo_RedDestruct"));
 	AddDef(TEXT("Tut_GreenPushPull"), TEXT("Green: Carry, Jump & Drop"),
 		TEXT("Green cubes obey gravity. Jump onto or over them freely, push them off upper ledges, or carry them up/down stairs."),
-		TEXT("[3] Green  |  [E] Grab/Drop  |  [A/D] Stairs & Ledges  |  [W/S] Wall Stairs  |  [Space] Jump Over"), ETutorialTriggerCondition::TriggerVolume);
+		TEXT("[3] Green  |  [E] Grab/Drop  |  [A/D] Stairs & Ledges  |  [W/S] Wall Stairs  |  [Space] Jump Over"), ETutorialTriggerCondition::TriggerVolume,
+		TEXT("/Game/UI/Assets/TutorialDemos/T_Demo_GreenPushPull.T_Demo_GreenPushPull"));
 	AddDef(TEXT("Tut_PropertyLocking"), TEXT("Locked Blocks"),
 		TEXT("Gold-bordered blocks lock permanently to their marked color on first match—retarget their linked group afterward."),
-		TEXT("Transform a bordered block to lock it for the current room attempt"), ETutorialTriggerCondition::TriggerVolume);
+		TEXT("Transform a bordered block to lock it for the current room attempt"), ETutorialTriggerCondition::TriggerVolume,
+		TEXT("/Game/UI/Assets/TutorialDemos/T_Demo_PropertyLocking.T_Demo_PropertyLocking"));
 	AddDef(TEXT("Tut_PressurePlatesAndGates"), TEXT("Plates & Gates"),
 		TEXT("Hold & Timed plates weigh down under Green cubes; Latch plates stay active once pressed by you or a cube."),
-		TEXT("Place Green cubes onto floor plates to power linked gates & stairwells"), ETutorialTriggerCondition::TriggerVolume);
+		TEXT("Place Green cubes onto floor plates to power linked gates & stairwells"), ETutorialTriggerCondition::TriggerVolume,
+		TEXT("/Game/UI/Assets/TutorialDemos/T_Demo_PlatesAndGates.T_Demo_PlatesAndGates"));
+	AddDef(TEXT("Tut_OverviewMode"), TEXT("Chamber Overview & Zoom"),
+		TEXT("Step back to inspect linked groups, plates, gates, and pathways across the whole chamber before spending energy."),
+		TEXT("[Tab] Toggle Overview  |  [Mouse Scroll] Pan  |  [Ctrl + Scroll / Up-Down] Zoom In & Out"), ETutorialTriggerCondition::Manual,
+		TEXT("/Game/UI/Assets/TutorialDemos/T_Demo_OverviewMode.T_Demo_OverviewMode"));
 }
 
 void UJamRunSubsystem::RegisterTutorialDefinition(const FTutorialDefinition& Definition)

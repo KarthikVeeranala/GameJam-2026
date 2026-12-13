@@ -8,6 +8,7 @@
 #include "Engine/Texture2D.h"
 #include "Input/Events.h"
 #include "InputCoreTypes.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "UI/JamUIPresentationHelpers.h"
 
@@ -85,7 +86,11 @@ void UJamTutorialModalWidget::ClearDisplayedMedia()
 		Box_AnimatedDemo->SetVisibility(ESlateVisibility::Collapsed);
 	}
 	ActiveAnimatedWidget = nullptr;
+	ActiveFlipbookMID = nullptr;
 	bHasMediaPreview = false;
+	bIsPlayingFlipbook = false;
+	FlipbookElapsedSeconds = 0.0f;
+	CurrentFlipbookFrame = -1;
 
 	if (Img_MediaPreview)
 	{
@@ -163,12 +168,52 @@ void UJamTutorialModalWidget::ShowTutorialDefinition(const FTutorialDefinition& 
 
 			if (Img_MediaPreview)
 			{
-				if (UTexture* Tex = Cast<UTexture>(MediaObj))
+				if (UTexture2D* Tex2D = Cast<UTexture2D>(MediaObj))
+				{
+					UMaterialInterface* FlipbookBase = Tex2D->GetName().StartsWith(TEXT("T_Demo_"))
+						? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/UI/Assets/M_TutorialFlipbook.M_TutorialFlipbook"))
+						: nullptr;
+					if (FlipbookBase)
+					{
+						ActiveFlipbookMID = UMaterialInstanceDynamic::Create(FlipbookBase, this);
+						if (ActiveFlipbookMID)
+						{
+							ActiveFlipbookMID->SetTextureParameterValue(TEXT("Frames"), Tex2D);
+							ActiveFlipbookMID->SetScalarParameterValue(TEXT("Columns"), 3.0f);
+							ActiveFlipbookMID->SetScalarParameterValue(TEXT("Rows"), 2.0f);
+							ActiveFlipbookMID->SetScalarParameterValue(TEXT("FrameIndex"), 0.0f);
+							FSlateBrush FlipBrush;
+							FlipBrush.SetResourceObject(ActiveFlipbookMID);
+							FlipBrush.ImageSize = FVector2D(460.0f, 258.0f);
+							Img_MediaPreview->SetBrush(FlipBrush);
+							Img_MediaPreview->SetDesiredSizeOverride(FVector2D(460.0f, 258.0f));
+							Img_MediaPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
+							bIsPlayingFlipbook = true;
+							FlipbookElapsedSeconds = 0.0f;
+							CurrentFlipbookFrame = 0;
+							bHasMediaPreview = true;
+							bShowingCustomMedia = true;
+						}
+					}
+					if (!bShowingCustomMedia)
+					{
+						FSlateBrush MediaBrush;
+						MediaBrush.SetResourceObject(Tex2D);
+						MediaBrush.ImageSize = FVector2D(440.0f, 220.0f);
+						Img_MediaPreview->SetBrush(MediaBrush);
+						Img_MediaPreview->SetDesiredSizeOverride(FVector2D(440.0f, 220.0f));
+						Img_MediaPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
+						bHasMediaPreview = true;
+						bShowingCustomMedia = true;
+					}
+				}
+				else if (UTexture* Tex = Cast<UTexture>(MediaObj))
 				{
 					FSlateBrush MediaBrush;
 					MediaBrush.SetResourceObject(Tex);
-					MediaBrush.ImageSize = FVector2D(360.0f, 160.0f);
+					MediaBrush.ImageSize = FVector2D(440.0f, 220.0f);
 					Img_MediaPreview->SetBrush(MediaBrush);
+					Img_MediaPreview->SetDesiredSizeOverride(FVector2D(440.0f, 220.0f));
 					Img_MediaPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
 					bHasMediaPreview = true;
 					bShowingCustomMedia = true;
@@ -176,6 +221,7 @@ void UJamTutorialModalWidget::ShowTutorialDefinition(const FTutorialDefinition& 
 				else if (UMaterialInterface* Mat = Cast<UMaterialInterface>(MediaObj))
 				{
 					Img_MediaPreview->SetBrushFromMaterial(Mat);
+					Img_MediaPreview->SetDesiredSizeOverride(FVector2D(440.0f, 220.0f));
 					Img_MediaPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
 					bHasMediaPreview = true;
 					bShowingCustomMedia = true;
@@ -204,6 +250,24 @@ void UJamTutorialModalWidget::ShowTutorialDefinition(const FTutorialDefinition& 
 	}
 
 	FocusInitialButton();
+}
+
+void UJamTutorialModalWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+
+	if (bIsPlayingFlipbook && ActiveFlipbookMID && FlipbookFrameCount > 1 && IsVisible())
+	{
+		FlipbookElapsedSeconds += FMath::Clamp(InDeltaTime, 0.0f, 0.1f);
+		const float CycleSec = FMath::Max(0.2f, FlipbookFrameDuration * FlipbookFrameCount);
+		const float ModSec = FMath::Fmod(FlipbookElapsedSeconds, CycleSec);
+		const int32 NextFrame = FMath::Clamp(FMath::FloorToInt(ModSec / FMath::Max(0.05f, FlipbookFrameDuration)), 0, FlipbookFrameCount - 1);
+		if (NextFrame != CurrentFlipbookFrame)
+		{
+			CurrentFlipbookFrame = NextFrame;
+			ActiveFlipbookMID->SetScalarParameterValue(TEXT("FrameIndex"), static_cast<float>(CurrentFlipbookFrame));
+		}
+	}
 }
 
 void UJamTutorialModalWidget::FocusInitialButton()

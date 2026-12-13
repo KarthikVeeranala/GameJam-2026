@@ -179,15 +179,33 @@ void AJamPuzzlePlayerController::DestroyGameplayHUD()
 	}
 }
 
-#if !UE_BUILD_SHIPPING
 void AJamPuzzlePlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+
+	if (ARoomCameraActor* RoomCam = CachedRoomCamera.Get())
+	{
+		if (RoomCam->IsInOverviewMode() && !IsGameplayInputBlocked())
+		{
+			const float ZoomAxis =
+				((IsInputKeyDown(EKeys::Up) || IsInputKeyDown(EKeys::Equals) || IsInputKeyDown(EKeys::Add)) ? 1.0f : 0.0f) -
+				((IsInputKeyDown(EKeys::Down) || IsInputKeyDown(EKeys::Hyphen) || IsInputKeyDown(EKeys::Subtract)) ? 1.0f : 0.0f);
+			if (!FMath::IsNearlyZero(ZoomAxis))
+			{
+				RoomCam->ZoomOverviewByWheel(ZoomAxis * FMath::Clamp(DeltaTime, 0.0f, 0.05f) * 3.8f);
+			}
+		}
+	}
+
+#if !UE_BUILD_SHIPPING
 	if (!IsValid(ActiveGameplayHUD))
 	{
 		DrawDebugManipulationHUD();
 	}
+#endif
 }
+
+#if !UE_BUILD_SHIPPING
 
 void AJamPuzzlePlayerController::DrawDebugManipulationHUD() const
 {
@@ -340,7 +358,30 @@ void AJamPuzzlePlayerController::PanOverviewCamera(float WheelDelta)
 	{
 		if (RoomCam->IsInOverviewMode())
 		{
-			RoomCam->PanOverviewByWheel(WheelDelta);
+			if (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl))
+			{
+				RoomCam->ZoomOverviewByWheel(WheelDelta);
+			}
+			else
+			{
+				RoomCam->PanOverviewByWheel(WheelDelta);
+			}
+		}
+	}
+}
+
+void AJamPuzzlePlayerController::ZoomOverviewCamera(float WheelDelta)
+{
+	if (IsGameplayInputBlocked())
+	{
+		return;
+	}
+
+	if (ARoomCameraActor* RoomCam = CachedRoomCamera.Get())
+	{
+		if (RoomCam->IsInOverviewMode())
+		{
+			RoomCam->ZoomOverviewByWheel(WheelDelta);
 		}
 	}
 }

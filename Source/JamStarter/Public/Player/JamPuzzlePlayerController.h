@@ -77,9 +77,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Camera")
 	void ToggleCameraOverview();
 
-	/** Pans the camera horizontally when Overview mode is active (Mouse Wheel). */
+	/** Pans the camera horizontally or zooms with Ctrl when Overview mode is active (Mouse Wheel). */
 	UFUNCTION(BlueprintCallable, Category = "Camera")
 	void PanOverviewCamera(float WheelDelta);
+
+	/** Zooms the camera in/out when Overview mode is active. */
+	UFUNCTION(BlueprintCallable, Category = "Camera")
+	void ZoomOverviewCamera(float WheelDelta);
 
 	UFUNCTION(BlueprintPure, Category = "Camera")
 	bool IsCameraOverviewActive() const;
@@ -120,9 +124,7 @@ protected:
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
 	virtual void SetupInputComponent() override;
-#if !UE_BUILD_SHIPPING
 	virtual void PlayerTick(float DeltaTime) override;
-#endif
 
 private:
 	void EnsureGameplayHUD();

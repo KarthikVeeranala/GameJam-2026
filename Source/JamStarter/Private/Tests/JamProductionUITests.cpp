@@ -1272,7 +1272,7 @@ bool FUI4BAdvancedHUDCommand::Update()
 			}
 		}
 		Test->TestEqual(TEXT("TutorialModalWidget visible"), TutModal ? TutModal->GetVisibility() : ESlateVisibility::Collapsed, ESlateVisibility::Visible);
-		Test->TestFalse(TEXT("Tutorial works cleanly with missing video/media"), TutModal && TutModal->HasMediaPreviewActive());
+		Test->TestTrue(TEXT("Tutorial presents real-gameplay flipbook demo"), TutModal && TutModal->HasMediaPreviewActive());
 		Phase = 3;
 		bPhaseActionDone = false;
 	}

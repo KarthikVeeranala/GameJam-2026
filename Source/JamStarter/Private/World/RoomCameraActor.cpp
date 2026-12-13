@@ -19,6 +19,7 @@ void ARoomCameraActor::BeginPlay()
 	Super::BeginPlay();
 	ApplyCameraSettings();
 	OverviewPanX = GetActorLocation().X;
+	CurrentOverviewDistanceY = OverviewDistanceY;
 	if (bClampToRoomBounds && OverviewMinX <= OverviewMaxX)
 	{
 		OverviewPanX = FMath::Clamp(OverviewPanX, OverviewMinX, OverviewMaxX);
@@ -82,9 +83,29 @@ void ARoomCameraActor::SetOverviewMode(bool bEnableOverview)
 	CameraMode = NewMode;
 	if (CameraMode == ERoomCameraMode::RoomOverview)
 	{
+		CurrentOverviewDistanceY = FMath::Clamp(OverviewDistanceY, OverviewMinDistanceY, GetEffectiveOverviewMaxDistanceY());
 		const float AnchorX = FollowTarget.IsValid() ? FollowTarget->GetActorLocation().X : GetActorLocation().X;
-		OverviewPanX = (OverviewMinX <= OverviewMaxX) ? FMath::Clamp(AnchorX, OverviewMinX, OverviewMaxX) : AnchorX;
+		float EffectiveMinX = OverviewMinX;
+		float EffectiveMaxX = OverviewMaxX;
+		GetEffectiveOverviewPanBounds(EffectiveMinX, EffectiveMaxX);
+		OverviewPanX = (EffectiveMinX <= EffectiveMaxX) ? FMath::Clamp(AnchorX, EffectiveMinX, EffectiveMaxX) : AnchorX;
 	}
+}
+
+float ARoomCameraActor::GetEffectiveOverviewMaxDistanceY() const
+{
+	return FMath::Max(OverviewMaxDistanceY, OverviewDistanceY * 1.25f);
+}
+
+void ARoomCameraActor::GetEffectiveOverviewPanBounds(float& OutMinX, float& OutMaxX) const
+{
+	const float BaseDist = FMath::Max(800.0f, OverviewDistanceY);
+	const float ActiveDist = (CurrentOverviewDistanceY > 10.0f) ? CurrentOverviewDistanceY : BaseDist;
+	const float ZoomInAmount = FMath::Max(0.0f, BaseDist - ActiveDist);
+	const float HalfTan = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(PerspectiveFOV, 10.0f, 120.0f) * 0.5f));
+	const float ExtraPan = ZoomInAmount * HalfTan;
+	OutMinX = OverviewMinX - ExtraPan;
+	OutMaxX = OverviewMaxX + ExtraPan;
 }
 
 void ARoomCameraActor::PanOverviewByWheel(float WheelAxisDelta)
@@ -96,9 +117,39 @@ void ARoomCameraActor::PanOverviewByWheel(float WheelAxisDelta)
 
 	// Scroll wheel up (+1) scans right (+X); scroll down (-1) scans left (-X), clamped to room overview limits.
 	OverviewPanX += WheelAxisDelta * OverviewPanStep;
-	if (OverviewMinX <= OverviewMaxX)
+	float EffectiveMinX = OverviewMinX;
+	float EffectiveMaxX = OverviewMaxX;
+	GetEffectiveOverviewPanBounds(EffectiveMinX, EffectiveMaxX);
+	if (EffectiveMinX <= EffectiveMaxX)
 	{
-		OverviewPanX = FMath::Clamp(OverviewPanX, OverviewMinX, OverviewMaxX);
+		OverviewPanX = FMath::Clamp(OverviewPanX, EffectiveMinX, EffectiveMaxX);
+	}
+}
+
+void ARoomCameraActor::ZoomOverviewByWheel(float WheelAxisDelta)
+{
+	if (CameraMode != ERoomCameraMode::RoomOverview || FMath::IsNearlyZero(WheelAxisDelta))
+	{
+		return;
+	}
+
+	if (CurrentOverviewDistanceY <= 10.0f)
+	{
+		CurrentOverviewDistanceY = OverviewDistanceY;
+	}
+
+	// Positive delta (wheel up / Up arrow) zooms IN (smaller +Y distance); negative zooms OUT.
+	CurrentOverviewDistanceY = FMath::Clamp(
+		CurrentOverviewDistanceY - WheelAxisDelta * OverviewZoomStep,
+		OverviewMinDistanceY,
+		GetEffectiveOverviewMaxDistanceY());
+
+	float EffectiveMinX = OverviewMinX;
+	float EffectiveMaxX = OverviewMaxX;
+	GetEffectiveOverviewPanBounds(EffectiveMinX, EffectiveMaxX);
+	if (EffectiveMinX <= EffectiveMaxX)
+	{
+		OverviewPanX = FMath::Clamp(OverviewPanX, EffectiveMinX, EffectiveMaxX);
 	}
 }
 
@@ -106,8 +157,12 @@ FVector ARoomCameraActor::ComputeDesiredCameraLocation() const
 {
 	if (CameraMode == ERoomCameraMode::RoomOverview)
 	{
-		const float ClampedX = (OverviewMinX <= OverviewMaxX) ? FMath::Clamp(OverviewPanX, OverviewMinX, OverviewMaxX) : OverviewPanX;
-		return FVector(ClampedX, OverviewDistanceY, OverviewOffsetZ);
+		float EffectiveMinX = OverviewMinX;
+		float EffectiveMaxX = OverviewMaxX;
+		GetEffectiveOverviewPanBounds(EffectiveMinX, EffectiveMaxX);
+		const float ClampedX = (EffectiveMinX <= EffectiveMaxX) ? FMath::Clamp(OverviewPanX, EffectiveMinX, EffectiveMaxX) : OverviewPanX;
+		const float TargetDistY = (CurrentOverviewDistanceY > 10.0f) ? CurrentOverviewDistanceY : OverviewDistanceY;
+		return FVector(ClampedX, TargetDistY, OverviewOffsetZ);
 	}
 
 	FVector BaseLoc = GetActorLocation();

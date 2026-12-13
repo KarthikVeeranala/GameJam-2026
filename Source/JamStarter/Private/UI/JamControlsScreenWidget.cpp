@@ -141,10 +141,11 @@ void UJamControlsScreenWidget::RefreshDynamicGameplayInfo()
 	if (Txt_UtilityBody)
 	{
 		Txt_UtilityBody->SetText(FText::FromString(TEXT(
-			"[Tab]         Toggle room overview camera\n"
-			"[Mouse Wheel] Pan overview horizontally\n"
-			"[R]           Retry current chamber snapshot\n"
-			"[Esc]         Pause, dismiss Field Guide, or go back")));
+			"[Tab]                 Toggle room overview camera\n"
+			"[Mouse Wheel]         Pan overview horizontally\n"
+			"[Ctrl + Wheel / \u2191\u2193]  Zoom overview camera in / out\n"
+			"[R]                   Retry current chamber snapshot\n"
+			"[Esc]                 Pause, dismiss Field Guide, or go back")));
 	}
 
 	if (Txt_RulesBody)
