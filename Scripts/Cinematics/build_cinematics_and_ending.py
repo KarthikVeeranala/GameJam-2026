@@ -258,10 +258,11 @@ def build_ending_terrace_map(asset_sub):
     atmo = actor_sub.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0.0, 0.0, 0.0), make_rotator(0.0, 0.0, 0.0))
     atmo.set_actor_label("Ending_SkyAtmosphere")
 
-    fog = actor_sub.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0.0, 0.0, 120.0), make_rotator(0.0, 0.0, 0.0))
+    fog = actor_sub.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0.0, 0.0, 180.0), make_rotator(0.0, 0.0, 0.0))
     fog.set_actor_label("Ending_HeightFog")
     fc = fog.get_editor_property("component")
-    fc.set_editor_property("fog_density", 0.009)
+    fc.set_editor_property("fog_density", 0.0045)
+    fc.set_editor_property("fog_height_falloff", 0.12)
     fc.set_editor_property("fog_inscattering_luminance", srgb(0xE8, 0xDF, 0xCA, 255))
 
     m_floor = asset_sub.load_asset("/Game/Art/Materials/MI_Stone_FloorSlab") or asset_sub.load_asset("/Game/Art/Materials/MI_Stone_AshlarWall")
@@ -310,11 +311,40 @@ def build_ending_terrace_map(asset_sub):
     # Horizon overlook railing at X = +640 (perpendicular along Y axis)
     spawn_arch("Terrace_OverlookBalustrade", sm_bal, unreal.Vector(640.0, 0.0, 0.0), (4.6, 1.0, 1.05), rot=(0.0, 90.0, 0.0), mat=m_trim)
 
-    # Distant ruined limestone monoliths and sunken arches framing horizon depth
-    spawn_arch("Vista_DistantArch_01", sm_arch, unreal.Vector(1380.0, -320.0, -170.0), (3.6, 2.6, 3.6), rot=(0.0, 66.0, 0.0), mat=m_wall)
-    spawn_arch("Vista_DistantPillar_01", sm_pillar, unreal.Vector(1680.0, -560.0, -230.0), (2.2, 2.2, 4.6), mat=m_trim)
-    spawn_arch("Vista_DistantPillar_02", sm_pillar, unreal.Vector(1980.0, -140.0, -260.0), (2.5, 2.5, 4.2), mat=m_wall)
-    spawn_arch("Vista_DistantTerrace", sm_floor, unreal.Vector(1620.0, -380.0, -240.0), (8.5, 5.5, 1.2), mat=m_floor)
+    # Colossal Monumental Limestone Citadel & Terraced Sanctuary rising beyond the overlook
+    # 1. Ascending grand causeway & canyon drop
+    spawn_arch("Citadel_Causeway_Floor", sm_floor, unreal.Vector(1350.0, -560.0, -240.0), (8.0, 4.5, 1.5), mat=m_floor)
+    spawn_arch("Citadel_GrandStair_01", sm_stair, unreal.Vector(1420.0, -680.0, -220.0), (2.8, 3.2, 2.0), rot=(0.0, -25.0, 0.0), mat=m_tread)
+    spawn_arch("Citadel_GrandStair_02", sm_stair, unreal.Vector(1860.0, -960.0, -40.0), (2.8, 3.4, 2.2), rot=(0.0, -15.0, 0.0), mat=m_tread)
+
+    # 2. Multi-tiered monumental citadel plinths & terraces
+    spawn_arch("Citadel_LowerPlaza", sm_floor, unreal.Vector(2200.0, -1120.0, -220.0), (18.0, 12.0, 1.8), mat=m_floor)
+    spawn_arch("Citadel_LowerRetainingWall", sm_wall, unreal.Vector(2200.0, -780.0, -340.0), (16.5, 1.4, 3.6), mat=m_wall)
+    spawn_arch("Citadel_MidSanctum", sm_floor, unreal.Vector(2250.0, -1280.0, 180.0), (13.0, 9.0, 1.6), mat=m_floor)
+    spawn_arch("Citadel_MidRetainingWall", sm_wall, unreal.Vector(2250.0, -960.0, -20.0), (12.0, 1.4, 3.8), mat=m_wall)
+    spawn_arch("Citadel_CrownTerrace", sm_floor, unreal.Vector(2250.0, -1420.0, 620.0), (8.5, 6.2, 1.5), mat=m_floor)
+
+    # 3. Colossal central sky-arch & upper sanctuary crown
+    spawn_arch("Citadel_CentralSkyArch", sm_arch, unreal.Vector(2250.0, -1120.0, 220.0), (8.5, 6.8, 9.2), rot=(0.0, 0.0, 0.0), mat=m_trim)
+    spawn_arch("Citadel_UpperCrownArch", sm_arch, unreal.Vector(2250.0, -1380.0, 665.0), (5.6, 4.8, 6.4), rot=(0.0, 0.0, 0.0), mat=m_trim)
+    spawn_arch("Citadel_BackSanctumWall", sm_wall, unreal.Vector(2250.0, -1620.0, 380.0), (10.5, 1.8, 8.2), mat=m_wall)
+
+    # 4. Towering flanking monolith pylons & colonnade galleries
+    for side_idx, sx in enumerate([1460.0, 3040.0]):
+        spawn_arch(f"Citadel_TowerMass_{side_idx}", sm_wall, unreal.Vector(sx, -1160.0, 260.0), (3.8, 3.8, 9.8), mat=m_wall)
+        spawn_arch(f"Citadel_TowerPillarOuter_{side_idx}", sm_pillar, unreal.Vector(sx + (180.0 if side_idx == 0 else -180.0), -1020.0, -120.0), (3.4, 3.4, 11.2), mat=m_trim)
+        spawn_arch(f"Citadel_TowerArch_{side_idx}", sm_arch, unreal.Vector(sx, -980.0, -140.0), (4.2, 3.6, 5.4), rot=(0.0, 0.0, 0.0), mat=m_trim)
+
+    for c_idx, cx in enumerate([1720.0, 1940.0, 2560.0, 2780.0]):
+        spawn_arch(f"Citadel_MidPillar_{c_idx}", sm_pillar, unreal.Vector(cx, -980.0, 220.0), (2.4, 2.4, 5.2), mat=m_trim)
+    spawn_arch("Citadel_MidBalustrade_L", sm_bal, unreal.Vector(1830.0, -960.0, 220.0), (4.2, 1.2, 1.3), mat=m_trim)
+    spawn_arch("Citadel_MidBalustrade_R", sm_bal, unreal.Vector(2670.0, -960.0, 220.0), (4.2, 1.2, 1.3), mat=m_trim)
+
+    # 5. Distant atmospheric horizon silhouettes for vast scale
+    spawn_arch("Vista_WestMonolith_01", sm_pillar, unreal.Vector(420.0, -1850.0, -420.0), (4.0, 4.0, 11.5), mat=m_wall)
+    spawn_arch("Vista_WestArch_01", sm_arch, unreal.Vector(780.0, -2100.0, -380.0), (6.4, 4.5, 7.2), rot=(0.0, 22.0, 0.0), mat=m_wall)
+    spawn_arch("Vista_EastMonolith_01", sm_pillar, unreal.Vector(3420.0, -1950.0, -420.0), (4.2, 4.2, 12.0), mat=m_wall)
+    spawn_arch("Vista_EastArch_01", sm_arch, unreal.Vector(3680.0, -1520.0, -340.0), (5.8, 4.2, 6.8), rot=(0.0, -28.0, 0.0), mat=m_wall)
 
     # Protagonist actor starting inside threshold archway at X=-220, Y=0, Z=0
     bot_actor = actor_sub.spawn_actor_from_class(
@@ -325,15 +355,15 @@ def build_ending_terrace_map(asset_sub):
     if bot_actor:
         bot_actor.set_actor_label("Ending_CapsuleBot")
 
-    # Fallback scenic camera actor at final horizon overlook pose
+    # Fallback scenic camera actor at final zoomed-out horizon overlook pose
     cam = actor_sub.spawn_actor_from_class(
         unreal.CameraActor,
-        unreal.Vector(310.0, 1520.0, 275.0),
-        make_rotator(-6.5, -82.0, 0.0),
+        unreal.Vector(760.0, 3450.0, 680.0),
+        make_rotator(-5.0, -84.6, 0.0),
     )
     if cam:
         cam.set_actor_label("Ending_FallbackCamera")
-        cam.camera_component.set_editor_property("field_of_view", 48.0)
+        cam.camera_component.set_editor_property("field_of_view", 52.0)
 
     level_sub.save_current_level()
     unreal.log(f"[CINEMATIC] Saved ending terrace map {map_path}")

@@ -37,6 +37,12 @@ namespace JamCinematicBeatFlags
 	constexpr int32 Beat5 = 1 << 5;
 	constexpr int32 Beat6 = 1 << 6;
 	constexpr int32 Beat7 = 1 << 7;
+	constexpr int32 Beat8 = 1 << 8;
+	constexpr int32 Beat9 = 1 << 9;
+	constexpr int32 Beat10 = 1 << 10;
+	constexpr int32 Beat11 = 1 << 11;
+	constexpr int32 Beat12 = 1 << 12;
+	constexpr int32 Beat13 = 1 << 13;
 }
 
 void UJamCinematicSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -156,6 +162,7 @@ void UJamCinematicSubsystem::CacheAudioAssets()
 	TerraceFootstepSoundA = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_Footstep_Stone_01.SFX_Footstep_Stone_01"));
 	TerraceFootstepSoundB = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_Footstep_Stone_02.SFX_Footstep_Stone_02"));
 	LandingSettleSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_Land.SFX_Land"));
+	ServoTickSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_UI_Click.SFX_UI_Click"));
 }
 
 void UJamCinematicSubsystem::BindRunSubsystemDelegates()
@@ -476,10 +483,14 @@ void UJamCinematicSubsystem::AttachToCurrentWorldActors()
 			SkelMesh->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
 			if (UJamCapsuleBotAnimInstance* BotAnim = Cast<UJamCapsuleBotAnimInstance>(SkelMesh->GetAnimInstance()))
 			{
-				const EJamCinematicBotPose InitialPose = (ActiveKind == EJamCinematicKind::Opening)
-					? EJamCinematicBotPose::Sitting
-					: ActiveChapterConfig.BotPose;
-				BotAnim->SetCinematicPoseOverride(InitialPose, 1.0f, true, true);
+				if (ActiveKind == EJamCinematicKind::Opening)
+				{
+					BotAnim->SetCinematicPoseOverride(EJamCinematicBotPose::Sitting, 0.0f, false, true, 0.45f);
+				}
+				else
+				{
+					BotAnim->SetCinematicPoseOverride(ActiveChapterConfig.BotPose, 1.0f, true, true, 0.0f);
+				}
 			}
 		}
 	}
@@ -643,7 +654,7 @@ void UJamCinematicSubsystem::UpdateOpeningTimeline(float Elapsed, float DeltaSec
 			{
 				if (UJamCapsuleBotAnimInstance* BotAnim = Cast<UJamCapsuleBotAnimInstance>(SkelMesh->GetAnimInstance()))
 				{
-					BotAnim->SetCinematicPoseOverride(EJamCinematicBotPose::Sitting, 1.0f, true, true);
+					BotAnim->SetCinematicPoseOverride(EJamCinematicBotPose::Sitting, 0.0f, false, true, 0.45f);
 				}
 			}
 		}
@@ -683,11 +694,27 @@ void UJamCinematicSubsystem::UpdateOpeningTimeline(float Elapsed, float DeltaSec
 		}
 	}
 
-	// Beat 4a (19.0s): Self-dialogue line 1
+	// Beat 3b (16.8s): Settle smoothly from Wave back into attentive Idle before speaking
+	if (Elapsed >= 16.8f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat7) == 0)
+	{
+		ExecutedBeatMask |= JamCinematicBeatFlags::Beat7;
+		if (AJamPuzzleCharacter* Char = BoundPuzzleCharacter.Get())
+		{
+			if (USkeletalMeshComponent* SkelMesh = Char->FindComponentByClass<USkeletalMeshComponent>())
+			{
+				if (UJamCapsuleBotAnimInstance* BotAnim = Cast<UJamCapsuleBotAnimInstance>(SkelMesh->GetAnimInstance()))
+				{
+					BotAnim->SetCinematicPoseOverride(EJamCinematicBotPose::Idle, 1.0f, true, true);
+				}
+			}
+		}
+	}
+
+	// Beat 4a (19.0s): Self-dialogue line 1 + multi-syllable robotic speech chirps
 	if (Elapsed >= 19.0f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat3) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat3;
-		PlayCinematicCue2D(ChirpPrimarySound, TEXT("OpeningChirp1"), 1.24f, 0.72f);
+		PlayCinematicCue2D(ChirpPrimarySound, TEXT("OpeningChirp1"), 1.24f, 0.70f);
 		if (AJamPuzzleCharacter* Char = BoundPuzzleCharacter.Get())
 		{
 			if (USkeletalMeshComponent* SkelMesh = Char->FindComponentByClass<USkeletalMeshComponent>())
@@ -703,12 +730,27 @@ void UJamCinematicSubsystem::UpdateOpeningTimeline(float Elapsed, float DeltaSec
 			ActiveOverlayWidget->SetSubtitleLine(FText::FromString(TEXT("Systems online. No instructions found.")));
 		}
 	}
+	if (Elapsed >= 19.22f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat8) == 0)
+	{
+		ExecutedBeatMask |= JamCinematicBeatFlags::Beat8;
+		PlayCinematicCue2D(ChirpQuestionSound, TEXT("OpeningChirp1_Syl2"), 1.42f, 0.56f);
+	}
+	if (Elapsed >= 19.55f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat9) == 0)
+	{
+		ExecutedBeatMask |= JamCinematicBeatFlags::Beat9;
+		PlayCinematicCue2D(ServoTickSound, TEXT("OpeningChirp1_Syl3"), 1.68f, 0.42f);
+	}
+	if (Elapsed >= 19.86f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat10) == 0)
+	{
+		ExecutedBeatMask |= JamCinematicBeatFlags::Beat10;
+		PlayCinematicCue2D(ChirpPrimarySound, TEXT("OpeningChirp1_Syl4"), 1.12f, 0.62f);
+	}
 
-	// Beat 4b (22.2s): Self-dialogue line 2 + questioning chirp
+	// Beat 4b (22.2s): Self-dialogue line 2 + rising questioning robotic chirps
 	if (Elapsed >= 22.2f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat4) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat4;
-		PlayCinematicCue2D(ChirpQuestionSound, TEXT("OpeningChirp2"), 1.12f, 0.78f);
+		PlayCinematicCue2D(ChirpQuestionSound, TEXT("OpeningChirp2"), 1.06f, 0.72f);
 		if (AJamPuzzleCharacter* Char = BoundPuzzleCharacter.Get())
 		{
 			if (USkeletalMeshComponent* SkelMesh = Char->FindComponentByClass<USkeletalMeshComponent>())
@@ -723,6 +765,21 @@ void UJamCinematicSubsystem::UpdateOpeningTimeline(float Elapsed, float DeltaSec
 		{
 			ActiveOverlayWidget->SetSubtitleLine(FText::FromString(TEXT("Then... where do I begin?")));
 		}
+	}
+	if (Elapsed >= 22.52f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat11) == 0)
+	{
+		ExecutedBeatMask |= JamCinematicBeatFlags::Beat11;
+		PlayCinematicCue2D(ServoTickSound, TEXT("OpeningChirp2_Syl2"), 1.52f, 0.44f);
+	}
+	if (Elapsed >= 22.78f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat12) == 0)
+	{
+		ExecutedBeatMask |= JamCinematicBeatFlags::Beat12;
+		PlayCinematicCue2D(ChirpPrimarySound, TEXT("OpeningChirp2_Syl3"), 1.28f, 0.64f);
+	}
+	if (Elapsed >= 23.06f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat13) == 0)
+	{
+		ExecutedBeatMask |= JamCinematicBeatFlags::Beat13;
+		PlayCinematicCue2D(ChirpQuestionSound, TEXT("OpeningChirp2_Syl4"), 1.36f, 0.74f);
 	}
 
 	// Beat 5 (25.4s): Subtitle clears, poetic Opening Title reveal over darkened live world
@@ -876,8 +933,10 @@ void UJamCinematicSubsystem::UpdateEndingTimeline(float Elapsed, float DeltaSeco
 			{
 				FootstepTimer = 0.0f;
 				USoundBase* StepSfx = bNextFootstepAlt ? TerraceFootstepSoundB.Get() : TerraceFootstepSoundA.Get();
+				const float ServoPitch = bNextFootstepAlt ? 1.56f : 1.72f;
 				bNextFootstepAlt = !bNextFootstepAlt;
-				PlayCinematicCue2D(StepSfx, TEXT("TerraceWalk"), 0.96f, 0.35f);
+				PlayCinematicCue2D(StepSfx, TEXT("TerraceWalk"), 1.18f, 0.24f);
+				PlayCinematicCue2D(ServoTickSound, TEXT("TerraceWalkServo"), ServoPitch, 0.22f);
 			}
 		}
 		else if ((ExecutedBeatMask & JamCinematicBeatFlags::Beat1) == 0)
@@ -922,9 +981,9 @@ void UJamCinematicSubsystem::UpdateEndingTimeline(float Elapsed, float DeltaSeco
 		else
 		{
 			const float Alpha = FMath::SmoothStep(7.5f, 19.5f, FMath::Min(Elapsed, 19.5f));
-			const FVector CamPos = FMath::Lerp(CachedBotEndLocation + FVector(165.0f, 560.0f, 95.0f), CachedBotEndLocation + FVector(-90.0f, 1520.0f, 275.0f), Alpha);
-			const FVector LookAt = FMath::Lerp(CachedBotEndLocation + FVector(35.0f, 0.0f, 42.0f), CachedBotEndLocation + FVector(220.0f, 0.0f, 110.0f), Alpha);
-			ActiveDirector->SetCameraPose(CamPos, UKismetMathLibrary::FindLookAtRotation(CamPos, LookAt), FMath::Lerp(43.0f, 48.0f, Alpha));
+			const FVector CamPos = FMath::Lerp(CachedBotEndLocation + FVector(165.0f, 560.0f, 95.0f), CachedBotEndLocation + FVector(480.0f, 3450.0f, 680.0f), Alpha);
+			const FVector LookAt = FMath::Lerp(CachedBotEndLocation + FVector(35.0f, 0.0f, 42.0f), CachedBotEndLocation + FVector(820.0f, -200.0f, 360.0f), Alpha);
+			ActiveDirector->SetCameraPose(CamPos, UKismetMathLibrary::FindLookAtRotation(CamPos, LookAt), FMath::Lerp(43.0f, 52.0f, Alpha));
 		}
 	}
 }
@@ -1009,9 +1068,9 @@ void UJamCinematicSubsystem::CompleteActiveCinematic(bool bWasSkipped)
 		// Keep resting scenic camera view target intact while Journey Summary opens on top!
 		if (ActiveDirector)
 		{
-			const FVector FinalCamPos = CachedBotEndLocation + FVector(-90.0f, 1520.0f, 275.0f);
-			const FVector FinalLookAt = CachedBotEndLocation + FVector(220.0f, 0.0f, 110.0f);
-			ActiveDirector->SetCameraPose(FinalCamPos, UKismetMathLibrary::FindLookAtRotation(FinalCamPos, FinalLookAt), 48.0f);
+			const FVector FinalCamPos = CachedBotEndLocation + FVector(480.0f, 3450.0f, 680.0f);
+			const FVector FinalLookAt = CachedBotEndLocation + FVector(820.0f, -200.0f, 360.0f);
+			ActiveDirector->SetCameraPose(FinalCamPos, UKismetMathLibrary::FindLookAtRotation(FinalCamPos, FinalLookAt), 52.0f);
 		}
 
 		ActiveKind = EJamCinematicKind::None;

@@ -18,11 +18,11 @@ Crucially, **no production puzzle levels (`L_Level00`–`L_Level07`) were perman
 
 ### A. Opening Cinematic (`L_Level00`, ~35.4s, New Journey Only)
 Triggered automatically on `StartNewJourney(true)` when `UJamPresentationSubsystem::ShouldPlayOpeningCinematicOnRoomEnter()` is true:
-1. **`0.0s–5.0s`:** High wide architectural reveal across Chamber 00 limestone diorama; `SK_CapsuleBot` in `Sitting` pose (`M_Moonlight` soft tone).
+1. **`0.0s–5.0s`:** High wide architectural reveal across Chamber 00 limestone diorama; `SK_CapsuleBot` held motionless in settled dormant `Sitting` posture (`0.45` normalized, non-looping, `M_Moonlight` soft tone).
 2. **`5.0s–10.0s`:** Smooth crane toward the dormant protagonist.
 3. **`10.0s–14.0s`:** Awakening startup chime (`SFX_Confirm_Blue`), `SK_CapsuleBotStanding` transition.
-4. **`14.0s–19.0s`:** Curious scan (`SFX_LaserHum`) & `SK_CapsuleBotWave` look-around.
-5. **`19.0s–25.4s`:** Robot self-dialogue over subtle electronic chirps (`SFX_SelectProperty` / `SFX_InteractPrompt`) & `SK_CapsuleBotYes` nod:
+4. **`14.0s–19.0s`:** Curious scan (`SFX_LaserHum`) & `SK_CapsuleBotWave` look-around, settling smoothly into `Idle` at `16.8s`.
+5. **`19.0s–25.4s`:** Robot self-dialogue over multi-syllable robotic electronic chirps (`SFX_SelectProperty` / `SFX_InteractPrompt` / `SFX_UI_Click`) & `SK_CapsuleBotYes` nod:
    - `"Systems online. No instructions found."`
    - `"Then... where do I begin?"`
 6. **`25.4s–31.6s`:** Subtitles clear; darkened live scrim fades in with `"Nothing begins as something great."` → **`S M A L L  BEGINNINGS`**.
@@ -36,8 +36,8 @@ Triggered automatically on `StartNewJourney(true)` when `UJamPresentationSubsyst
 
 ### C. Ending Cinematic (`/Game/Maps/L_EndingTerrace`, ~33.5s) & Finale
 - On finishing Chamber 07 in campaign mode (non-replay, when `L_EndingTerrace` exists and `bAutoLaunchEndingOnCampaignComplete == true`), `UJamPresentationSubsystem` persists completion & duration once immediately, then `UJamCinematicSubsystem` opens `/Game/Maps/L_EndingTerrace` (`AJamEndingGameMode` + `AJamEndingPlayerController`).
-- **`0.0s–7.5s`:** `AJamCinematicBotActor` walks out from the threshold limestone archway (`SK_CapsuleBotWalking` + subtle stone footsteps) onto the sunlit horizon promenade.
-- **`7.5s–19.0s`:** Sweeping panoramic pull-back reveals the tiny figure against monumental colonnades & distant limestone silhouettes (`M_Solace`), pausing with a quiet `Wave`.
+- **`0.0s–7.5s`:** `AJamCinematicBotActor` walks out from the threshold limestone archway (`SK_CapsuleBotWalking` + robotic footsteps combining pitch-shifted stone taps and subtle servo ticks, matching global `AJamPuzzleCharacter` footsteps) onto the sunlit horizon promenade.
+- **`7.5s–19.0s`:** Wide zoomed-out panoramic pull-back (`CachedBotEndLocation + (480, 3450, 680)`, `FOV = 52°`) reveals the tiny figure against a colossal multi-tiered limestone citadel, grand ascending causeway, central sky-arches, and towering horizon monoliths (`M_Solace`).
 - **`19.0s–33.5s`:** `ShowEndingTitle` reveals `"It was never about how far you had come."` → `"It was about what had begun."` → **`S M A L L  BEGINNINGS`** → **`"And still, we begin."`**.
 - **Completion or Skip (`[Esc]`, `[Space]`, or Skip button):** Cleanly opens **`WBP_CampaignCompleteScreen`** populated via `GetCampaignSummaryData()`, with working **`Play Again`**, **`Credits`** (`WBP_Credits`), and **`Return to Main Menu`**. Because `L_EndingTerrace` uses `AJamEndingGameMode` rather than `ARoomManager`, saved Chamber 07 stats are never overwritten.
 
@@ -66,7 +66,8 @@ Triggered automatically on `StartNewJourney(true)` when `UJamPresentationSubsyst
 | `Source/JamStarter/Public/Core/JamPuzzleTypes.h` | Widened `EManipulationLockReason` to `uint16` and added `Cinematic = 1 << 8`. |
 | `Source/JamStarter/Public/Player/ManipulationComponent.h` & `.cpp` | Widened `ManipulationLockMask` to `uint16`; added `"Cinematic Playing"` feedback message. |
 | `Source/JamStarter/Public/Presentation/JamPresentationTypes.h` | Added `EJamCinematicOverlayMode::LiveSequence`, `EJamCinematicKind`, `EJamCinematicBotPose`, `FJamChapterCinematicConfig`. |
-| `Source/JamStarter/Public/Presentation/JamCapsuleBotAnimInstance.h` & `.cpp` | Added `SetCinematicPoseOverride` / `ClearCinematicPoseOverride` + auto-loading of `Sitting`, `Standing`, `Wave`, `Yes`, `No` sequences. |
+| `Source/JamStarter/Public/Presentation/JamCapsuleBotAnimInstance.h` & `.cpp` | Added `SetCinematicPoseOverride` (with `InStartNormalized` and `0.0f` freeze rate) / `ClearCinematicPoseOverride` + auto-loading of `Sitting`, `Standing`, `Wave`, `Yes`, `No` sequences. |
+| `Source/JamStarter/Public/Player/JamPuzzleCharacter.h` & `.cpp` | Layered robotic servo click (`SFX_UI_Click` pitched `1.56`/`1.72`) with pitch-shifted stone tap (`1.18`) for global footsteps. |
 | `Source/JamStarter/Private/Presentation/JamPresentationSubsystem.cpp` | Armed `bPendingChapterIntro = true` when `HandleRunRoomCompleted` advances to a valid next campaign room. |
 | `Source/JamStarter/Public/Core/JamRunSubsystem.h` & `.cpp` | Added `SetDeferEntryTutorial` / `ActivateDeferredEntryTutorial` so `Tut_BlueSupport` and entry modals wait until Opening/Chapter intro ends. |
 | `Source/JamStarter/Public/Player/JamPuzzlePlayerController.h` & `.cpp` | Blocked movement/overview/pause during cinematics; routed `Esc`/`Space` to `SkipActiveCinematic()`; guarded `BindRoomCamera()`. |

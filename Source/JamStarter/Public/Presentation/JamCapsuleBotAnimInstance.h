@@ -66,7 +66,9 @@ public:
 	EJamCinematicBotPose CinematicPoseOverride = EJamCinematicBotPose::Gameplay;
 	float CinematicPoseTime = 0.0f;
 	float CinematicPoseRate = 1.0f;
+	float CinematicPoseStartNormalized = 0.0f;
 	bool bLoopCinematicPose = true;
+	bool bPendingPoseTimeReset = false;
 	uint64 SeenResetSerial = 0;
 
 	float HorizontalSpeed = 0.0f;
@@ -146,7 +148,7 @@ public:
 	TObjectPtr<UAnimSequence> NoSequence;
 
 	UFUNCTION(BlueprintCallable, Category = "CapsuleBot|Cinematics")
-	void SetCinematicPoseOverride(EJamCinematicBotPose InPose, float InPlayRate = 1.0f, bool bInLoop = true, bool bResetTime = true);
+	void SetCinematicPoseOverride(EJamCinematicBotPose InPose, float InPlayRate = 1.0f, bool bInLoop = true, bool bResetTime = true, float InStartNormalized = 0.0f);
 
 	UFUNCTION(BlueprintCallable, Category = "CapsuleBot|Cinematics")
 	void ClearCinematicPoseOverride();
@@ -156,6 +158,9 @@ public:
 
 	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Cinematics")
 	float CinematicPoseRate = 1.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Cinematics")
+	float CinematicPoseStartNormalized = 0.0f;
 
 	UPROPERTY(BlueprintReadOnly, Category = "CapsuleBot|Cinematics")
 	bool bLoopCinematicPose = true;

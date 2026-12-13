@@ -180,6 +180,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<USoundBase> LandingSettleSound;
 
+	UPROPERTY(Transient)
+	TObjectPtr<USoundBase> ServoTickSound;
+
 	TWeakObjectPtr<UJamRunSubsystem> BoundRunSubsystem;
 	TWeakObjectPtr<UWorld> ExplicitCinematicWorld;
 	TWeakObjectPtr<AJamPuzzlePlayerController> BoundPuzzleController;

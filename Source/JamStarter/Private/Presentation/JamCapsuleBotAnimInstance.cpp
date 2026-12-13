@@ -57,11 +57,12 @@ void FJamCapsuleBotAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, f
 		const bool bPoseChanged = (CinematicPoseOverride != BotAnim->CinematicPoseOverride);
 		CinematicPoseOverride = BotAnim->CinematicPoseOverride;
 		CinematicPoseRate = BotAnim->CinematicPoseRate;
+		CinematicPoseStartNormalized = BotAnim->CinematicPoseStartNormalized;
 		bLoopCinematicPose = BotAnim->bLoopCinematicPose;
 		if (bPoseChanged || SeenResetSerial != BotAnim->CinematicPoseResetSerial)
 		{
 			SeenResetSerial = BotAnim->CinematicPoseResetSerial;
-			CinematicPoseTime = 0.0f;
+			bPendingPoseTimeReset = true;
 		}
 
 		HorizontalSpeed = BotAnim->HorizontalSpeed;
@@ -99,13 +100,19 @@ void FJamCapsuleBotAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, f
 			ActiveCineSeq = IdleAnim.Get();
 		}
 		const float SeqLen = ActiveCineSeq ? FMath::Max(0.05f, ActiveCineSeq->GetPlayLength()) : 1.0f;
+		if (bPendingPoseTimeReset)
+		{
+			CinematicPoseTime = FMath::Clamp(CinematicPoseStartNormalized, 0.0f, 1.0f) * SeqLen;
+			bPendingPoseTimeReset = false;
+		}
+		const float EffectiveRate = FMath::Max(0.0f, CinematicPoseRate);
 		if (bLoopCinematicPose)
 		{
-			CinematicPoseTime = FMath::Fmod(CinematicPoseTime + ClampedDt * FMath::Max(0.1f, CinematicPoseRate), SeqLen);
+			CinematicPoseTime = FMath::Fmod(CinematicPoseTime + ClampedDt * EffectiveRate, SeqLen);
 		}
 		else
 		{
-			CinematicPoseTime = FMath::Clamp(CinematicPoseTime + ClampedDt * FMath::Max(0.1f, CinematicPoseRate), 0.0f, SeqLen);
+			CinematicPoseTime = FMath::Clamp(CinematicPoseTime + ClampedDt * EffectiveRate, 0.0f, SeqLen);
 		}
 	}
 
@@ -388,10 +395,11 @@ void UJamCapsuleBotAnimInstance::EnsureDefaultAnimationsLoaded()
 	}
 }
 
-void UJamCapsuleBotAnimInstance::SetCinematicPoseOverride(EJamCinematicBotPose InPose, float InPlayRate, bool bInLoop, bool bResetTime)
+void UJamCapsuleBotAnimInstance::SetCinematicPoseOverride(EJamCinematicBotPose InPose, float InPlayRate, bool bInLoop, bool bResetTime, float InStartNormalized)
 {
 	CinematicPoseOverride = InPose;
-	CinematicPoseRate = FMath::Max(0.1f, InPlayRate);
+	CinematicPoseRate = FMath::Max(0.0f, InPlayRate);
+	CinematicPoseStartNormalized = FMath::Clamp(InStartNormalized, 0.0f, 1.0f);
 	bLoopCinematicPose = bInLoop;
 	if (bResetTime)
 	{
@@ -403,6 +411,7 @@ void UJamCapsuleBotAnimInstance::ClearCinematicPoseOverride()
 {
 	CinematicPoseOverride = EJamCinematicBotPose::Gameplay;
 	CinematicPoseRate = 1.0f;
+	CinematicPoseStartNormalized = 0.0f;
 	bLoopCinematicPose = true;
 	++CinematicPoseResetSerial;
 }
