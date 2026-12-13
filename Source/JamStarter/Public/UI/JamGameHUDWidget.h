@@ -605,6 +605,9 @@ private:
 	void HandleModalRetryClicked();
 
 	UFUNCTION()
+	void HandleModalPreviousRoomClicked();
+
+	UFUNCTION()
 	void HandleModalReplayClicked();
 
 	UFUNCTION()

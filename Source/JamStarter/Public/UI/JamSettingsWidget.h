@@ -85,6 +85,11 @@ public:
 	TObjectPtr<UTextBlock> Txt_ReducedEffectsLabel;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets")
+	TObjectPtr<UButton> Btn_Cutscenes;
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets")
+	TObjectPtr<UTextBlock> Txt_CutscenesLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets")
 	TObjectPtr<UButton> Btn_ResetDefaults;
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets")
 	TObjectPtr<UTextBlock> Txt_ResetLabel;
@@ -145,6 +150,7 @@ private:
 	UFUNCTION() void HandleCycleQuality();
 	UFUNCTION() void HandleToggleTutorials();
 	UFUNCTION() void HandleToggleReducedEffects();
+	UFUNCTION() void HandleToggleCutscenes();
 	UFUNCTION() void HandleResetDefaults();
 	UFUNCTION() void HandleBackClicked();
 
@@ -153,6 +159,7 @@ private:
 	float AmbienceVolume = 0.70f;
 	float UIVolume = 0.45f;
 	bool bTutorialsEnabled = true;
+	bool bCutscenesEnabled = true;
 	bool bReducedEffects = false;
 	int32 WindowModeIndex = 1;
 	int32 ResolutionIndex = 2; // 1920x1080

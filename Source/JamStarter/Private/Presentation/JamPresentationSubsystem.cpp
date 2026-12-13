@@ -299,11 +299,13 @@ bool UJamPresentationSubsystem::DoesMapAssetExist(FName MapName) const
 
 bool UJamPresentationSubsystem::StartNewJourney(bool bPlayOpeningCinematic, bool bOpenFirstMapIfAvailable)
 {
+	const bool bPlayCutscenes = AreCutscenesEnabled();
+	const bool bEffectiveOpening = bPlayOpeningCinematic && bPlayCutscenes;
 	bIsReplaySessionActive = false;
 	bPresentationJourneyActive = true;
 	ActiveReplayChapterIndex = INDEX_NONE;
-	bPendingOpeningCinematic = bPlayOpeningCinematic;
-	bPendingChapterIntro = !bPlayOpeningCinematic;
+	bPendingOpeningCinematic = bEffectiveOpening;
+	bPendingChapterIntro = !bEffectiveOpening && bPlayCutscenes;
 	JourneyStartPlatformSeconds = FPlatformTime::Seconds();
 
 	UJamCampaignSaveGame* FreshSave = Cast<UJamCampaignSaveGame>(UGameplayStatics::CreateSaveGameObject(UJamCampaignSaveGame::StaticClass()));
@@ -432,7 +434,7 @@ bool UJamPresentationSubsystem::LaunchChamberReplay(int32 ChapterIndex)
 	bool bMapAvailable = false;
 	GetChapterProgressInfo(ChapterIndex, bUnlocked, bCompleted, bHasSnapshot, BestSpend, bMapAvailable);
 
-	if (!bUnlocked || !bHasSnapshot || !bMapAvailable || !CachedCampaignSave)
+	if (!bUnlocked || !bMapAvailable)
 	{
 		return false;
 	}
@@ -443,10 +445,25 @@ bool UJamPresentationSubsystem::LaunchChamberReplay(int32 ChapterIndex)
 		return false;
 	}
 
-	const FJamRoomReplaySnapshot* Snapshot = CachedCampaignSave->RoomReplaySnapshots.Find(Entry.RoomId);
-	if (!Snapshot || !Snapshot->bIsValid)
+	FJamRoomReplaySnapshot ResolvedSnapshot;
+	const FJamRoomReplaySnapshot* SavedSnapshot = CachedCampaignSave
+		? CachedCampaignSave->RoomReplaySnapshots.Find(Entry.RoomId)
+		: nullptr;
+	if (SavedSnapshot && SavedSnapshot->bIsValid)
 	{
-		return false;
+		ResolvedSnapshot = *SavedSnapshot;
+	}
+	else
+	{
+		ResolvedSnapshot.RoomId = Entry.RoomId;
+		ResolvedSnapshot.MapName = Entry.MapName;
+		ResolvedSnapshot.RoomIndex = ChapterIndex;
+		BuildDefaultChamberEntryState(
+			ChapterIndex,
+			ResolvedSnapshot.EntryPoints,
+			ResolvedSnapshot.EntryGroupProperties,
+			ResolvedSnapshot.AllowedPropertiesMask);
+		ResolvedSnapshot.bIsValid = true;
 	}
 
 	UJamRunSubsystem* RunSub = BoundRunSubsystem.Get();
@@ -458,14 +475,14 @@ bool UJamPresentationSubsystem::LaunchChamberReplay(int32 ChapterIndex)
 	bIsReplaySessionActive = true;
 	ActiveReplayChapterIndex = ChapterIndex;
 	bPendingOpeningCinematic = false;
-	bPendingChapterIntro = true;
+	bPendingChapterIntro = AreCutscenesEnabled();
 
 	FRoomCampaignEntry ReplayRoom;
-	ReplayRoom.MapName = Snapshot->MapName.IsNone() ? Entry.MapName : Snapshot->MapName;
+	ReplayRoom.MapName = ResolvedSnapshot.MapName.IsNone() ? Entry.MapName : ResolvedSnapshot.MapName;
 	ReplayRoom.RoomId = Entry.RoomId;
 	ReplayRoom.RoomDisplayName = Entry.ChapterTitle;
 	ReplayRoom.CompletionRewardPoints = 0; // Replay never grants campaign points.
-	ReplayRoom.AllowedPropertiesMask = Snapshot->AllowedPropertiesMask;
+	ReplayRoom.AllowedPropertiesMask = ResolvedSnapshot.AllowedPropertiesMask;
 	ReplayRoom.EntryTutorialId = NAME_None;
 
 	RunSub->ConfigureCampaignRooms({ ReplayRoom });
@@ -473,9 +490,9 @@ bool UJamPresentationSubsystem::LaunchChamberReplay(int32 ChapterIndex)
 	RunSub->ResetRunState();
 	RunSub->RestoreSavedRoomEntryState(
 		0,
-		Snapshot->EntryPoints,
-		Snapshot->EntryGroupProperties,
-		Snapshot->AllowedPropertiesMask);
+		ResolvedSnapshot.EntryPoints,
+		ResolvedSnapshot.EntryGroupProperties,
+		ResolvedSnapshot.AllowedPropertiesMask);
 
 	if (UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr)
 	{
@@ -500,6 +517,62 @@ void UJamPresentationSubsystem::EndReplaySession()
 	}
 }
 
+bool UJamPresentationSubsystem::BuildDefaultChamberEntryState(int32 ChapterIndex, int32& OutPoints, TArray<EPuzzleProperty>& OutGroups, uint8& OutAllowedMask) const
+{
+	OutPoints = 10;
+	OutGroups = { EPuzzleProperty::Neutral, EPuzzleProperty::Neutral, EPuzzleProperty::Neutral };
+	OutAllowedMask = JamPuzzleUtils::AllPropertiesMask;
+
+	FJamChapterPresentationEntry Entry;
+	if (GetChapterByIndex(ChapterIndex, Entry))
+	{
+		OutAllowedMask = Entry.DefaultAllowedPropertiesMask;
+	}
+
+	switch (ChapterIndex)
+	{
+	case 0:
+		OutGroups = { EPuzzleProperty::Neutral, EPuzzleProperty::Neutral, EPuzzleProperty::Neutral };
+		break;
+	case 1:
+		OutGroups = { EPuzzleProperty::Blue, EPuzzleProperty::Neutral, EPuzzleProperty::Neutral };
+		break;
+	case 2:
+		OutGroups = { EPuzzleProperty::Blue, EPuzzleProperty::Red, EPuzzleProperty::Neutral };
+		break;
+	case 3:
+	case 4:
+	case 5:
+		OutGroups = { EPuzzleProperty::Blue, EPuzzleProperty::Red, EPuzzleProperty::Green };
+		break;
+	case 6:
+	case 7:
+	default:
+		OutGroups = { EPuzzleProperty::Green, EPuzzleProperty::Blue, EPuzzleProperty::Green };
+		break;
+	}
+	return true;
+}
+
+bool UJamPresentationSubsystem::GetRecordedEntrySnapshotForRoom(FName RoomId, int32& OutPoints, TArray<EPuzzleProperty>& OutGroups, uint8& OutAllowedMask) const
+{
+	if (!CachedCampaignSave || RoomId.IsNone())
+	{
+		return false;
+	}
+	if (const FJamRoomReplaySnapshot* Snap = CachedCampaignSave->RoomReplaySnapshots.Find(RoomId))
+	{
+		if (Snap->bIsValid && Snap->EntryGroupProperties.Num() >= 3)
+		{
+			OutPoints = Snap->EntryPoints;
+			OutGroups = Snap->EntryGroupProperties;
+			OutAllowedMask = Snap->AllowedPropertiesMask;
+			return true;
+		}
+	}
+	return false;
+}
+
 void UJamPresentationSubsystem::GetChapterProgressInfo(int32 ChapterIndex, bool& bOutUnlocked, bool& bOutCompleted, bool& bOutHasReplaySnapshot, int32& OutBestSpend, bool& bOutMapAvailable) const
 {
 	bOutUnlocked = false;
@@ -515,18 +588,17 @@ void UJamPresentationSubsystem::GetChapterProgressInfo(int32 ChapterIndex, bool&
 	}
 
 	bOutMapAvailable = DoesMapAssetExist(Entry.MapName);
+	// All campaign chambers are openly selectable/replayable when the map exists.
+	bOutUnlocked = bOutMapAvailable;
+	bOutHasReplaySnapshot = bOutMapAvailable;
+
 	if (!CachedCampaignSave)
 	{
 		return;
 	}
 
-	bOutUnlocked = CachedCampaignSave->UnlockedRoomIds.Contains(Entry.RoomId);
 	bOutCompleted = CachedCampaignSave->CompletedRoomIds.Contains(Entry.RoomId);
 
-	if (const FJamRoomReplaySnapshot* Snap = CachedCampaignSave->RoomReplaySnapshots.Find(Entry.RoomId))
-	{
-		bOutHasReplaySnapshot = Snap->bIsValid;
-	}
 	if (const int32* Best = CachedCampaignSave->BestSpendPerRoom.Find(Entry.RoomId))
 	{
 		OutBestSpend = *Best;
@@ -699,7 +771,7 @@ void UJamPresentationSubsystem::HandleRunRoomCompleted(int32 RoomIndex, int32 Ro
 			CachedCampaignSave->CurrentMapName = Rooms[NextIdx].MapName;
 			CachedCampaignSave->RoomEntryAllowedPropertiesMask = Rooms[NextIdx].AllowedPropertiesMask;
 			CachedCampaignSave->UnlockedRoomIds.AddUnique(Rooms[NextIdx].RoomId);
-			if (bPresentationJourneyActive)
+			if (bPresentationJourneyActive && AreCutscenesEnabled())
 			{
 				bPendingChapterIntro = true;
 			}
@@ -749,7 +821,8 @@ void UJamPresentationSubsystem::ApplyAndSaveSettings(
 	int32 ResX,
 	int32 ResY,
 	int32 QualityPreset,
-	bool bApplyDisplaySettings)
+	bool bApplyDisplaySettings,
+	bool bInCutscenesEnabled)
 {
 	if (!CachedSettingsSave)
 	{
@@ -766,6 +839,7 @@ void UJamPresentationSubsystem::ApplyAndSaveSettings(
 	CachedSettingsSave->AmbienceVolume = FMath::Clamp(AmbienceVol, 0.0f, 1.0f);
 	CachedSettingsSave->UIVolume = FMath::Clamp(UIVol, 0.0f, 1.0f);
 	CachedSettingsSave->bTutorialsEnabled = bTutorialsEnabled;
+	CachedSettingsSave->bCutscenesEnabled = bInCutscenesEnabled;
 	CachedSettingsSave->bReducedCameraEffects = bReducedCameraEffects;
 	CachedSettingsSave->WindowModeIndex = FMath::Clamp(WindowModeIndex, 0, 2);
 	CachedSettingsSave->ResolutionX = FMath::Max(800, ResX);
@@ -783,7 +857,7 @@ void UJamPresentationSubsystem::ApplyAndSaveSettings(
 
 void UJamPresentationSubsystem::ResetSettingsToDefaults(bool bApplyDisplaySettings)
 {
-	ApplyAndSaveSettings(0.65f, 0.85f, 0.70f, 0.45f, true, false, 1, 1920, 1080, 2, bApplyDisplaySettings);
+	ApplyAndSaveSettings(0.65f, 0.85f, 0.70f, 0.45f, true, false, 1, 1920, 1080, 2, bApplyDisplaySettings, true);
 }
 
 void UJamPresentationSubsystem::ApplyVolumeSettingsToAudioSubsystem()

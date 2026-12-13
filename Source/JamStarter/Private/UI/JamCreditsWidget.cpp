@@ -57,9 +57,8 @@ void UJamCreditsWidget::PopulateDefaultCredits()
 	{
 		const FString Body = TEXT(
 			"SMALL BEGINNINGS — Respawn Hyderabad Game Jam (Unreal Engine 5.7.4)\n\n"
-			"DEVELOPMENT TEAM\n"
-			"  Karthik Veeranala — Lead, Gameplay Architecture, Level Systems & Presentation\n"
-			"  Developer 2 — Environment Art Kit, Audio Sourcing & Asset Gathering\n\n"
+			"DEVELOPER\n"
+			"  Karthik Veeranala — Solo Developer (Design, Gameplay Architecture, Level Systems & Presentation)\n\n"
 			"MUSIC (Creative Commons Attribution 4.0 International — CC BY 4.0)\n"
 			"  'Moonlight' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au\n"
 			"  'Reverie' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au\n"

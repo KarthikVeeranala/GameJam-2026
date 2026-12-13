@@ -45,6 +45,26 @@ void UJamSettingsWidget::NativeConstruct()
 	if (Btn_Quality) { Btn_Quality->OnClicked.AddUniqueDynamic(this, &UJamSettingsWidget::HandleCycleQuality); }
 	if (Btn_Tutorials) { Btn_Tutorials->OnClicked.AddUniqueDynamic(this, &UJamSettingsWidget::HandleToggleTutorials); }
 	if (Btn_ReducedEffects) { Btn_ReducedEffects->OnClicked.AddUniqueDynamic(this, &UJamSettingsWidget::HandleToggleReducedEffects); }
+	if (!Btn_Cutscenes && Btn_ReducedEffects)
+	{
+		JamUIPresentationHelpers::InsertSiblingButtonAfter(
+			this,
+			Btn_ReducedEffects,
+			Btn_Cutscenes,
+			Txt_CutscenesLabel,
+			TEXT("Btn_Cutscenes"),
+			TEXT("Txt_CutscenesLabel"),
+			FText::FromString(TEXT("Play Cutscenes: On")),
+			BodyFont,
+			JamPresentationPalette::Ivory(),
+			ButtonDefaultBrushAsset,
+			ButtonHoverBrushAsset,
+			ButtonPressedBrushAsset,
+			nullptr,
+			FMargin(0.25f),
+			FMargin(16.0f, 9.0f, 16.0f, 9.0f));
+	}
+	if (Btn_Cutscenes) { Btn_Cutscenes->OnClicked.AddUniqueDynamic(this, &UJamSettingsWidget::HandleToggleCutscenes); }
 	if (Btn_ResetDefaults) { Btn_ResetDefaults->OnClicked.AddUniqueDynamic(this, &UJamSettingsWidget::HandleResetDefaults); }
 	if (Btn_Back) { Btn_Back->OnClicked.AddUniqueDynamic(this, &UJamSettingsWidget::HandleBackClicked); }
 
@@ -71,6 +91,7 @@ void UJamSettingsWidget::ApplyPresentationDefaults()
 		TPair<UButton*, UTextBlock*>(Btn_Quality, Txt_QualityLabel),
 		TPair<UButton*, UTextBlock*>(Btn_Tutorials, Txt_TutorialsLabel),
 		TPair<UButton*, UTextBlock*>(Btn_ReducedEffects, Txt_ReducedEffectsLabel),
+		TPair<UButton*, UTextBlock*>(Btn_Cutscenes, Txt_CutscenesLabel),
 		TPair<UButton*, UTextBlock*>(Btn_ResetDefaults, Txt_ResetLabel),
 		TPair<UButton*, UTextBlock*>(Btn_Back, Txt_BackLabel)
 	})
@@ -93,6 +114,7 @@ void UJamSettingsWidget::LoadFromSubsystem()
 			AmbienceVolume = S->AmbienceVolume;
 			UIVolume = S->UIVolume;
 			bTutorialsEnabled = S->bTutorialsEnabled;
+			bCutscenesEnabled = S->bCutscenesEnabled;
 			bReducedEffects = S->bReducedCameraEffects;
 			WindowModeIndex = S->WindowModeIndex;
 			QualityPreset = S->QualityPreset;
@@ -148,6 +170,10 @@ void UJamSettingsWidget::RefreshLabels()
 	{
 		Txt_ReducedEffectsLabel->SetText(FText::FromString(FString::Printf(TEXT("Reduced Camera Effects: %s"), bReducedEffects ? TEXT("On") : TEXT("Off"))));
 	}
+	if (Txt_CutscenesLabel)
+	{
+		Txt_CutscenesLabel->SetText(FText::FromString(FString::Printf(TEXT("Play Cutscenes: %s"), bCutscenesEnabled ? TEXT("On") : TEXT("Off"))));
+	}
 }
 
 void UJamSettingsWidget::CommitCurrentValues(bool bApplyDisplay)
@@ -159,7 +185,7 @@ void UJamSettingsWidget::CommitCurrentValues(bool bApplyDisplay)
 		Pres->ApplyAndSaveSettings(
 			MusicVolume, SFXVolume, AmbienceVolume, UIVolume,
 			bTutorialsEnabled, bReducedEffects,
-			WindowModeIndex, Res.X, Res.Y, QualityPreset, bApplyDisplay);
+			WindowModeIndex, Res.X, Res.Y, QualityPreset, bApplyDisplay, bCutscenesEnabled);
 	}
 }
 
@@ -200,6 +226,13 @@ void UJamSettingsWidget::HandleToggleReducedEffects()
 {
 	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
 	bReducedEffects = !bReducedEffects;
+	CommitCurrentValues(false);
+}
+
+void UJamSettingsWidget::HandleToggleCutscenes()
+{
+	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
+	bCutscenesEnabled = !bCutscenesEnabled;
 	CommitCurrentValues(false);
 }
 

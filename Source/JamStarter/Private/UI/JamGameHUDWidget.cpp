@@ -111,6 +111,7 @@ void UJamGameHUDWidget::NativeConstruct()
 	{
 		PauseMenuWidget->OnResumeRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalResumeClicked);
 		PauseMenuWidget->OnRetryRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalRetryClicked);
+		PauseMenuWidget->OnPreviousRoomRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalPreviousRoomClicked);
 		PauseMenuWidget->OnMainMenuRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
 	}
 	if (TutorialModalWidget)
@@ -120,6 +121,7 @@ void UJamGameHUDWidget::NativeConstruct()
 	if (FailureScreenWidget)
 	{
 		FailureScreenWidget->OnRetryRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalRetryClicked);
+		FailureScreenWidget->OnPreviousRoomRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalPreviousRoomClicked);
 		FailureScreenWidget->OnMainMenuRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
 	}
 	if (RoomCompleteScreenWidget)
@@ -183,6 +185,7 @@ void UJamGameHUDWidget::NativeDestruct()
 	{
 		PauseMenuWidget->OnResumeRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalResumeClicked);
 		PauseMenuWidget->OnRetryRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalRetryClicked);
+		PauseMenuWidget->OnPreviousRoomRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalPreviousRoomClicked);
 		PauseMenuWidget->OnMainMenuRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
 	}
 	if (TutorialModalWidget)
@@ -223,6 +226,7 @@ void UJamGameHUDWidget::NativeDestruct()
 	if (FailureScreenWidget)
 	{
 		FailureScreenWidget->OnRetryRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalRetryClicked);
+		FailureScreenWidget->OnPreviousRoomRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalPreviousRoomClicked);
 		FailureScreenWidget->OnMainMenuRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
 	}
 	if (RoomCompleteScreenWidget)
@@ -804,7 +808,9 @@ void UJamGameHUDWidget::RefreshResourceDisplay()
 
 	if (Txt_PointsSpentRoom)
 	{
-		Txt_PointsSpentRoom->SetText(FText::FromString(FString::Printf(TEXT("%02d SPENT THIS ROOM"), Spent)));
+		Txt_PointsSpentRoom->SetText(Remaining <= 0
+			? FText::FromString(FString::Printf(TEXT("%02d SPENT  ·  OUT OF ENERGY ([R] RETRY)"), Spent))
+			: FText::FromString(FString::Printf(TEXT("%02d SPENT THIS ROOM"), Spent)));
 	}
 }
 
@@ -2088,6 +2094,14 @@ void UJamGameHUDWidget::HandleModalRetryClicked()
 	else if (UJamRunSubsystem* RunSub = BoundRunSubsystem.Get())
 	{
 		RunSub->RequestRetryCurrentRoom();
+	}
+}
+
+void UJamGameHUDWidget::HandleModalPreviousRoomClicked()
+{
+	if (UJamRunSubsystem* RunSub = BoundRunSubsystem.Get())
+	{
+		RunSub->RequestReturnToPreviousRoom();
 	}
 }
 

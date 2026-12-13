@@ -94,6 +94,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Presentation|Chapters")
 	void GetChapterProgressInfo(int32 ChapterIndex, bool& bOutUnlocked, bool& bOutCompleted, bool& bOutHasReplaySnapshot, int32& OutBestSpend, bool& bOutMapAvailable) const;
 
+	/** Builds canonical fallback entry groups & points for a chamber index (0..7). */
+	bool BuildDefaultChamberEntryState(int32 ChapterIndex, int32& OutPoints, TArray<EPuzzleProperty>& OutGroups, uint8& OutAllowedMask) const;
+
+	/** Looks up a recorded campaign entry snapshot for RoomId if available. */
+	bool GetRecordedEntrySnapshotForRoom(FName RoomId, int32& OutPoints, TArray<EPuzzleProperty>& OutGroups, uint8& OutAllowedMask) const;
+
 	/** Returns the authoritative energy summary for the most recently completed (or active) chamber. */
 	UFUNCTION(BlueprintPure, Category = "Presentation|Summary")
 	FJamRoomEnergySummary GetLastRoomEnergySummary() const { return LastRoomEnergySummary; }
@@ -105,6 +111,9 @@ public:
 	// --- Persistent Settings ---
 	UFUNCTION(BlueprintPure, Category = "Presentation|Settings")
 	UJamSettingsSaveGame* GetSettingsSave() const { return CachedSettingsSave; }
+
+	UFUNCTION(BlueprintPure, Category = "Presentation|Settings")
+	bool AreCutscenesEnabled() const { return !CachedSettingsSave || CachedSettingsSave->bCutscenesEnabled; }
 
 	UFUNCTION(BlueprintCallable, Category = "Presentation|Settings")
 	void ApplyAndSaveSettings(
@@ -118,7 +127,8 @@ public:
 		int32 ResX,
 		int32 ResY,
 		int32 QualityPreset,
-		bool bApplyDisplaySettings = true);
+		bool bApplyDisplaySettings = true,
+		bool bInCutscenesEnabled = true);
 
 	UFUNCTION(BlueprintCallable, Category = "Presentation|Settings")
 	void ResetSettingsToDefaults(bool bApplyDisplaySettings = true);

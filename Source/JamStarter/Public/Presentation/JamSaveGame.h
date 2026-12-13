@@ -95,6 +95,9 @@ public:
 	UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Settings|Gameplay")
 	bool bTutorialsEnabled = true;
 
+	UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Settings|Presentation")
+	bool bCutscenesEnabled = true;
+
 	UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Settings|Accessibility")
 	bool bReducedCameraEffects = false;
 

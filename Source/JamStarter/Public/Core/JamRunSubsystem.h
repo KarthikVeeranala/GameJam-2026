@@ -277,6 +277,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Puzzle|Lifecycle")
 	bool RequestRetryCurrentRoom();
 
+	/** Returns true when a previous chamber exists in the active campaign run (disabled on Chamber 00 or isolated single-room replay). */
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Progression")
+	bool CanReturnToPreviousRoom() const;
+
+	/** Travels back to the immediately preceding campaign chamber using its recorded entry state. */
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Progression")
+	bool RequestReturnToPreviousRoom();
+
 	/** Continues from a completed room to PendingNextMapName when ShouldRequireConfirmationToAdvance() is true. */
 	UFUNCTION(BlueprintCallable, Category = "Puzzle|Lifecycle")
 	bool AdvanceFromCompletedRoom();
@@ -397,8 +405,17 @@ private:
 	static constexpr int32 NumGroups = 3;
 	static constexpr int32 DefaultStartingPoints = 10;
 
+	struct FRoomHistoryEntry
+	{
+		int32 EntryPoints = DefaultStartingPoints;
+		TArray<EPuzzleProperty> EntryGroupProperties;
+		uint8 AllowedMask = JamPuzzleUtils::AllPropertiesMask;
+		bool bValid = false;
+	};
+
 	TStaticArray<EPuzzleProperty, NumGroups> GroupProperties;
 	TStaticArray<EPuzzleProperty, NumGroups> RoomEntryGroupProperties;
+	TMap<int32, FRoomHistoryEntry> RunEntryHistory;
 	int32 ManipulationPoints = DefaultStartingPoints;
 	int32 RoomEntryManipulationPoints = DefaultStartingPoints;
 	int32 PrototypeChangeCost = 1;

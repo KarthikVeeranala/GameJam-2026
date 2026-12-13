@@ -36,12 +36,12 @@ This document describes the clean, verified **UE 5.7.4** starter project configu
 
 ```text
 Content/
-  Core/         (Developer 1: GameMode, Player, Controllers, Interfaces, Input Actions)
-  Maps/         (Developer 2: L_Main, L_MainMenu; Developer 1: L_GameplayTest)
-  UI/           (Developer 2: WBP_HUD, WBP_MainMenu, WBP_PauseMenu, Fonts, Icons)
-  Art/          (Developer 2: Meshes, Materials, Textures)
-  Audio/        (Developer 2: SFX, Music, SoundCues)
-  VFX/          (Shared: Niagara systems)
+  Core/         (GameMode, Player, Controllers, Interfaces, Input Actions)
+  Maps/         (L_MainMenu, L_Level00..07, L_EndingTerrace, test maps)
+  UI/           (WBP_GameHUD, WBP_MainMenu, WBP_PauseMenu, Fonts, Icons)
+  Art/          (Meshes, Materials, Textures)
+  Audio/        (SFX, Music, SoundCues)
+  VFX/          (Niagara systems)
 ```
 
 ---

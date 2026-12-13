@@ -31,6 +31,9 @@ public:
 	FOnFailureScreenActionRequested OnRetryRequested;
 
 	UPROPERTY(BlueprintAssignable, Category = "UI|Failure")
+	FOnFailureScreenActionRequested OnPreviousRoomRequested;
+
+	UPROPERTY(BlueprintAssignable, Category = "UI|Failure")
 	FOnFailureScreenActionRequested OnMainMenuRequested;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Failure")
@@ -59,6 +62,12 @@ public:
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Failure")
 	TObjectPtr<UTextBlock> Txt_RetryLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Failure")
+	TObjectPtr<UButton> Btn_PreviousRoom;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Failure")
+	TObjectPtr<UTextBlock> Txt_PreviousRoomLabel;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Failure")
 	TObjectPtr<UButton> Btn_ReturnMainMenu;
@@ -146,6 +155,9 @@ protected:
 private:
 	UFUNCTION()
 	void HandleRetryClicked();
+
+	UFUNCTION()
+	void HandlePreviousRoomClicked();
 
 	UFUNCTION()
 	void HandleMainMenuClicked();

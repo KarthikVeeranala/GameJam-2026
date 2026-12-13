@@ -1,14 +1,13 @@
-# Git, Git LFS & 2-Person Unreal Engine 5.7.4 Collaboration Guide
+# Git & Git LFS Workflow (Unreal Engine 5.7.4)
 
-> **Golden Rule:** Git **cannot** merge Unreal binary files (`.uasset`, `.umap`). If two people edit the same Blueprint, Material, or Level simultaneously, one person's work will be overwritten or corrupted. Collaboration in Unreal is **ownership + file isolation**, not Git auto-merging.
+> **Golden Rule:** Unreal binary files (`.uasset`, `.umap`) cannot be merged by Git. Always save and close Unreal Editor before committing, and use task branches + clean commits for safe rollback.
 
 ---
 
-## 1. Repository Visibility & Collaborator Access
+## 1. Repository Visibility & Access
 
 - **Repository:** `https://github.com/KarthikVeeranala/GameJam-2026`
-- **Current Visibility:** **PUBLIC** (intentional for teammate onboarding).
-- **Important:** Public visibility grants **read-only clone access**, **not** push permissions. Developer 2 must still be invited as a repository collaborator (*Settings → Collaborators → Add people*) to push task branches.
+- **Current Visibility:** **PUBLIC** (public read/clone access; push requires collaborator/owner permissions).
 
 ---
 
@@ -31,21 +30,18 @@ Tracks binary Unreal & source assets in LFS and normalizes line endings for C++/
 
 ---
 
-## 3. How Two Developers Avoid Overwriting Each Other
+## 3. Folder Organization & Binary Asset Safety
 
-### A. Strict Folder & Asset Ownership
-| Owner | Owned Folders & Files | Responsibilities |
+### A. Content Ownership Structure
+| Owner | Folders & Files | Responsibilities |
 |---|---|---|
-| **Developer 1 (Karthik — Lead)** | `Source/**`, `Config/**`, `*.uproject`, `Content/Core/**` (Player, GameMode, Interfaces, Base C++/BP classes) | Core gameplay architecture, technical decisions, C++ systems, input, AI, integration, builds |
-| **Developer 2 (Teammate)** | `Content/UI/**` (UMG Widgets), `Content/Maps/**` (Level assembly), `Content/Art/**`, `Content/Audio/**` | UI/HUD, level dressing, imported meshes/materials/audio, assigned supporting gameplay, QA |
+| **Karthik Veeranala (Solo Developer)** | `Source/**`, `Config/**`, `*.uproject`, `Content/**` | Gameplay architecture, C++ systems, UI/HUD, production maps, art/audio integration, validation, builds |
 
-### B. Level Editing Isolation (Critical!)
-1. **Use separate test and main maps** (or Sublevels / One File Per Actor if working on the same map):
-   - **Developer 1** builds and tests mechanics in a test gym level (`Content/Maps/L_GameplayTest.umap`).
-   - **Developer 2** builds the main playable level (`Content/Maps/L_Main.umap`) and places lighting, props, and triggers.
-   - Never have both developers open and save `L_Main.umap` at the same time!
-2. **Coordinate before touching shared files:** Message your teammate before opening `BP_Player`, `GM_Game`, `DefaultEngine.ini`, or `L_Main.umap`.
-3. **Never move or rename assets without telling your teammate first**, and always run **Right-Click → Fix Up Redirectors in Folder** in Unreal before committing!
+### B. Level & Binary Isolation
+1. **Separate test and production maps:**
+   - Author mechanics and automation tests in test maps (`Content/Maps/L_GameplayTest.umap`, etc.) and build campaign maps (`L_Level00`–`L_Level07`) deterministically from `Campaign/` recipes.
+2. **Avoid editing shared binary assets in parallel worktrees** when using temporary feature branches.
+3. **Never move or rename assets carelessly**, and always run **Right-Click → Fix Up Redirectors in Folder** in Unreal before committing!
 
 ---
 
@@ -56,8 +52,7 @@ Keep Git simple for 48 hours:
 1. **`main` branch (Always Runnable):**
    - Only merge/push working, compiled changes. Never push broken C++ or uncompiled Blueprints to `main`. Never force-push `main`.
 2. **Task-specific feature branches:**
-   - `dev1/<feature>` (e.g., `dev1/player-movement`, `dev1/enemy-ai`)
-   - `dev2/<feature>` (e.g., `dev2/main-menu-ui`, `dev2/level-01-art`)
+   - `dev1/<feature>` (e.g., `dev1/player-movement`, `dev1/presentation-p1`)
 3. **Sync Cadence (Every 1–2 Hours):**
    ```powershell
    # 1. Save All in Unreal and close Unreal Editor so .uasset files aren't locked
@@ -73,10 +68,10 @@ Keep Git simple for 48 hours:
 
 ---
 
-## 5. Developer 2 Clean-Clone & Environment Verification Procedure
+## 5. Clean-Clone & Environment Verification Procedure
 
-Developer 2 must complete **all** steps below before jam day:
-1. Accept the collaborator invite to `https://github.com/KarthikVeeranala/GameJam-2026`.
+Complete **all** steps below when setting up a clean machine:
+1. Clone `https://github.com/KarthikVeeranala/GameJam-2026`.
 2. Verify **exact Unreal Engine `5.7.4`** is installed in Epic Games Launcher (not `5.6.x` or another `5.7.x` patch).
 3. Verify **Visual Studio 2022** has **`Game development with C++` (`v143` toolset)** AND a **compatible Windows 10/11 SDK (`10.0.22621.0` or newer)** installed.
 4. Install **Git** + **Git LFS** and run:
@@ -101,7 +96,7 @@ If Git reports a conflict on `Content/.../Something.uasset`:
 1. **Do NOT click "Resolve/Merge" in a text editor** — it corrupts the binary `.uasset`.
 2. Pick one version explicitly:
    ```powershell
-   # Keep teammate's version from incoming branch:
+   # Keep incoming version from branch:
    git checkout --theirs Content/Path/To/Asset.uasset
    # OR keep your local version:
    git checkout --ours Content/Path/To/Asset.uasset

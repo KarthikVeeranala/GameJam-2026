@@ -12,9 +12,8 @@
 - **Genre:** Atmospheric 2.5D Systemic Architectural Puzzle-Platformer
 - **Platform:** Windows PC (`Win64`, DirectX 12 SM6 + DirectX 11 SM5 fallback)
 - **Engine:** Unreal Engine `5.7.4`
-- **Confirmed Team:**
-  - **Karthik Veeranala (Developer 1):** Game direction, core concept & systemic rules, puzzle/campaign design (`L_Level00`–`L_Level07`), C++ architecture coordination, integration, manual PIE playtesting, and Windows packaging.
-  - **Developer 2 (Teammate):** External asset research, licensing curation, UE import & normalization (`SK_CapsuleBot`, ambientCG limestone textures, Kenney SFX & Input Prompts, beveled blocks, fonts, `MayanTemple` monument). *(Placeholder role label kept where full name is omitted from public repo records.)*
+- **Confirmed Solo Developer:**
+  - **Karthik Veeranala:** Solo developer — game direction, core concept & systemic rules, puzzle/campaign design (`L_Level00`–`L_Level07`), external asset curation & integration, C++ architecture coordination, manual PIE playtesting, and Windows packaging.
 
 ---
 
@@ -38,6 +37,7 @@
 - **Linked Groups & Persistence:** Every block belongs permanently to `X`, `△` (`Triangle`), or `○` (`Circle`). Changing any targeted block transforms every unlocked member of that symbol group in the chamber and persists across subsequent chambers via `UJamRunSubsystem`.
 - **Resonance Energy & Locking:** Runs start at `10` Resonance Energy (`1 pt` per confirmed group change; `+1 pt` completion bonus in Chambers `00`–`06`). Permanent Property Locks (`L04`+) lock designated blocks on their first eligible transformation.
 - **Environmental Mechanisms:** Flush `Hold` (`Green`-only), `Latch` (player or `Green`), and `Timed` (`Green`-only countdown with physical departure rearming) pressure plates; `AND`/`OR` `UJamMechanismReceiverComponent` gates (`ClosingBlocked` safe doorway checks); cutaway `[W]`/`[S]` wall stairwells (`AWallStairwellActor`); and 2.5D `Green` gravity, edge tipping, chain pushing, and cube stacking.
+- **Save, Chamber Select & Recovery:** All 8 chambers (`00`–`07`) are openly accessible in **Select Chamber** from canonical/recorded entry state; players can return via **Play Previous Chamber** in Pause or Failure menus; attempting a swap when out of Resonance Energy triggers the Failure screen (`Retry Chamber`, `Play Previous Chamber`, `Main Menu`); **Settings** includes a persistent **Play Cutscenes: On / Off** toggle.
 - **Final Verified Controls:**
   - `A / D`: Move left / right & push/pull grabbed `Green` blocks
   - `Space`: Jump / skip dialog & step cinematics
@@ -69,7 +69,7 @@
 
 - **Music (CC BY 4.0):** *Moonlight*, *Reverie*, *Solace* (Scott Buckley); *River Flute* (Kevin MacLeod — trimmed seamless ~3:30 loop).
 - **3D Models, Materials, Fonts & Audio:** `RobotExpressive` / Quaternius (`CC0 1.0`), Poly Pizza Ruins & `MayanTemple` (`CC0 1.0` & `CC BY 4.0` — Quaternius, Duncan Anderson, Alexandre Thomas/Ashtom, Steve Atkins), `ambientCG` PBR (`CC0 1.0`), `Kenney` Input Prompts & SFX (`CC0 1.0`), `Lucide Icons` (`ISC`), Google Fonts (`Space Grotesk`, `Inter`, `Cormorant Garamond` — `SIL OFL 1.1`). Full table in [`Docs/Licenses.md`](Licenses.md).
-- **AI Assistance:** Human-led design, creative direction, puzzle layouts, and review by Karthik Veeranala (`Dev 1`) and asset preparation by `Dev 2`. AI coding tools (**Antigravity** primarily; **OpenCode** review/Stage A groundwork; **ChatGPT** puzzle-design structuring; teammate Dev2 asset-import scripts) assisted with C++ translation, BFS validation, UE Python generation scripts, debugging, testing, and `T_Bg_SanctuaryVista` sky horizon texture generation. Full disclosure in [`Docs/AI_Assistance.md`](AI_Assistance.md).
+- **AI Assistance:** Human-led design, creative direction, puzzle layouts, asset curation, and review by solo developer **Karthik Veeranala**. AI coding tools (**Antigravity** primarily; **OpenCode** review/stonework groundwork; **ChatGPT** puzzle-design structuring; asset-import scripts) assisted with C++ translation, BFS validation, UE Python generation scripts, debugging, testing, and `T_Bg_SanctuaryVista` sky horizon texture generation. Full disclosure in [`Docs/AI_Assistance.md`](AI_Assistance.md).
 
 ---
 

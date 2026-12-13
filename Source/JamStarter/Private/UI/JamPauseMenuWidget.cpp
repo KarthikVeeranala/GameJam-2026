@@ -37,6 +37,29 @@ void UJamPauseMenuWidget::NativeConstruct()
 		Btn_RetryRoom->OnClicked.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleRetryClicked);
 		Btn_RetryRoom->OnHovered.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleButtonHovered);
 	}
+	if (!Btn_PreviousRoom && Btn_RetryRoom)
+	{
+		JamUIPresentationHelpers::InsertSiblingButtonAfter(
+			this,
+			Btn_RetryRoom,
+			Btn_PreviousRoom,
+			Txt_PreviousRoomLabel,
+			TEXT("Btn_PreviousRoom"),
+			TEXT("Txt_PreviousRoomLabel"),
+			FText::FromString(TEXT("PLAY PREVIOUS CHAMBER")),
+			HeadingFont,
+			PrimaryTextColor,
+			ButtonDefaultBrushAsset,
+			ButtonHoverBrushAsset,
+			ButtonPressedBrushAsset,
+			CustomButtonTexture,
+			ButtonNineSliceMargin);
+	}
+	if (Btn_PreviousRoom)
+	{
+		Btn_PreviousRoom->OnClicked.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandlePreviousRoomClicked);
+		Btn_PreviousRoom->OnHovered.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleButtonHovered);
+	}
 	if (Btn_Controls)
 	{
 		Btn_Controls->OnClicked.AddUniqueDynamic(this, &UJamPauseMenuWidget::HandleControlsClicked);
@@ -137,6 +160,11 @@ void UJamPauseMenuWidget::ApplyPresentationDefaults()
 		CustomButtonTexture, ButtonNineSliceMargin);
 
 	JamUIPresentationHelpers::ApplyButtonPresentation(
+		Btn_PreviousRoom, Txt_PreviousRoomLabel, HeadingFont, PrimaryTextColor,
+		ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
+		CustomButtonTexture, ButtonNineSliceMargin);
+
+	JamUIPresentationHelpers::ApplyButtonPresentation(
 		Btn_Controls, Txt_ControlsLabel, HeadingFont, PrimaryTextColor,
 		ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
 		CustomButtonTexture, ButtonNineSliceMargin);
@@ -206,6 +234,21 @@ void UJamPauseMenuWidget::SetPauseData(int32 RoomNumber, int32 TotalRooms, const
 		Txt_PauseSummary->SetText(FText::FromString(FString::Printf(
 			TEXT("Room %02d / %02d%s\n%02d Points Remaining  |  %02d Spent This Room"),
 			RoomNumber, TotalRooms, *NamePart, RemainingPoints, SpentPoints)));
+	}
+	if (Btn_PreviousRoom)
+	{
+		bool bCanPrev = false;
+		if (const UWorld* World = GetWorld())
+		{
+			if (const UGameInstance* GI = World->GetGameInstance())
+			{
+				if (const UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
+				{
+					bCanPrev = RunSub->CanReturnToPreviousRoom();
+				}
+			}
+		}
+		Btn_PreviousRoom->SetVisibility(bCanPrev ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	}
 	if (Btn_ReturnMainMenu)
 	{
@@ -387,6 +430,12 @@ void UJamPauseMenuWidget::HandleRetryClicked()
 {
 	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
 	OnRetryRequested.Broadcast();
+}
+
+void UJamPauseMenuWidget::HandlePreviousRoomClicked()
+{
+	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
+	OnPreviousRoomRequested.Broadcast();
 }
 
 void UJamPauseMenuWidget::HandleControlsClicked()

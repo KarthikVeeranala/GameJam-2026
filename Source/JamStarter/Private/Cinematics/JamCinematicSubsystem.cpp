@@ -218,6 +218,14 @@ void UJamCinematicSubsystem::HandleRunRoomEntered(int32 RoomIndex, int32 RoomNum
 		return;
 	}
 
+	if (!Pres->AreCutscenesEnabled())
+	{
+		Pres->MarkOpeningCinematicConsumed();
+		Pres->MarkChapterIntroConsumed();
+		RunSub->SetDeferEntryTutorial(false);
+		return;
+	}
+
 	UWorld* World = (RunSub && RunSub->GetActiveRoomManager())
 		? RunSub->GetActiveRoomManager()->GetWorld()
 		: ResolveActiveWorld();
@@ -370,6 +378,13 @@ bool UJamCinematicSubsystem::StartEndingCinematicOnTerrace(AJamEndingPlayerContr
 		ExplicitCinematicWorld = WorldContextOverride->GetWorld();
 	}
 	AttachToCurrentWorldActors();
+	if (const UJamPresentationSubsystem* Pres = (GetGameInstance() ? GetGameInstance()->GetSubsystem<UJamPresentationSubsystem>() : nullptr))
+	{
+		if (!Pres->AreCutscenesEnabled())
+		{
+			SkipActiveCinematic();
+		}
+	}
 	return true;
 }
 

@@ -2,10 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
 #include "Core/JamAudioSubsystem.h"
 #include "Core/JamPuzzleTypes.h"
 #include "Engine/Texture2D.h"
@@ -193,6 +196,8 @@ namespace JamUIPresentationHelpers
 			return TEXT("FELL INTO HAZARD PIT");
 		case ERoomFailureReason::HazardTriggered:
 			return TEXT("HAZARD TRIGGERED");
+		case ERoomFailureReason::OutOfManipulationPoints:
+			return TEXT("OUT OF RESONANCE ENERGY");
 		case ERoomFailureReason::Custom:
 			return TEXT("CHAMBER HAZARD");
 		case ERoomFailureReason::None:
@@ -255,6 +260,111 @@ namespace JamUIPresentationHelpers
 		}
 
 		ApplyFontIfValid(LabelText, LabelFont, LabelColor);
+	}
+
+	inline bool InsertSiblingButtonAfter(
+		UUserWidget* HostWidget,
+		UButton* ReferenceButton,
+		TObjectPtr<UButton>& OutButton,
+		TObjectPtr<UTextBlock>& OutLabel,
+		const FName& ButtonName,
+		const FName& LabelName,
+		const FText& LabelText,
+		const FSlateFontInfo& LabelFont,
+		const FLinearColor& LabelColor,
+		USlateBrushAsset* DefaultBrushAsset,
+		USlateBrushAsset* HoverBrushAsset,
+		USlateBrushAsset* PressedBrushAsset,
+		UTexture2D* CustomButtonTexture = nullptr,
+		const FMargin& NineSliceMargin = FMargin(0.25f),
+		const FMargin& ButtonPadding = FMargin(14.0f, 8.0f, 14.0f, 8.0f))
+	{
+		if (OutButton)
+		{
+			return true;
+		}
+		if (!HostWidget || !ReferenceButton)
+		{
+			return false;
+		}
+		UVerticalBox* VBox = Cast<UVerticalBox>(ReferenceButton->GetParent());
+		if (!VBox)
+		{
+			return false;
+		}
+
+		UWidgetTree* Tree = HostWidget->WidgetTree;
+		UButton* NewBtn = Tree ? Tree->ConstructWidget<UButton>(UButton::StaticClass(), ButtonName) : NewObject<UButton>(HostWidget, ButtonName);
+		UTextBlock* NewTxt = Tree ? Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), LabelName) : NewObject<UTextBlock>(HostWidget, LabelName);
+		if (!NewBtn || !NewTxt)
+		{
+			return false;
+		}
+
+		NewTxt->SetText(LabelText);
+		NewTxt->SetJustification(ETextJustify::Center);
+		NewBtn->AddChild(NewTxt);
+
+		struct FSlotSnapshot
+		{
+			UWidget* Widget = nullptr;
+			FMargin Padding;
+			FSlateChildSize Size = FSlateChildSize(ESlateSizeRule::Automatic);
+			EHorizontalAlignment HAlign = HAlign_Fill;
+			EVerticalAlignment VAlign = VAlign_Fill;
+		};
+
+		TArray<FSlotSnapshot> Snapshots;
+		const TArray<UWidget*> ExistingChildren = VBox->GetAllChildren();
+		Snapshots.Reserve(ExistingChildren.Num() + 1);
+		for (UWidget* Child : ExistingChildren)
+		{
+			if (!Child)
+			{
+				continue;
+			}
+			FSlotSnapshot Snap;
+			Snap.Widget = Child;
+			if (const UVerticalBoxSlot* VSlot = Cast<UVerticalBoxSlot>(Child->Slot))
+			{
+				Snap.Padding = VSlot->GetPadding();
+				Snap.Size = VSlot->GetSize();
+				Snap.HAlign = VSlot->GetHorizontalAlignment();
+				Snap.VAlign = VSlot->GetVerticalAlignment();
+			}
+			Snapshots.Add(Snap);
+
+			if (Child == ReferenceButton)
+			{
+				FSlotSnapshot Inserted;
+				Inserted.Widget = NewBtn;
+				Inserted.Padding = Snap.Padding;
+				Inserted.Size = Snap.Size;
+				Inserted.HAlign = Snap.HAlign;
+				Inserted.VAlign = Snap.VAlign;
+				Snapshots.Add(Inserted);
+			}
+		}
+
+		VBox->ClearChildren();
+		for (const FSlotSnapshot& Snap : Snapshots)
+		{
+			if (UVerticalBoxSlot* AddedSlot = VBox->AddChildToVerticalBox(Snap.Widget))
+			{
+				AddedSlot->SetPadding(Snap.Padding);
+				AddedSlot->SetSize(Snap.Size);
+				AddedSlot->SetHorizontalAlignment(Snap.HAlign);
+				AddedSlot->SetVerticalAlignment(Snap.VAlign);
+			}
+		}
+
+		OutButton = NewBtn;
+		OutLabel = NewTxt;
+		ApplyButtonPresentation(
+			OutButton, OutLabel, LabelFont, LabelColor,
+			DefaultBrushAsset, HoverBrushAsset, PressedBrushAsset,
+			CustomButtonTexture, NineSliceMargin, ButtonPadding);
+		return true;
 	}
 
 	inline void ApplyCompactIconBrush(UImage* ImageWidget, UTexture2D* Texture, const FVector2D& DesiredSize = FVector2D(16.0f, 16.0f), const FLinearColor& TintColor = FLinearColor::White)

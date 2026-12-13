@@ -510,6 +510,15 @@ bool UManipulationComponent::ConfirmManipulation()
 	{
 		OnManipulationFeedback.Broadcast(false, CurrentTargetRejection,
 			JamPuzzleUtils::GetRejectionDisplayText(CurrentTargetRejection));
+		if (CurrentTargetRejection == EManipulationRejectionReason::InsufficientPoints)
+		{
+			if (UJamRunSubsystem* RunSub = GetRunSubsystem())
+			{
+				RunSub->TriggerRoomFailure(
+					ERoomFailureReason::OutOfManipulationPoints,
+					FText::FromString(TEXT("Out of Resonance Energy! Retry this chamber or return to the previous chamber.")));
+			}
+		}
 		return false;
 	}
 
@@ -525,6 +534,12 @@ bool UManipulationComponent::ConfirmManipulation()
 	{
 		OnManipulationFeedback.Broadcast(false, Reason, JamPuzzleUtils::GetRejectionDisplayText(Reason));
 		RefreshPreviewState(true);
+		if (Reason == EManipulationRejectionReason::InsufficientPoints)
+		{
+			RunSub->TriggerRoomFailure(
+				ERoomFailureReason::OutOfManipulationPoints,
+				FText::FromString(TEXT("Out of Resonance Energy! Retry this chamber or return to the previous chamber.")));
+		}
 		return false;
 	}
 

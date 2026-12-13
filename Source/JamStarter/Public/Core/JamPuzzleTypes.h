@@ -134,6 +134,7 @@ enum class ERoomFailureReason : uint8
 	None UMETA(DisplayName = "None"),
 	FellOutOfBounds UMETA(DisplayName = "Fell Into Hazard Pit"),
 	HazardTriggered UMETA(DisplayName = "Hazard Triggered"),
+	OutOfManipulationPoints UMETA(DisplayName = "Out of Resonance Energy"),
 	Custom UMETA(DisplayName = "Room Failed")
 };
 

@@ -105,7 +105,7 @@ void UJamSelectChamberWidget::RefreshChapterList()
 	}
 	if (Txt_Subtitle)
 	{
-		Txt_Subtitle->SetText(FText::FromString(TEXT("Revisit unlocked chambers from their recorded entry state without altering campaign progression.")));
+		Txt_Subtitle->SetText(FText::FromString(TEXT("All 8 chambers are open. Select any chamber to play or replay cleanly from its entry state.")));
 	}
 
 	const TArray<FJamChapterPresentationEntry> Catalog = Pres->GetChapterCatalog();
@@ -198,17 +198,13 @@ void UJamSelectChamberWidget::SelectChapterIndex(int32 ChapterIndex)
 		{
 			Txt_SelectedStatus->SetText(FText::FromString(TEXT("Chamber map is not yet integrated in this build.")));
 		}
-		else if (!bUnlocked || !bHasSnapshot)
-		{
-			Txt_SelectedStatus->SetText(FText::FromString(TEXT("Locked — Reach this chamber in New Journey to record an entry snapshot.")));
-		}
 		else if (bCompleted && BestSpend >= 0)
 		{
 			Txt_SelectedStatus->SetText(FText::FromString(FString::Printf(TEXT("Completed  |  Best Verified Spend: %d Resonance Energy"), BestSpend)));
 		}
 		else
 		{
-			Txt_SelectedStatus->SetText(FText::FromString(TEXT("Available for isolated replay.")));
+			Txt_SelectedStatus->SetText(FText::FromString(TEXT("Unlocked — Ready to play or replay from chamber entry state.")));
 		}
 	}
 	if (Img_SelectedThumbnail)
@@ -234,12 +230,12 @@ void UJamSelectChamberWidget::SelectChapterIndex(int32 ChapterIndex)
 	}
 	if (Btn_LaunchSelected)
 	{
-		const bool bCanReplay = bUnlocked && bHasSnapshot && bMapAvailable;
+		const bool bCanReplay = bUnlocked && bMapAvailable;
 		Btn_LaunchSelected->SetIsEnabled(bCanReplay);
 	}
 	if (Txt_LaunchLabel)
 	{
-		Txt_LaunchLabel->SetText(FText::FromString((bUnlocked && bHasSnapshot && bMapAvailable) ? TEXT("REPLAY CHAMBER") : TEXT("LOCKED")));
+		Txt_LaunchLabel->SetText(FText::FromString((bUnlocked && bMapAvailable) ? (bCompleted ? TEXT("REPLAY CHAMBER") : TEXT("PLAY CHAMBER")) : TEXT("UNAVAILABLE")));
 	}
 }
 

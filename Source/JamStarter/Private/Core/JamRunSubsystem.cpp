@@ -5,6 +5,7 @@
 #include "Player/JamPuzzleCharacter.h"
 #include "Player/JamPuzzlePlayerController.h"
 #include "Player/ManipulationComponent.h"
+#include "Presentation/JamPresentationSubsystem.h"
 #include "World/RoomExitActor.h"
 #include "World/RoomManager.h"
 
@@ -322,6 +323,7 @@ void UJamRunSubsystem::RestoreSavedRoomEntryState(int32 NewRoomIndex, int32 Save
 
 void UJamRunSubsystem::ResetRunState()
 {
+	RunEntryHistory.Reset();
 	TStaticArray<EPuzzleProperty, NumGroups> OldProperties = GroupProperties;
 	const int32 OldBalance = ManipulationPoints;
 	const int32 OldSpentInRoom = PointsSpentInCurrentRoom;
@@ -588,6 +590,92 @@ bool UJamRunSubsystem::RequestRetryCurrentRoom()
 	return true;
 }
 
+bool UJamRunSubsystem::CanReturnToPreviousRoom() const
+{
+	return CurrentRoomIndex > 0 && CampaignRooms.IsValidIndex(CurrentRoomIndex - 1);
+}
+
+bool UJamRunSubsystem::RequestReturnToPreviousRoom()
+{
+	if (!CanReturnToPreviousRoom())
+	{
+		return false;
+	}
+
+	const int32 PrevIndex = CurrentRoomIndex - 1;
+	const FRoomCampaignEntry& PrevEntry = CampaignRooms[PrevIndex];
+	if (PrevEntry.MapName.IsNone())
+	{
+		return false;
+	}
+
+	UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+	if (!World)
+	{
+		return false;
+	}
+
+	if (AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(UGameplayStatics::GetPlayerController(World, 0)))
+	{
+		if (PC->IsGamePausedState())
+		{
+			PC->RequestResumeGame();
+		}
+		else if (UGameplayStatics::IsGamePaused(World))
+		{
+			UGameplayStatics::SetGamePaused(World, false);
+		}
+		if (PC->IsCameraOverviewActive())
+		{
+			PC->ToggleCameraOverview();
+		}
+	}
+	else if (UGameplayStatics::IsGamePaused(World))
+	{
+		UGameplayStatics::SetGamePaused(World, false);
+	}
+
+	if (AJamPuzzleCharacter* JamChar = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0)))
+	{
+		JamChar->CancelWallStairwellTraversal();
+		if (UManipulationComponent* Manip = JamChar->GetManipulationComponent())
+		{
+			Manip->ReleaseHeldBlock();
+			Manip->SetManipulationLockReason(EManipulationLockReason::RoomFailed, false);
+			Manip->SetManipulationLockReason(EManipulationLockReason::Paused, false);
+			Manip->SetManipulationLockReason(EManipulationLockReason::RoomTransition, false);
+			Manip->SetManipulationLockReason(EManipulationLockReason::CampaignComplete, false);
+		}
+	}
+
+	int32 TargetPoints = DefaultStartingPoints;
+	TArray<EPuzzleProperty> TargetGroups = { EPuzzleProperty::Neutral, EPuzzleProperty::Neutral, EPuzzleProperty::Neutral };
+	uint8 TargetAllowedMask = PrevEntry.AllowedPropertiesMask & JamPuzzleUtils::AllPropertiesMask;
+
+	if (const FRoomHistoryEntry* Hist = RunEntryHistory.Find(PrevIndex))
+	{
+		if (Hist->bValid && Hist->EntryGroupProperties.Num() >= NumGroups)
+		{
+			TargetPoints = Hist->EntryPoints;
+			TargetGroups = Hist->EntryGroupProperties;
+			TargetAllowedMask = Hist->AllowedMask;
+		}
+	}
+	else if (const UJamPresentationSubsystem* Pres = GetGameInstance()->GetSubsystem<UJamPresentationSubsystem>())
+	{
+		if (!Pres->GetRecordedEntrySnapshotForRoom(PrevEntry.RoomId, TargetPoints, TargetGroups, TargetAllowedMask))
+		{
+			Pres->BuildDefaultChamberEntryState(PrevIndex, TargetPoints, TargetGroups, TargetAllowedMask);
+		}
+	}
+
+	ClearTutorialMessage(NAME_None);
+	ClearActiveTutorialModalInternal(false, false);
+	RestoreSavedRoomEntryState(PrevIndex, TargetPoints, TargetGroups, TargetAllowedMask);
+	UGameplayStatics::OpenLevel(World, PrevEntry.MapName);
+	return true;
+}
+
 bool UJamRunSubsystem::AdvanceFromCompletedRoom()
 {
 	if (LifecycleState != ERoomLifecycleState::Completed || PendingNextMapName.IsNone())
@@ -690,6 +778,19 @@ void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapNam
 		RoomEntryGroupProperties[Index] = GroupProperties[Index];
 	}
 	RoomEntryManipulationPoints = ManipulationPoints;
+
+	if (!RunEntryHistory.Contains(CurrentRoomIndex))
+	{
+		FRoomHistoryEntry& Hist = RunEntryHistory.Add(CurrentRoomIndex);
+		Hist.EntryPoints = ManipulationPoints;
+		Hist.EntryGroupProperties = {
+			GroupProperties[0],
+			GroupProperties[1],
+			GroupProperties[2]
+		};
+		Hist.AllowedMask = RoomEntryAllowedPropertiesMask;
+		Hist.bValid = true;
+	}
 
 	PendingNextMapName = NAME_None;
 	bRoomCompletedThisEntry = false;

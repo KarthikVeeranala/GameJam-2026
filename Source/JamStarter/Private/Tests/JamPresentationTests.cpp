@@ -115,12 +115,30 @@ bool FJamPresentationChapterCatalogAndSaveIsolationTest::RunTest(const FString& 
 	Pres->ClearCampaignSave();
 	TestFalse(TEXT("No campaign save after clear"), Pres->HasValidCampaignSave());
 
-	Pres->ApplyAndSaveSettings(0.55f, 0.75f, 0.60f, 0.40f, false, true, 2, 1600, 900, 1, false);
+	for (int32 ChIdx = 0; ChIdx < 8; ++ChIdx)
+	{
+		bool bChUnlocked = false, bChCompleted = false, bChSnap = false, bChMapAvail = false;
+		int32 ChBest = INDEX_NONE;
+		Pres->GetChapterProgressInfo(ChIdx, bChUnlocked, bChCompleted, bChSnap, ChBest, bChMapAvail);
+		TestTrue(FString::Printf(TEXT("Chapter %d unlocked cleanly whenever map available"), ChIdx), !bChMapAvail || (bChUnlocked && bChSnap));
+	}
+
+	Pres->ApplyAndSaveSettings(0.55f, 0.75f, 0.60f, 0.40f, false, true, 2, 1600, 900, 1, false, false);
+	TestFalse(TEXT("Cutscenes setting persisted false"), Pres->AreCutscenesEnabled());
+	Pres->StartNewJourney(true, false);
+	TestFalse(TEXT("Cutscenes disabled suppresses Opening cinematic on StartNewJourney"), Pres->ShouldPlayOpeningCinematicOnRoomEnter());
+
+	Pres->ApplyAndSaveSettings(0.55f, 0.75f, 0.60f, 0.40f, false, true, 2, 1600, 900, 1, false, true);
+	TestTrue(TEXT("Cutscenes setting persisted true"), Pres->AreCutscenesEnabled());
 	Pres->StartNewJourney(true, false);
 	TestTrue(TEXT("Valid campaign save created on StartNewJourney"), Pres->HasValidCampaignSave());
 	TestTrue(TEXT("Opening cinematic pending on fresh journey"), Pres->ShouldPlayOpeningCinematicOnRoomEnter());
 	Pres->MarkOpeningCinematicConsumed();
 	TestFalse(TEXT("Opening cinematic consumed"), Pres->ShouldPlayOpeningCinematicOnRoomEnter());
+	TestFalse(TEXT("Cannot return to previous room on Chamber 00"), RunSub->CanReturnToPreviousRoom());
+	RunSub->SetCurrentRoomIndex(1);
+	TestTrue(TEXT("Can return to previous room when in Chamber 01+"), RunSub->CanReturnToPreviousRoom());
+	RunSub->SetCurrentRoomIndex(0);
 
 	Pres->ReloadPersistenceFromDisk();
 	TestTrue(TEXT("Campaign save survives reload from disk"), Pres->HasValidCampaignSave());
@@ -129,6 +147,7 @@ bool FJamPresentationChapterCatalogAndSaveIsolationTest::RunTest(const FString& 
 		TestTrue(TEXT("Settings MusicVolume persisted"), FMath::IsNearlyEqual(LoadedSettings->MusicVolume, 0.55f, 0.01f));
 		TestFalse(TEXT("Settings bTutorialsEnabled persisted"), LoadedSettings->bTutorialsEnabled);
 		TestTrue(TEXT("Settings bReducedCameraEffects persisted"), LoadedSettings->bReducedCameraEffects);
+		TestTrue(TEXT("Settings bCutscenesEnabled persisted"), LoadedSettings->bCutscenesEnabled);
 	}
 
 	// 4. Overlay widget exact copy & idempotent skip

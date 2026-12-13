@@ -49,6 +49,8 @@ Deep within the sunlit limestone ruins of a forgotten sanctuary, a small experim
 - **Permanent Property Locking:** Designated blocks permanently fuse into their first eligible transformation, forcing thoughtful sequencing.
 - **Flush Pressure Plates & Gates:** **Hold** (`Green`-only continuous weight), **Latch** (one-way lock by player or `Green`), and **Timed** (`Green`-only countdown requiring physical exit to rearm), wired with `AND` / `OR` logic to sliding gates and locked stairwells.
 - **Cutaway Wall Stairwells (`[W]` / `[S]`):** Step off the `Y=0` gameplay plane into enclosed architectural passages connecting vertical galleries, carrying held `Green` cubes between elevations.
+- **Open Chamber Select & Backtracking:** All 8 chambers (`00`–`07`) are open in **Select Chamber** for practice/replay, and players can step back via **Play Previous Chamber** from the Pause Menu or Failure Screen if earlier cross-room state choices need revision.
+- **Resonance Energy & Cutscene Controls:** Attempting a Resonance swap with `0` energy presents the Failure Screen with **Retry Chamber** and **Play Previous Chamber**; **Settings** includes a **Play Cutscenes: On / Off** toggle.
 
 ---
 
@@ -116,11 +118,10 @@ Deep within the sunlit limestone ruins of a forgotten sanctuary, a small experim
 
 ---
 
-## Team, AI Assistance & Credits
+## Developer, AI Assistance & Credits
 
-- **Karthik Veeranala (`Developer 1`):** Game direction, theme concept, core mechanics, puzzle/campaign design (`L_Level00`–`L_Level07`), technical architecture review, integration, manual playtesting, and Windows packaging.
-- **Developer 2 (Teammate):** External CC0/CC-BY asset research, licensing curation, UE asset import/normalization (`Content/Art/`, `Content/Audio/`).
-- **AI Assistance Disclosure:** Built with human-led game design and creative ownership assisted by **Antigravity** (primary UE C++/UMG implementation, BFS validator, UE Python builders/cinematics, testing, and `T_Bg_SanctuaryVista` skyline texture), **ChatGPT** (puzzle design structuring & prose), **OpenCode/Codex** (code review & Stage A stonework groundwork), and Dev2's import scripts. See [`Docs/AI_Assistance.md`](Docs/AI_Assistance.md).
+- **Karthik Veeranala (Solo Developer):** Game design, theme concept, core mechanics, puzzle/campaign design (`L_Level00`–`L_Level07`), technical architecture, external asset curation, Unreal integration, manual playtesting, and Windows packaging.
+- **AI Assistance Disclosure:** Built with human-led game design and creative ownership assisted by **Antigravity** (primary UE C++/UMG implementation, BFS validator, UE Python builders/cinematics, testing, and `T_Bg_SanctuaryVista` skyline texture), **ChatGPT** (puzzle design structuring & prose), and **OpenCode/Codex** (code review & intermediate stonework groundwork). See [`Docs/AI_Assistance.md`](Docs/AI_Assistance.md).
 - **Third-Party Credits & Licenses:**
   - *Moonlight*, *Reverie*, *Solace* — Scott Buckley (**CC BY 4.0**)
   - *River Flute* — Kevin MacLeod (**CC BY 4.0**, trimmed seamless loop)

@@ -236,6 +236,8 @@ bool FJamSprint1BB2PreviewConfirmationAndDebitTest::RunTest(const FString& Param
 	TestEqual(TEXT("Preview reason == InsufficientPoints"), Manip->GetCurrentPreviewState().RejectionReason, EManipulationRejectionReason::InsufficientPoints);
 	TestFalse(TEXT("Confirm rejected when points == 0"), Manip->ConfirmManipulation());
 	TestEqual(TEXT("Balance still 0"), RunSub->GetManipulationPoints(), 0);
+	TestEqual(TEXT("Zero-point confirm triggers OutOfManipulationPoints failure"), RunSub->GetLastFailureReason(), ERoomFailureReason::OutOfManipulationPoints);
+	TestTrue(TEXT("Room marked failed on out-of-points attempt"), RunSub->IsRoomFailed());
 
 	WorldWrapper.EndPlayInTestWorld();
 	WorldWrapper.DestroyTestWorld(true);

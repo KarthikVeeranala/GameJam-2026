@@ -60,7 +60,7 @@
 
 ---
 
-## F. Jam Imported Assets Inventory (`dev2/asset-gathering`)
+## F. Jam Imported Assets Inventory
 
 - **UI Assets (`/Game/UI/Assets/`):**
   - `Fonts/`: `SpaceGrotesk`, `Inter` (Google Fonts, SIL OFL 1.1)

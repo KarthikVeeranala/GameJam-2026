@@ -1,6 +1,6 @@
-# Shared AI Agent Instructions (`GameJam-2026` / `JamStarter`)
+# Shared AI Agent Instructions (`GameJam-2026` / `Small Beginnings`)
 
-These rules apply to **all AI coding assistants** used by either developer in this repository.
+These rules apply to **all AI coding assistants** used in this repository.
 
 ---
 
@@ -15,12 +15,9 @@ These rules apply to **all AI coding assistants** used by either developer in th
 ## 2. Human Ownership & Agent Roles
 
 - **Humans own game design, scope, architecture approvals, and final integration.** Never make unilateral design decisions or rewrite unrelated systems.
-- **Developer 1 (Karthik — Lead):** Owns core gameplay architecture, technical decisions, integration, `Source/**`, `Config/**`, `*.uproject`, and `Content/Core/**`.
-- **Developer 2:** Owns assigned UI (`Content/UI/**`), level assembly (`Content/Maps/**`), art imports (`Content/Art/**`), audio (`Content/Audio/**`), and assigned supporting gameplay/testing tasks.
-- **AI Agents per Developer:**
-  - Both human developers may use an AI implementation agent **strictly within their assigned task scope**.
-  - **Ownership transfer (2026-12-13):** Karthik explicitly promoted **OpenCode** to **primary implementation agent** for `JamStarter_Presentation` after Antigravity formally released workspace ownership and the subsequent Astra/Codex session stopped. OpenCode may implement, test, package, commit and push verified milestones within the authorized presentation scope. Do not run concurrent implementation agents against the same files or binary assets. All other technical safeguards and human design authority remain unchanged.
-- **Parallel cinematic ownership (2026-12-13 update):** OpenCode remains the **exclusive implementation owner** of `C:\GAMEJAM_2026\Projects\JamStarter_Presentation` and `dev1/presentation-p1`. Antigravity independently owns reusable cinematic systems and narrative sequences only in `C:\GAMEJAM_2026\Projects\JamStarter_Cinematics` on `dev1/cinematics-experience`. Do not duplicate cinematic work or modify the other worktree. Coordinate before resource-intensive Unreal compilation, editor or packaging processes.
+- **Karthik Veeranala (Solo Developer — Lead):** Owns all game design, core gameplay architecture, UI, maps, art integration, audio, technical decisions, and packaging (`Source/**`, `Config/**`, `*.uproject`, `Content/**`).
+- **AI Agent Discipline:**
+  - Both feature work and art/UI tasks must respect established interfaces and run inside the single consolidated `JamStarter` repository on task branches.
   - Never assume an agent has reviewed or approved work unless the human explicitly provides that confirmation.
 
 ---
@@ -50,17 +47,17 @@ Wait for human approval before modifying files on major tasks.
 
 ## 5. Git & Repository Hygiene
 
-- Work on **task-specific branches** (e.g., `dev1/<feature>`, `dev2/<feature>`). Never force-push or rewrite `main` history.
+- Work on **task-specific branches** (e.g., `dev1/<feature>`). Never force-push or rewrite `main` history.
 - **Never commit:** `Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/`, `Build/`, `.vs/`, packaged builds, raw asset archives, API keys, tokens, or credentials.
 - Every implementation summary must list modified files and **manual acceptance tests** (Editor/PIE and, when relevant, packaged build checks).
 
 ---
 
-## 6. Recommended First Reads for Developer 2's AI Agent
+## 6. Recommended First Reads
 
 1. `README.md`
 2. `AGENTS.md`
 3. `Docs/Project_Status.md`
-4. `Docs/AI_Collaboration_Protocol.md`
+4. `Docs/Technical_Overview.md`
 5. `Docs/Git_Workflow.md`
-6. `Docs/Developer2_Unreal_Quickstart.md`
+6. `Docs/Submission_Facts.md`

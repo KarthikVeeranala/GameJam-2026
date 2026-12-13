@@ -24,7 +24,7 @@
 GDD estimates up to 17 changes before bonuses; not verified optimum or starting budget. T first appears room 2, O room 3. Test reachable inherited states with sufficient resources; do not silently normalize a tuple. Optional detours/timing extensions only if validated. If schedule slips, simplify room 6 and 7 before sacrificing core gameplay and retry.
 
 ## Greybox and evidence
-Start isolated gym: permanent floor/ledges/pit, LOS wall, three group placeholders; 100 cm provisional grid and 500 cm provisional direct range; measure reliable jump and camera framing first. Safe starting ledge, readable symbols, permanent landing before state switches. Dev 1 owns test gym, core block contract and movement metrics; Dev 2 owns assigned playable maps, not shared core assets. Build rooms 1–3 only after core contract is shared, 4–7 after checkpoints/timing.
+Start isolated gym: permanent floor/ledges/pit, LOS wall, three group placeholders; 100 cm provisional grid and 500 cm provisional direct range; measure reliable jump and camera framing first. Safe starting ledge, readable symbols, permanent landing before state switches. Test gym, core block contract, movement metrics, and playable campaign maps are all maintained inside the consolidated project (`Source/`, `Campaign/`, `Scripts/`). Build rooms 1–3 only after core contract is shared, 4–7 after checkpoints/timing.
 Each room has one living recipe (extend this file or link approved data once format exists), not separate conflicting designs.
 | Evidence field | Required record |
 |---|---|

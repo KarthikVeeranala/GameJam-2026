@@ -19,12 +19,11 @@ Verified from local Git timestamps (`git log --reverse`):
 
 ## 2. Human-Led Creative & Engineering Ownership
 
-- **Karthik Veeranala (Developer 1 — Lead Design, Gameplay Architecture & Integration):**
+- **Karthik Veeranala (Solo Developer — Design, Gameplay Architecture, Asset Curation & Integration):**
   - Original game concept, theme interpretation (*"One small action changes an entire linked group and echoes across chambers"*), systemic property rules (`Neutral`, `Red`, `Blue`, `Green`), Resonance Energy economy, and permanent Property Locking rules.
   - Authored and approved all 8 campaign chamber concepts, direct/optimized puzzle routes, architectural composition (sunlit cut-limestone sanctuaries, cutaway `W`/`S` wall stairwells, border framing), and narrative opening/ending structure (`Nothing begins as something great. And still, we begin.`).
+  - Selected and vetted external CC0 / CC BY 4.0 / SIL OFL 1.1 packs (`SK_CapsuleBot`, ambientCG limestone PBR textures, Kenney SFX & Input Prompts, beveled blocks, fonts, and `MayanTemple` monument).
   - Reviewed architectural plans before implementation, enforced strict separation between design intent and engine bugs, ran interactive PIE & visual playtesting after every sprint, and directed polish revisions.
-- **Developer 2 (Teammate — Asset Acquisition & Preparation):**
-  - Researched, vetted licenses for, imported, and normalized external CC0 / CC BY 4.0 / SIL OFL 1.1 packs (`SK_CapsuleBot` RobotExpressive animations, ambientCG limestone PBR textures, Kenney Input Prompts & SFX, `Space Grotesk` / `Inter` fonts, beveled puzzle block meshes, and `MayanTemple` ending monument).
 
 ---
 
@@ -37,7 +36,7 @@ In accordance with Game Jam Hyderabad 2026 disclosure rules, AI coding and visua
 | **Antigravity (Google DeepMind coding agent — Primary)** | Translated Karthik's gameplay specifications and sprint plans into Unreal Engine 5.7.4 C++ (`Core/`, `Player/`, `World/`, `UI/`, `Cinematics/`, `Presentation/`, and 47 Unreal automation tests); built `validate_campaign.py` (state-space BFS solver/validator) and Python Unreal Editor construction/cinematic/tutorial-capture scripts (`Scripts/`); executed builds, automation tests, packaging, and documentation consolidation. Generated a pre-sprint architectural layout concept image used purely as an internal spatial reference (not shipped in-game) and generated `T_Bg_SanctuaryVista` sky/valley skyline painted backdrop (`Content/Art/Environment/Textures/`) integrated into `M_Bg_SanctuaryVista`. |
 | **ChatGPT (OpenAI)** | Assisted Karthik interactively in brainstorming and structuring the 8-room campaign puzzle specifications (`L_Level00`–`L_Level07`), theme framing, narrative copy, and sprint review prompts prior to implementation. |
 | **Codex / Astra & OpenCode (Parallel/Independent Assistants)** | OpenCode acted as an independent read-only technical reviewer checking Unreal API correctness (`REV-001`–`REV-004`) and implemented an intermediate environmental/stonework pass (`dev1/presentation-p1` @ `d711466`) before final integration and polish by Antigravity. |
-| **Teammate Coding Assistant (Dev 2 Workspace)** | Assisted Developer 2 with Python Unreal asset import/normalization scripts (`Content/Art/**`, `Content/Audio/**`) on `dev2/asset-gathering`. |
+| **UE Asset Import Scripts** | Assisted with Python Unreal asset import/normalization scripts (`Content/Art/**`, `Content/Audio/**`) before consolidation onto `main`. |
 
 ### Shipped Generated Content vs. Sourced Assets
 - **Shipped third-party assets:** All fonts, character meshes/animations, PBR stone textures, Poly Pizza temple/ruins meshes, Lucide/Kenney icons, Kenney SFX, and CC BY 4.0 music tracks come from verified human creators listed in [`Docs/Licenses.md`](Licenses.md).
