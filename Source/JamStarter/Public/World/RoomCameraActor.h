@@ -96,7 +96,7 @@ public:
 
 	/** Horizontal pan step (cm) per mouse scroll wheel notch in Overview mode. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room Camera|Overview", meta = (ClampMin = "50.0"))
-	float OverviewPanStep = 260.0f;
+	float OverviewPanStep = 340.0f;
 
 	/** Minimum zoomed-in +Y distance in Overview mode (inspect blocks closely). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room Camera|Overview", meta = (ClampMin = "800.0"))

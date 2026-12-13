@@ -88,6 +88,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<class USoundClass> UIClass;
 
+	UPROPERTY(Transient)
+	TObjectPtr<class USoundAttenuation> ChamberSFXAttenuation;
+
 	bool bAmbientRequested = false;
 	int32 AmbientStartCount = 0;
 

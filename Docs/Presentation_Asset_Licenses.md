@@ -45,3 +45,15 @@
 ### Stage A reuse (2026-12-13)
 
 No additional downloads or new samples. The existing CC0 Kenney effects listed above are reused at runtime. Gate motion uses WallStairwell and Green_Release, the plate uses Green_Grab and Green_Release, block impact uses Land, lock and unlock use Confirm_Blue and Confirm_Green, and tutorials use InteractPrompt and UI_Click. Campaign completion uses a lower RoomClear. The mix changes pitch, level and routing. The original wave data and music are unmodified.
+
+---
+
+## 5. External Background Sanctuary & Monument 3D Assets (Poly Pizza)
+
+| Asset Name | Creator | Official URL | License | Usage |
+|---|---|---|---|---|
+| **Modular Ruins Pack** (`SM_Bg_ModularRuins`) | Quaternius | https://poly.pizza/m/F2LAK03B0r | **CC0 1.0** | `NoCollision` external ruin structures behind `L_Level01..07` (`/Game/Art/Environment/BackgroundRuins/ModularRuins/`). |
+| **Temple of Prophecy: Ruined** (`SM_Bg_TempleOfProphecy`) | Duncan Anderson | https://poly.pizza/m/7LV6QMkGBNo | **CC-BY 4.0** | `NoCollision` ruined temple backdrop behind chambers (`/Game/Art/Environment/BackgroundRuins/TempleOfProphecy/`). |
+| **Greek Temple** (`SM_Bg_GreekTemple`) | Alexandre Thomas (Ashtom) | https://poly.pizza/m/cdMQnl19MB9 | **CC-BY 4.0** | `NoCollision` distant sanctuary architecture (`/Game/Art/Environment/BackgroundRuins/GreekTemple/`). |
+| **Ruins Arch & Round Column** (`SM_Bg_RuinsArch`, `SM_Bg_RoundColumn`) | Quaternius | https://poly.pizza/m/QwWdOcNIMh & https://poly.pizza/m/n8ZvVFcJhl | **CC0 1.0** | `NoCollision` distant columns & arches (`/Game/Art/Environment/BackgroundRuins/`). |
+| **Mayan Temple** (`MayanTemple`) | Steve Atkins | https://poly.pizza/m/cf3QwX0JqGN | **CC-BY 4.0** | Monumental citadel skyline on `L_EndingTerrace` (`/Game/Art/Environment/EndingMonument/`). |

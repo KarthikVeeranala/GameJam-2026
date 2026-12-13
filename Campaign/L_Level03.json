@@ -2,7 +2,7 @@
   "schema_version": 1,
   "level_id": "L_Level03",
   "map_path": "/Game/Maps/L_Level03",
-  "title": "Level 03 — The Contradiction",
+  "title": "Level 03 \u2014 The Contradiction",
   "bounds": {
     "min_x": -2000.0,
     "max_x": 3000.0,
@@ -11,22 +11,38 @@
   },
   "room_manager": {
     "label": "L03_RoomManager",
-    "position": [-1880.0, 0.0, 180.0],
+    "position": [
+      -1880.0,
+      0.0,
+      180.0
+    ],
     "room_id": "L03_TheContradiction",
     "room_display_name": "Level 03: The Contradiction",
     "room_objective": "Open Stair A [Circle->Hold], cross Triangle Blue, flip Triangle Red on the terrace, descend Stair B [S], shatter Barrier, cross X.",
     "enable_kill_z_failure": true,
     "kill_z_threshold": -500.0,
     "override_allowed_properties": true,
-    "allowed_properties": ["Red", "Blue", "Green"]
+    "allowed_properties": [
+      "Red",
+      "Blue",
+      "Green"
+    ]
   },
   "player_start": {
     "label": "L03_PlayerStart",
-    "position": [-1850.0, 0.0, 92.0]
+    "position": [
+      -1850.0,
+      0.0,
+      92.0
+    ]
   },
   "camera": {
     "label": "L03_RoomCamera",
-    "position": [500.0, 1300.0, 260.0],
+    "position": [
+      500.0,
+      1300.0,
+      260.0
+    ],
     "room_min_x": -1550.0,
     "room_max_x": 2550.0,
     "room_min_z": 120.0,
@@ -35,8 +51,8 @@
     "follow_offset_z": 90.0,
     "overview_distance_y": 4400.0,
     "overview_offset_z": 240.0,
-    "overview_min_x": 200.0,
-    "overview_max_x": 800.0
+    "overview_min_x": -1550.0,
+    "overview_max_x": 2550.0
   },
   "lighting": {
     "sun_pitch": -46.0,
@@ -315,17 +331,35 @@
   "wall_stairwells": [
     {
       "label": "L03_WallStairwell_A",
-      "bottom_threshold": [-650.0, 0.0, 0.0],
-      "top_threshold": [-1250.0, 0.0, 400.0],
+      "bottom_threshold": [
+        -650.0,
+        0.0,
+        0.0
+      ],
+      "top_threshold": [
+        -1250.0,
+        0.0,
+        400.0
+      ],
       "from_region": "L03_Reg_LowerLeft",
       "to_region": "L03_Reg_UpperLeft",
       "allow_descend_from_top": true,
-      "input_plate_ids": ["L03_P_HOLD"]
+      "input_plate_ids": [
+        "L03_P_HOLD"
+      ]
     },
     {
       "label": "L03_WallStairwell_B",
-      "bottom_threshold": [800.0, 0.0, 0.0],
-      "top_threshold": [600.0, 0.0, 400.0],
+      "bottom_threshold": [
+        800.0,
+        0.0,
+        0.0
+      ],
+      "top_threshold": [
+        600.0,
+        0.0,
+        400.0
+      ],
       "from_region": "L03_Reg_LowerRightPre",
       "to_region": "L03_Reg_UpperRight",
       "allow_descend_from_top": true,
@@ -338,8 +372,16 @@
       "block_id": "L03_C_01",
       "label": "L03_C_01",
       "group": "Circle",
-      "center": [-1550.0, 0.0, 50.0],
-      "dimensions": [100.0, 100.0, 100.0],
+      "center": [
+        -1550.0,
+        0.0,
+        50.0
+      ],
+      "dimensions": [
+        100.0,
+        100.0,
+        100.0
+      ],
       "can_lock": false,
       "allowed_lock_properties": [],
       "has_floor_support": true
@@ -348,8 +390,16 @@
       "block_id": "L03_T_01",
       "label": "L03_T_01",
       "group": "Triangle",
-      "center": [0.0, 0.0, 350.0],
-      "dimensions": [800.0, 180.0, 100.0],
+      "center": [
+        0.0,
+        0.0,
+        350.0
+      ],
+      "dimensions": [
+        800.0,
+        180.0,
+        100.0
+      ],
       "can_lock": false,
       "allowed_lock_properties": [],
       "has_floor_support": false
@@ -358,8 +408,16 @@
       "block_id": "L03_T_02",
       "label": "L03_T_02",
       "group": "Triangle",
-      "center": [800.0, 0.0, 450.0],
-      "dimensions": [100.0, 100.0, 100.0],
+      "center": [
+        800.0,
+        0.0,
+        450.0
+      ],
+      "dimensions": [
+        100.0,
+        100.0,
+        100.0
+      ],
       "can_lock": false,
       "allowed_lock_properties": [],
       "has_floor_support": true
@@ -368,8 +426,16 @@
       "block_id": "L03_T_03",
       "label": "L03_T_03",
       "group": "Triangle",
-      "center": [1100.0, 0.0, 40.0],
-      "dimensions": [100.0, 180.0, 320.0],
+      "center": [
+        1100.0,
+        0.0,
+        40.0
+      ],
+      "dimensions": [
+        100.0,
+        180.0,
+        320.0
+      ],
       "can_lock": false,
       "allowed_lock_properties": [],
       "has_floor_support": true
@@ -378,8 +444,16 @@
       "block_id": "L03_X_01",
       "label": "L03_X_01",
       "group": "X",
-      "center": [1900.0, 0.0, -50.0],
-      "dimensions": [800.0, 180.0, 100.0],
+      "center": [
+        1900.0,
+        0.0,
+        -50.0
+      ],
+      "dimensions": [
+        800.0,
+        180.0,
+        100.0
+      ],
       "can_lock": false,
       "allowed_lock_properties": [],
       "has_floor_support": false
@@ -390,8 +464,16 @@
       "plate_id": "L03_P_HOLD",
       "label": "L03_P_HOLD",
       "mode": "Hold",
-      "surface_pos": [-1050.0, 0.0, 0.0],
-      "dimensions": [120.0, 100.0, 16.0],
+      "surface_pos": [
+        -1050.0,
+        0.0,
+        0.0
+      ],
+      "dimensions": [
+        120.0,
+        100.0,
+        16.0
+      ],
       "timed_duration_seconds": 5.0
     }
   ],
@@ -399,21 +481,41 @@
   "hazards": [
     {
       "label": "L03_Hazard_MidChasm",
-      "center": [125.0, 0.0, -420.0],
-      "extent": [500.0, 140.0, 40.0],
+      "center": [
+        125.0,
+        0.0,
+        -420.0
+      ],
+      "extent": [
+        500.0,
+        140.0,
+        40.0
+      ],
       "show_visual": false
     },
     {
       "label": "L03_Hazard_RightChasm",
-      "center": [1900.0, 0.0, -420.0],
-      "extent": [380.0, 140.0, 40.0],
+      "center": [
+        1900.0,
+        0.0,
+        -420.0
+      ],
+      "extent": [
+        380.0,
+        140.0,
+        40.0
+      ],
       "show_visual": false
     }
   ],
   "tutorials": [],
   "exit": {
     "label": "L03_Exit",
-    "position": [2800.0, 0.0, 0.0],
+    "position": [
+      2800.0,
+      0.0,
+      0.0
+    ],
     "next_map_name": "L_Level04",
     "require_grounded": true,
     "completion_bonus_points": 1
@@ -504,70 +606,207 @@
     {
       "type": "pillar",
       "label": "L03_Decor_Pillar_1",
-      "position": [-1960.0, -135.0, 390.0],
-      "scale": [1.0, 1.0, 1.95]
+      "position": [
+        -1960.0,
+        -135.0,
+        390.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.95
+      ]
     },
     {
       "type": "pillar",
       "label": "L03_Decor_Pillar_2",
-      "position": [-420.0, -135.0, 390.0],
-      "scale": [1.0, 1.0, 1.95]
+      "position": [
+        -420.0,
+        -135.0,
+        390.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.95
+      ]
     },
     {
       "type": "pillar",
       "label": "L03_Decor_Pillar_3",
-      "position": [1080.0, -135.0, 390.0],
-      "scale": [1.0, 1.0, 1.95]
+      "position": [
+        1080.0,
+        -135.0,
+        390.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.95
+      ]
     },
     {
       "type": "pillar",
       "label": "L03_Decor_Pillar_4",
-      "position": [2320.0, -135.0, 390.0],
-      "scale": [1.0, 1.0, 1.95]
+      "position": [
+        2320.0,
+        -135.0,
+        390.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.95
+      ]
     },
     {
       "type": "pillar",
       "label": "L03_Decor_Pillar_5",
-      "position": [2960.0, -135.0, 390.0],
-      "scale": [1.0, 1.0, 1.95]
+      "position": [
+        2960.0,
+        -135.0,
+        390.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.95
+      ]
     },
     {
       "type": "archway",
       "label": "L03_Decor_EntryArch",
-      "position": [-1850.0, -110.0, 150.0],
-      "scale": [1.0, 1.0, 1.0]
+      "position": [
+        -1850.0,
+        -110.0,
+        150.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
     },
     {
       "type": "archway",
       "label": "L03_Decor_ExitArch",
-      "position": [2800.0, -110.0, 150.0],
-      "scale": [1.0, 1.0, 1.0]
+      "position": [
+        2800.0,
+        -110.0,
+        150.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
     }
   ],
   "walkthroughs": [
     {
       "name": "intended_direct",
       "category": "Intended",
-      "entry_tuple": ["Blue", "Red", "Green"],
-      "expected_exit_tuple": ["Blue", "Red", "Green"],
+      "entry_tuple": [
+        "Blue",
+        "Red",
+        "Green"
+      ],
+      "expected_exit_tuple": [
+        "Blue",
+        "Red",
+        "Green"
+      ],
       "expected_cost": 2,
       "steps": [
-        {"action": "grab_green", "target_block_id": "L03_C_01", "player_x": -1642.0, "player_z": 92.0},
-        {"action": "push_pull_to", "target_block_id": "L03_C_01", "target_x": -1050.0, "target_z": 50.0},
-        {"action": "release_green", "target_block_id": "L03_C_01"},
-        {"action": "stairwell_traverse", "stairwell_id": "L03_WallStairwell_A", "target_region": "L03_Reg_UpperLeft", "x": -1250.0, "z": 492.0},
-        {"action": "walk_to", "region_id": "L03_Reg_UpperLeft", "x": -520.0, "z": 492.0},
-        {"action": "aim_and_transform", "target_block_id": "L03_T_01", "target_property": "Blue"},
-        {"action": "walk_to", "region_id": "L03_Reg_TBridge", "x": 0.0, "z": 492.0},
-        {"action": "walk_to", "region_id": "L03_Reg_UpperRight", "x": 650.0, "z": 492.0},
-        {"action": "aim_and_transform", "target_block_id": "L03_T_02", "target_property": "Red"},
-        {"action": "stairwell_traverse", "stairwell_id": "L03_WallStairwell_B", "target_region": "L03_Reg_LowerRightPre", "x": 800.0, "z": 92.0},
-        {"action": "walk_to", "region_id": "L03_Reg_LowerRightPre", "x": 980.0, "z": 92.0},
-        {"action": "interact_red", "target_block_id": "L03_T_03"},
-        {"action": "walk_to", "region_id": "L03_Reg_LowerRightPost", "x": 1460.0, "z": 92.0},
-        {"action": "walk_to", "region_id": "L03_Reg_XBridge", "x": 1900.0, "z": 92.0},
-        {"action": "walk_to", "region_id": "L03_Reg_ExitGallery", "x": 2800.0, "z": 92.0},
-        {"action": "enter_exit"}
+        {
+          "action": "grab_green",
+          "target_block_id": "L03_C_01",
+          "player_x": -1642.0,
+          "player_z": 92.0
+        },
+        {
+          "action": "push_pull_to",
+          "target_block_id": "L03_C_01",
+          "target_x": -1050.0,
+          "target_z": 50.0
+        },
+        {
+          "action": "release_green",
+          "target_block_id": "L03_C_01"
+        },
+        {
+          "action": "stairwell_traverse",
+          "stairwell_id": "L03_WallStairwell_A",
+          "target_region": "L03_Reg_UpperLeft",
+          "x": -1250.0,
+          "z": 492.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L03_Reg_UpperLeft",
+          "x": -520.0,
+          "z": 492.0
+        },
+        {
+          "action": "aim_and_transform",
+          "target_block_id": "L03_T_01",
+          "target_property": "Blue"
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L03_Reg_TBridge",
+          "x": 0.0,
+          "z": 492.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L03_Reg_UpperRight",
+          "x": 650.0,
+          "z": 492.0
+        },
+        {
+          "action": "aim_and_transform",
+          "target_block_id": "L03_T_02",
+          "target_property": "Red"
+        },
+        {
+          "action": "stairwell_traverse",
+          "stairwell_id": "L03_WallStairwell_B",
+          "target_region": "L03_Reg_LowerRightPre",
+          "x": 800.0,
+          "z": 92.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L03_Reg_LowerRightPre",
+          "x": 980.0,
+          "z": 92.0
+        },
+        {
+          "action": "interact_red",
+          "target_block_id": "L03_T_03"
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L03_Reg_LowerRightPost",
+          "x": 1460.0,
+          "z": 92.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L03_Reg_XBridge",
+          "x": 1900.0,
+          "z": 92.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L03_Reg_ExitGallery",
+          "x": 2800.0,
+          "z": 92.0
+        },
+        {
+          "action": "enter_exit"
+        }
       ]
     }
   ]

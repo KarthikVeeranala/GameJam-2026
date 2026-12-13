@@ -2,7 +2,7 @@
   "schema_version": 1,
   "level_id": "L_Level04",
   "map_path": "/Game/Maps/L_Level04",
-  "title": "Level 04 — The Point of No Return",
+  "title": "Level 04 \u2014 The Point of No Return",
   "bounds": {
     "min_x": -1520.0,
     "max_x": 3280.0,
@@ -11,22 +11,38 @@
   },
   "room_manager": {
     "label": "L04_RoomManager",
-    "position": [-1400.0, 0.0, 180.0],
+    "position": [
+      -1400.0,
+      0.0,
+      180.0
+    ],
     "room_id": "L04_PointOfNoReturn",
     "room_display_name": "Level 04: Point of No Return",
     "room_objective": "Lock Triangle Bridge Blue, flip Triangle Red on the terrace, descend Stair B, clear the Workshop stairs, push Circle onto Timed Plate, and sprint back through the Exit Gate.",
     "enable_kill_z_failure": true,
     "kill_z_threshold": -500.0,
     "override_allowed_properties": true,
-    "allowed_properties": ["Red", "Blue", "Green"]
+    "allowed_properties": [
+      "Red",
+      "Blue",
+      "Green"
+    ]
   },
   "player_start": {
     "label": "L04_PlayerStart",
-    "position": [-1290.0, 0.0, 92.0]
+    "position": [
+      -1290.0,
+      0.0,
+      92.0
+    ]
   },
   "camera": {
     "label": "L04_RoomCamera",
-    "position": [600.0, 1320.0, 320.0],
+    "position": [
+      600.0,
+      1320.0,
+      320.0
+    ],
     "room_min_x": -1080.0,
     "room_max_x": 2840.0,
     "room_min_z": 120.0,
@@ -35,8 +51,8 @@
     "follow_offset_z": 90.0,
     "overview_distance_y": 4600.0,
     "overview_offset_z": 320.0,
-    "overview_min_x": 200.0,
-    "overview_max_x": 1000.0
+    "overview_min_x": -1080.0,
+    "overview_max_x": 2840.0
   },
   "lighting": {
     "sun_pitch": -46.0,
@@ -396,8 +412,16 @@
   "wall_stairwells": [
     {
       "label": "L04_WallStairwell_A",
-      "bottom_threshold": [-1290.0, 0.0, 0.0],
-      "top_threshold": [-750.0, 0.0, 400.0],
+      "bottom_threshold": [
+        -1290.0,
+        0.0,
+        0.0
+      ],
+      "top_threshold": [
+        -750.0,
+        0.0,
+        400.0
+      ],
       "from_region": "L04_Reg_LowerEntrance",
       "to_region": "L04_Reg_UpperLeftRightOfGate",
       "allow_descend_from_top": true,
@@ -405,8 +429,16 @@
     },
     {
       "label": "L04_WallStairwell_B",
-      "bottom_threshold": [750.0, 0.0, 0.0],
-      "top_threshold": [600.0, 0.0, 400.0],
+      "bottom_threshold": [
+        750.0,
+        0.0,
+        0.0
+      ],
+      "top_threshold": [
+        600.0,
+        0.0,
+        400.0
+      ],
       "from_region": "L04_Reg_LowerMechPre",
       "to_region": "L04_Reg_UpperRight",
       "allow_descend_from_top": true,
@@ -419,18 +451,36 @@
       "block_id": "L04_T_Bridge",
       "label": "L04_T_Bridge",
       "group": "Triangle",
-      "center": [0.0, 0.0, 350.0],
-      "dimensions": [800.0, 180.0, 100.0],
+      "center": [
+        0.0,
+        0.0,
+        350.0
+      ],
+      "dimensions": [
+        800.0,
+        180.0,
+        100.0
+      ],
       "can_lock": true,
-      "allowed_lock_properties": ["Blue"],
+      "allowed_lock_properties": [
+        "Blue"
+      ],
       "has_floor_support": false
     },
     {
       "block_id": "L04_T_Control",
       "label": "L04_T_Control",
       "group": "Triangle",
-      "center": [1000.0, 0.0, 450.0],
-      "dimensions": [100.0, 100.0, 100.0],
+      "center": [
+        1000.0,
+        0.0,
+        450.0
+      ],
+      "dimensions": [
+        100.0,
+        100.0,
+        100.0
+      ],
       "can_lock": false,
       "allowed_lock_properties": [],
       "has_floor_support": true
@@ -439,8 +489,16 @@
       "block_id": "L04_T_Barrier",
       "label": "L04_T_Barrier",
       "group": "Triangle",
-      "center": [980.0, 0.0, 40.0],
-      "dimensions": [100.0, 180.0, 320.0],
+      "center": [
+        980.0,
+        0.0,
+        40.0
+      ],
+      "dimensions": [
+        100.0,
+        180.0,
+        320.0
+      ],
       "can_lock": false,
       "allowed_lock_properties": [],
       "has_floor_support": true
@@ -449,8 +507,16 @@
       "block_id": "L04_C_Crate",
       "label": "L04_C_Crate",
       "group": "Circle",
-      "center": [2980.0, 0.0, 650.0],
-      "dimensions": [100.0, 100.0, 100.0],
+      "center": [
+        2980.0,
+        0.0,
+        650.0
+      ],
+      "dimensions": [
+        100.0,
+        100.0,
+        100.0
+      ],
       "can_lock": false,
       "allowed_lock_properties": [],
       "has_floor_support": true
@@ -461,8 +527,16 @@
       "plate_id": "L04_P_TIMED",
       "label": "L04_P_TIMED",
       "mode": "Timed",
-      "surface_pos": [1480.0, 0.0, 0.0],
-      "dimensions": [120.0, 100.0, 16.0],
+      "surface_pos": [
+        1480.0,
+        0.0,
+        0.0
+      ],
+      "dimensions": [
+        120.0,
+        100.0,
+        16.0
+      ],
       "timed_duration_seconds": 12.0
     }
   ],
@@ -470,10 +544,20 @@
     {
       "gate_id": "L04_Gate_Exit",
       "label": "L04_Gate_Exit",
-      "leaf_center": [-1000.0, 0.0, 520.0],
-      "dimensions": [40.0, 180.0, 240.0],
+      "leaf_center": [
+        -1000.0,
+        0.0,
+        520.0
+      ],
+      "dimensions": [
+        40.0,
+        180.0,
+        240.0
+      ],
       "start_open": false,
-      "input_plate_ids": ["L04_P_TIMED"],
+      "input_plate_ids": [
+        "L04_P_TIMED"
+      ],
       "condition_mode": "AllActive",
       "invert_output": false
     }
@@ -481,8 +565,16 @@
   "hazards": [
     {
       "label": "L04_Hazard_MidChasm",
-      "center": [125.0, 0.0, -420.0],
-      "extent": [500.0, 140.0, 40.0],
+      "center": [
+        125.0,
+        0.0,
+        -420.0
+      ],
+      "extent": [
+        500.0,
+        140.0,
+        40.0
+      ],
       "show_visual": false
     }
   ],
@@ -490,13 +582,25 @@
     {
       "label": "L04_Tutorial_PropertyLocking",
       "tutorial_id": "Tut_PropertyLocking",
-      "position": [-620.0, 0.0, 490.0],
-      "extent": [90.0, 100.0, 110.0]
+      "position": [
+        -620.0,
+        0.0,
+        490.0
+      ],
+      "extent": [
+        90.0,
+        100.0,
+        110.0
+      ]
     }
   ],
   "exit": {
     "label": "L04_Exit",
-    "position": [-1400.0, 0.0, 400.0],
+    "position": [
+      -1400.0,
+      0.0,
+      400.0
+    ],
     "next_map_name": "L_Level05",
     "require_grounded": true,
     "completion_bonus_points": 1
@@ -587,78 +691,257 @@
     {
       "type": "pillar",
       "label": "L04_Decor_Pillar_1",
-      "position": [-1480.0, -135.0, 420.0],
-      "scale": [1.0, 1.0, 2.0]
+      "position": [
+        -1480.0,
+        -135.0,
+        420.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        2.0
+      ]
     },
     {
       "type": "pillar",
       "label": "L04_Decor_Pillar_2",
-      "position": [-420.0, -135.0, 420.0],
-      "scale": [1.0, 1.0, 2.0]
+      "position": [
+        -420.0,
+        -135.0,
+        420.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        2.0
+      ]
     },
     {
       "type": "pillar",
       "label": "L04_Decor_Pillar_3",
-      "position": [1260.0, -135.0, 620.0],
-      "scale": [1.0, 1.0, 1.1]
+      "position": [
+        1260.0,
+        -135.0,
+        620.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.1
+      ]
     },
     {
       "type": "pillar",
       "label": "L04_Decor_Pillar_4",
-      "position": [2880.0, -135.0, 780.0],
-      "scale": [1.0, 1.0, 0.9]
+      "position": [
+        2880.0,
+        -135.0,
+        780.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        0.9
+      ]
     },
     {
       "type": "doorframe",
       "label": "L04_Decor_GateFrame",
-      "position": [-1000.0, -105.0, 510.0],
-      "scale": [0.95, 0.95, 1.0]
+      "position": [
+        -1000.0,
+        -105.0,
+        510.0
+      ],
+      "scale": [
+        0.95,
+        0.95,
+        1.0
+      ]
     },
     {
       "type": "archway",
       "label": "L04_Decor_EntryArch",
-      "position": [-1290.0, -110.0, 150.0],
-      "scale": [1.0, 1.0, 1.0]
+      "position": [
+        -1290.0,
+        -110.0,
+        150.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
     },
     {
       "type": "archway",
       "label": "L04_Decor_ExitArch",
-      "position": [-1400.0, -110.0, 550.0],
-      "scale": [1.0, 1.0, 1.0]
+      "position": [
+        -1400.0,
+        -110.0,
+        550.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
     }
   ],
   "walkthroughs": [
     {
       "name": "intended_direct",
       "category": "Intended",
-      "entry_tuple": ["Blue", "Red", "Green"],
-      "expected_exit_tuple": ["Blue", "Red", "Green"],
+      "entry_tuple": [
+        "Blue",
+        "Red",
+        "Green"
+      ],
+      "expected_exit_tuple": [
+        "Blue",
+        "Red",
+        "Green"
+      ],
       "expected_cost": 2,
       "steps": [
-        {"action": "stairwell_traverse", "stairwell_id": "L04_WallStairwell_A", "target_region": "L04_Reg_UpperLeftRightOfGate", "x": -750.0, "z": 492.0},
-        {"action": "walk_to", "region_id": "L04_Reg_UpperLeftRightOfGate", "x": -520.0, "z": 492.0},
-        {"action": "aim_and_transform", "target_block_id": "L04_T_Bridge", "target_property": "Blue"},
-        {"action": "walk_to", "region_id": "L04_Reg_TBridge", "x": 0.0, "z": 492.0},
-        {"action": "walk_to", "region_id": "L04_Reg_UpperRight", "x": 850.0, "z": 492.0},
-        {"action": "aim_and_transform", "target_block_id": "L04_T_Control", "target_property": "Red"},
-        {"action": "stairwell_traverse", "stairwell_id": "L04_WallStairwell_B", "target_region": "L04_Reg_LowerMechPre", "x": 750.0, "z": 92.0},
-        {"action": "walk_to", "region_id": "L04_Reg_LowerMechPre", "x": 860.0, "z": 92.0},
-        {"action": "interact_red", "target_block_id": "L04_T_Barrier"},
-        {"action": "walk_to", "region_id": "L04_Reg_LowerMechPost", "x": 1680.0, "z": 92.0},
-        {"action": "walk_to", "region_id": "L04_Reg_Stair1", "x": 2080.0, "z": 292.0},
-        {"action": "walk_to", "region_id": "L04_Reg_Stair2", "x": 2480.0, "z": 492.0},
-        {"action": "walk_to", "region_id": "L04_Reg_Stair3", "x": 2880.0, "z": 692.0},
-        {"action": "walk_to", "region_id": "L04_Reg_Workshop", "x": 3072.0, "z": 692.0},
-        {"action": "grab_green", "target_block_id": "L04_C_Crate", "player_x": 3072.0, "player_z": 692.0},
-        {"action": "push_pull_to", "target_block_id": "L04_C_Crate", "target_x": 1480.0, "target_z": 50.0, "target_region": "L04_Reg_LowerMechPost"},
-        {"action": "release_green", "target_block_id": "L04_C_Crate"},
-        {"action": "jump_over_block", "target_block_id": "L04_C_Crate", "landing_x": 1360.0, "landing_z": 92.0},
-        {"action": "walk_to", "region_id": "L04_Reg_LowerMechPre", "x": 750.0, "z": 92.0},
-        {"action": "stairwell_traverse", "stairwell_id": "L04_WallStairwell_B", "target_region": "L04_Reg_UpperRight", "x": 600.0, "z": 492.0},
-        {"action": "walk_to", "region_id": "L04_Reg_TBridge", "x": 0.0, "z": 492.0},
-        {"action": "walk_to", "region_id": "L04_Reg_UpperLeftRightOfGate", "x": -960.0, "z": 492.0},
-        {"action": "walk_to", "region_id": "L04_Reg_UpperExit", "x": -1400.0, "z": 492.0},
-        {"action": "enter_exit"}
+        {
+          "action": "stairwell_traverse",
+          "stairwell_id": "L04_WallStairwell_A",
+          "target_region": "L04_Reg_UpperLeftRightOfGate",
+          "x": -750.0,
+          "z": 492.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L04_Reg_UpperLeftRightOfGate",
+          "x": -520.0,
+          "z": 492.0
+        },
+        {
+          "action": "aim_and_transform",
+          "target_block_id": "L04_T_Bridge",
+          "target_property": "Blue"
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L04_Reg_TBridge",
+          "x": 0.0,
+          "z": 492.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L04_Reg_UpperRight",
+          "x": 850.0,
+          "z": 492.0
+        },
+        {
+          "action": "aim_and_transform",
+          "target_block_id": "L04_T_Control",
+          "target_property": "Red"
+        },
+        {
+          "action": "stairwell_traverse",
+          "stairwell_id": "L04_WallStairwell_B",
+          "target_region": "L04_Reg_LowerMechPre",
+          "x": 750.0,
+          "z": 92.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L04_Reg_LowerMechPre",
+          "x": 860.0,
+          "z": 92.0
+        },
+        {
+          "action": "interact_red",
+          "target_block_id": "L04_T_Barrier"
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L04_Reg_LowerMechPost",
+          "x": 1680.0,
+          "z": 92.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L04_Reg_Stair1",
+          "x": 2080.0,
+          "z": 292.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L04_Reg_Stair2",
+          "x": 2480.0,
+          "z": 492.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L04_Reg_Stair3",
+          "x": 2880.0,
+          "z": 692.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L04_Reg_Workshop",
+          "x": 3072.0,
+          "z": 692.0
+        },
+        {
+          "action": "grab_green",
+          "target_block_id": "L04_C_Crate",
+          "player_x": 3072.0,
+          "player_z": 692.0
+        },
+        {
+          "action": "push_pull_to",
+          "target_block_id": "L04_C_Crate",
+          "target_x": 1480.0,
+          "target_z": 50.0,
+          "target_region": "L04_Reg_LowerMechPost"
+        },
+        {
+          "action": "release_green",
+          "target_block_id": "L04_C_Crate"
+        },
+        {
+          "action": "jump_over_block",
+          "target_block_id": "L04_C_Crate",
+          "landing_x": 1360.0,
+          "landing_z": 92.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L04_Reg_LowerMechPre",
+          "x": 750.0,
+          "z": 92.0
+        },
+        {
+          "action": "stairwell_traverse",
+          "stairwell_id": "L04_WallStairwell_B",
+          "target_region": "L04_Reg_UpperRight",
+          "x": 600.0,
+          "z": 492.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L04_Reg_TBridge",
+          "x": 0.0,
+          "z": 492.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L04_Reg_UpperLeftRightOfGate",
+          "x": -960.0,
+          "z": 492.0
+        },
+        {
+          "action": "walk_to",
+          "region_id": "L04_Reg_UpperExit",
+          "x": -1400.0,
+          "z": 492.0
+        },
+        {
+          "action": "enter_exit"
+        }
       ]
     }
   ]

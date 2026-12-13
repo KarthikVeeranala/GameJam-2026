@@ -68,6 +68,10 @@ private:
 	UFUNCTION()
 	void HandleSettingsApplied(const UJamSettingsSaveGame* Settings);
 
+	void HandlePostLoadMapWithWorld(UWorld* LoadedWorld);
+
+	FDelegateHandle PostLoadMapHandle;
+
 	UPROPERTY(Transient)
 	TObjectPtr<USoundBase> MenuOpeningTrack;
 

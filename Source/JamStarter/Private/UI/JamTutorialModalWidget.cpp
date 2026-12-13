@@ -10,6 +10,10 @@
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "MediaPlayer.h"
+#include "MediaSource.h"
+#include "MediaTexture.h"
+#include "Misc/App.h"
 #include "UI/JamUIPresentationHelpers.h"
 
 UJamTutorialModalWidget::UJamTutorialModalWidget(const FObjectInitializer& ObjectInitializer)
@@ -85,8 +89,13 @@ void UJamTutorialModalWidget::ClearDisplayedMedia()
 		Box_AnimatedDemo->ClearChildren();
 		Box_AnimatedDemo->SetVisibility(ESlateVisibility::Collapsed);
 	}
+	if (TutorialMediaPlayer)
+	{
+		TutorialMediaPlayer->Close();
+	}
 	ActiveAnimatedWidget = nullptr;
 	ActiveFlipbookMID = nullptr;
+	ActiveVideoMID = nullptr;
 	bHasMediaPreview = false;
 	bIsPlayingFlipbook = false;
 	FlipbookElapsedSeconds = 0.0f;
@@ -168,7 +177,54 @@ void UJamTutorialModalWidget::ShowTutorialDefinition(const FTutorialDefinition& 
 
 			if (Img_MediaPreview)
 			{
-				if (UTexture2D* Tex2D = Cast<UTexture2D>(MediaObj))
+				if (UMediaSource* MediaSource = Cast<UMediaSource>(MediaObj))
+				{
+					if (!TutorialMediaPlayer)
+					{
+						TutorialMediaPlayer = NewObject<UMediaPlayer>(this, TEXT("TutorialVideoPlayer"));
+					}
+					if (!TutorialMediaTexture && TutorialMediaPlayer)
+					{
+						TutorialMediaTexture = NewObject<UMediaTexture>(this, TEXT("TutorialVideoTexture"));
+						TutorialMediaTexture->AutoClear = true;
+						TutorialMediaTexture->ClearColor = FLinearColor(0.04f, 0.05f, 0.07f, 1.0f);
+						TutorialMediaTexture->NewStyleOutput = true;
+						TutorialMediaTexture->SetMediaPlayer(TutorialMediaPlayer);
+						TutorialMediaTexture->UpdateResource();
+					}
+					if (TutorialMediaPlayer && TutorialMediaTexture)
+					{
+						TutorialMediaPlayer->PlayOnOpen = true;
+						TutorialMediaPlayer->SetLooping(true);
+						if (!IsRunningCommandlet() && FApp::CanEverRender())
+						{
+							TutorialMediaPlayer->OpenSource(MediaSource);
+						}
+
+						if (UMaterialInterface* VideoBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/UI/Assets/M_TutorialVideo.M_TutorialVideo")))
+						{
+							ActiveVideoMID = UMaterialInstanceDynamic::Create(VideoBase, this);
+							if (ActiveVideoMID)
+							{
+								ActiveVideoMID->SetTextureParameterValue(TEXT("VideoTex"), TutorialMediaTexture);
+								Img_MediaPreview->SetBrushFromMaterial(ActiveVideoMID);
+								Img_MediaPreview->SetDesiredSizeOverride(FVector2D(560.0f, 315.0f));
+							}
+						}
+						if (!ActiveVideoMID)
+						{
+							FSlateBrush VideoBrush;
+							VideoBrush.SetResourceObject(TutorialMediaTexture);
+							VideoBrush.ImageSize = FVector2D(560.0f, 315.0f);
+							Img_MediaPreview->SetBrush(VideoBrush);
+							Img_MediaPreview->SetDesiredSizeOverride(FVector2D(560.0f, 315.0f));
+						}
+						Img_MediaPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
+						bHasMediaPreview = true;
+						bShowingCustomMedia = true;
+					}
+				}
+				else if (UTexture2D* Tex2D = Cast<UTexture2D>(MediaObj))
 				{
 					UMaterialInterface* FlipbookBase = Tex2D->GetName().StartsWith(TEXT("T_Demo_"))
 						? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/UI/Assets/M_TutorialFlipbook.M_TutorialFlipbook"))

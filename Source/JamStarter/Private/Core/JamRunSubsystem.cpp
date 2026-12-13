@@ -946,27 +946,27 @@ void UJamRunSubsystem::ResetTutorialCatalogToDefault()
 	AddDef(TEXT("Tut_BlueSupport"), TEXT("Blue: Solid Support"),
 		TEXT("Aim at a symbol block and press LMB to make all linked blocks Blue so you can walk and jump across them."),
 		TEXT("[2] Select Blue  |  [LMB] Transform Group"), ETutorialTriggerCondition::OnRoomEntered,
-		TEXT("/Game/UI/Assets/TutorialDemos/T_Demo_BlueSupport.T_Demo_BlueSupport"));
+		TEXT("/Game/UI/Assets/TutorialDemos/MS_BlueSupport.MS_BlueSupport"));
 	AddDef(TEXT("Tut_RedDestruct"), TEXT("Red: Break & Clear"),
 		TEXT("Red blocks break on aim + [E] or when you drop onto them from above—use this to clear barriers permanently."),
 		TEXT("[1] Select Red  |  [LMB] Transform  |  [E] Shatter Targeted Red Block"), ETutorialTriggerCondition::TriggerVolume,
-		TEXT("/Game/UI/Assets/TutorialDemos/T_Demo_RedDestruct.T_Demo_RedDestruct"));
+		TEXT("/Game/UI/Assets/TutorialDemos/MS_RedDestruct.MS_RedDestruct"));
 	AddDef(TEXT("Tut_GreenPushPull"), TEXT("Green: Carry, Jump & Drop"),
 		TEXT("Green cubes obey gravity. Jump onto or over them freely, push them off upper ledges, or carry them up/down stairs."),
 		TEXT("[3] Green  |  [E] Grab/Drop  |  [A/D] Stairs & Ledges  |  [W/S] Wall Stairs  |  [Space] Jump Over"), ETutorialTriggerCondition::TriggerVolume,
-		TEXT("/Game/UI/Assets/TutorialDemos/T_Demo_GreenPushPull.T_Demo_GreenPushPull"));
+		TEXT("/Game/UI/Assets/TutorialDemos/MS_GreenPushPull.MS_GreenPushPull"));
 	AddDef(TEXT("Tut_PropertyLocking"), TEXT("Locked Blocks"),
 		TEXT("Gold-bordered blocks lock permanently to their marked color on first match—retarget their linked group afterward."),
 		TEXT("Transform a bordered block to lock it for the current room attempt"), ETutorialTriggerCondition::TriggerVolume,
-		TEXT("/Game/UI/Assets/TutorialDemos/T_Demo_PropertyLocking.T_Demo_PropertyLocking"));
+		TEXT("/Game/UI/Assets/TutorialDemos/MS_PropertyLocking.MS_PropertyLocking"));
 	AddDef(TEXT("Tut_PressurePlatesAndGates"), TEXT("Plates & Gates"),
 		TEXT("Hold & Timed plates weigh down under Green cubes; Latch plates stay active once pressed by you or a cube."),
 		TEXT("Place Green cubes onto floor plates to power linked gates & stairwells"), ETutorialTriggerCondition::TriggerVolume,
-		TEXT("/Game/UI/Assets/TutorialDemos/T_Demo_PlatesAndGates.T_Demo_PlatesAndGates"));
+		TEXT("/Game/UI/Assets/TutorialDemos/MS_PlatesAndGates.MS_PlatesAndGates"));
 	AddDef(TEXT("Tut_OverviewMode"), TEXT("Chamber Overview & Zoom"),
 		TEXT("Step back to inspect linked groups, plates, gates, and pathways across the whole chamber before spending energy."),
-		TEXT("[Tab] Toggle Overview  |  [Mouse Scroll] Pan  |  [Ctrl + Scroll / Up-Down] Zoom In & Out"), ETutorialTriggerCondition::Manual,
-		TEXT("/Game/UI/Assets/TutorialDemos/T_Demo_OverviewMode.T_Demo_OverviewMode"));
+		TEXT("[Tab] Toggle Overview  |  [Mouse Scroll / A-D] Pan  |  [Ctrl + Scroll / Up-Down] Zoom In & Out"), ETutorialTriggerCondition::Manual,
+		TEXT("/Game/UI/Assets/TutorialDemos/MS_OverviewMode.MS_OverviewMode"));
 }
 
 void UJamRunSubsystem::RegisterTutorialDefinition(const FTutorialDefinition& Definition)

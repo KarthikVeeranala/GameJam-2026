@@ -31,10 +31,17 @@ void UJamMusicSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 			}
 		}
 	}
+
+	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UJamMusicSubsystem::HandlePostLoadMapWithWorld);
 }
 
 void UJamMusicSubsystem::Deinitialize()
 {
+	if (PostLoadMapHandle.IsValid())
+	{
+		FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(PostLoadMapHandle);
+		PostLoadMapHandle.Reset();
+	}
 	if (UJamPresentationSubsystem* Pres = BoundPresSubsystem.Get())
 	{
 		Pres->OnMusicSectionRequested.RemoveDynamic(this, &UJamMusicSubsystem::HandleMusicSectionRequested);
@@ -257,5 +264,13 @@ void UJamMusicSubsystem::HandleSettingsApplied(const UJamSettingsSaveGame* Setti
 	if (Settings)
 	{
 		ApplyVolumeMix(Settings->MusicVolume, Settings->SFXVolume, Settings->AmbienceVolume, Settings->UIVolume);
+	}
+}
+
+void UJamMusicSubsystem::HandlePostLoadMapWithWorld(UWorld* LoadedWorld)
+{
+	if (LoadedWorld && LoadedWorld->IsGameWorld())
+	{
+		ApplyVolumeMix(CachedMusicVolume, CachedSFXVolume, CachedAmbienceVolume, CachedUIVolume);
 	}
 }

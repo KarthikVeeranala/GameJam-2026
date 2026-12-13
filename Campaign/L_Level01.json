@@ -2,7 +2,7 @@
   "schema_version": 1,
   "level_id": "L_Level01",
   "map_path": "/Game/Maps/L_Level01",
-  "title": "Level 01 — The Sealed Passage",
+  "title": "Level 01 \u2014 The Sealed Passage",
   "bounds": {
     "min_x": -1400.0,
     "max_x": 1000.0,
@@ -11,22 +11,37 @@
   },
   "room_manager": {
     "label": "L01_RoomManager",
-    "position": [-1280.0, 0.0, 180.0],
+    "position": [
+      -1280.0,
+      0.0,
+      180.0
+    ],
     "room_id": "L01_SealedPassage",
     "room_display_name": "Level 01: The Sealed Passage",
     "room_objective": "Turn Triangle barriers Red [1 + LMB], shatter both [E], climb the wall stairs [W], and cross X.",
     "enable_kill_z_failure": true,
     "kill_z_threshold": -500.0,
     "override_allowed_properties": true,
-    "allowed_properties": ["Red", "Blue"]
+    "allowed_properties": [
+      "Red",
+      "Blue"
+    ]
   },
   "player_start": {
     "label": "L01_PlayerStart",
-    "position": [-1250.0, 0.0, 92.0]
+    "position": [
+      -1250.0,
+      0.0,
+      92.0
+    ]
   },
   "camera": {
     "label": "L01_RoomCamera",
-    "position": [-200.0, 1250.0, 260.0],
+    "position": [
+      -200.0,
+      1250.0,
+      260.0
+    ],
     "room_min_x": -900.0,
     "room_max_x": 550.0,
     "room_min_z": 120.0,
@@ -35,8 +50,8 @@
     "follow_offset_z": 90.0,
     "overview_distance_y": 2800.0,
     "overview_offset_z": 240.0,
-    "overview_min_x": -400.0,
-    "overview_max_x": 0.0
+    "overview_min_x": -900.0,
+    "overview_max_x": 550.0
   },
   "lighting": {
     "sun_pitch": -46.0,
@@ -220,8 +235,16 @@
   "wall_stairwells": [
     {
       "label": "L01_WallStairwell_A",
-      "bottom_threshold": [-550.0, 0.0, 0.0],
-      "top_threshold": [-1250.0, 0.0, 400.0],
+      "bottom_threshold": [
+        -550.0,
+        0.0,
+        0.0
+      ],
+      "top_threshold": [
+        -1250.0,
+        0.0,
+        400.0
+      ],
       "from_region": "L01_Reg_LowerMid",
       "to_region": "L01_Reg_UpperLeft",
       "allow_descend_from_top": true,
@@ -234,8 +257,16 @@
       "block_id": "L01_T_BarrierA",
       "label": "L01_T_BarrierA",
       "group": "Triangle",
-      "center": [-850.0, 0.0, 100.0],
-      "dimensions": [100.0, 180.0, 200.0],
+      "center": [
+        -850.0,
+        0.0,
+        100.0
+      ],
+      "dimensions": [
+        100.0,
+        180.0,
+        200.0
+      ],
       "can_lock": false,
       "allowed_lock_properties": []
     },
@@ -243,8 +274,16 @@
       "block_id": "L01_T_BarrierB",
       "label": "L01_T_BarrierB",
       "group": "Triangle",
-      "center": [-850.0, 0.0, 500.0],
-      "dimensions": [100.0, 180.0, 200.0],
+      "center": [
+        -850.0,
+        0.0,
+        500.0
+      ],
+      "dimensions": [
+        100.0,
+        180.0,
+        200.0
+      ],
       "can_lock": false,
       "allowed_lock_properties": []
     },
@@ -252,8 +291,16 @@
       "block_id": "L01_X_Bridge",
       "label": "L01_X_Bridge",
       "group": "X",
-      "center": [0.0, 0.0, 350.0],
-      "dimensions": [800.0, 180.0, 100.0],
+      "center": [
+        0.0,
+        0.0,
+        350.0
+      ],
+      "dimensions": [
+        800.0,
+        180.0,
+        100.0
+      ],
       "can_lock": false,
       "allowed_lock_properties": []
     }
@@ -263,8 +310,16 @@
   "hazards": [
     {
       "label": "L01_Hazard_Chasm",
-      "center": [0.0, 0.0, -420.0],
-      "extent": [380.0, 140.0, 40.0],
+      "center": [
+        0.0,
+        0.0,
+        -420.0
+      ],
+      "extent": [
+        380.0,
+        140.0,
+        40.0
+      ],
       "show_visual": false
     }
   ],
@@ -272,13 +327,25 @@
     {
       "label": "L01_Tutorial_RedDestruct",
       "tutorial_id": "Tut_RedDestruct",
-      "position": [-1100.0, 0.0, 90.0],
-      "extent": [80.0, 100.0, 110.0]
+      "position": [
+        -1100.0,
+        0.0,
+        90.0
+      ],
+      "extent": [
+        80.0,
+        100.0,
+        110.0
+      ]
     }
   ],
   "exit": {
     "label": "L01_Exit",
-    "position": [800.0, 0.0, 400.0],
+    "position": [
+      800.0,
+      0.0,
+      400.0
+    ],
     "next_map_name": "L_Level02",
     "require_grounded": true,
     "completion_bonus_points": 1
@@ -349,38 +416,86 @@
     {
       "type": "pillar",
       "label": "L01_Decor_Pillar_1",
-      "position": [-1360.0, -135.0, 380.0],
-      "scale": [1.0, 1.0, 1.9]
+      "position": [
+        -1360.0,
+        -135.0,
+        380.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.9
+      ]
     },
     {
       "type": "pillar",
       "label": "L01_Decor_Pillar_2",
-      "position": [-410.0, -135.0, 380.0],
-      "scale": [1.0, 1.0, 1.9]
+      "position": [
+        -410.0,
+        -135.0,
+        380.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.9
+      ]
     },
     {
       "type": "pillar",
       "label": "L01_Decor_Pillar_3",
-      "position": [410.0, -135.0, 570.0],
-      "scale": [1.0, 1.0, 0.9]
+      "position": [
+        410.0,
+        -135.0,
+        570.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        0.9
+      ]
     },
     {
       "type": "pillar",
       "label": "L01_Decor_Pillar_4",
-      "position": [960.0, -135.0, 570.0],
-      "scale": [1.0, 1.0, 0.9]
+      "position": [
+        960.0,
+        -135.0,
+        570.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        0.9
+      ]
     },
     {
       "type": "archway",
       "label": "L01_Decor_EntryArch",
-      "position": [-1250.0, -110.0, 150.0],
-      "scale": [1.0, 1.0, 1.0]
+      "position": [
+        -1250.0,
+        -110.0,
+        150.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
     },
     {
       "type": "archway",
       "label": "L01_Decor_ExitArch",
-      "position": [800.0, -110.0, 550.0],
-      "scale": [1.0, 1.0, 1.0]
+      "position": [
+        800.0,
+        -110.0,
+        550.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
     },
     {
       "type": "ledge_moulding",
@@ -420,10 +535,18 @@
     {
       "name": "intended_direct",
       "category": "Direct",
-      "entry_tuple": ["Blue", "Neutral", "Neutral"],
+      "entry_tuple": [
+        "Blue",
+        "Neutral",
+        "Neutral"
+      ],
       "entry_points": 10,
       "expected_cost": 1,
-      "expected_exit_tuple": ["Blue", "Red", "Neutral"],
+      "expected_exit_tuple": [
+        "Blue",
+        "Red",
+        "Neutral"
+      ],
       "steps": [
         {
           "action": "walk_to",
@@ -437,14 +560,22 @@
           "target_property": "Red",
           "from_x": -960.0,
           "from_z": 92.0,
-          "aim_point": [-900.0, 0.0, 90.0]
+          "aim_point": [
+            -900.0,
+            0.0,
+            90.0
+          ]
         },
         {
           "action": "interact_red",
           "target_block_id": "L01_T_BarrierA",
           "from_x": -960.0,
           "from_z": 92.0,
-          "aim_point": [-900.0, 0.0, 90.0]
+          "aim_point": [
+            -900.0,
+            0.0,
+            90.0
+          ]
         },
         {
           "action": "walk_to",
@@ -471,7 +602,11 @@
           "target_block_id": "L01_T_BarrierB",
           "from_x": -960.0,
           "from_z": 492.0,
-          "aim_point": [-900.0, 0.0, 490.0]
+          "aim_point": [
+            -900.0,
+            0.0,
+            490.0
+          ]
         },
         {
           "action": "walk_to",

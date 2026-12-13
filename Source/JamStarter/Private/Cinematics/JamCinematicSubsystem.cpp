@@ -1183,6 +1183,7 @@ void UJamCinematicSubsystem::AbortCinematicForMapExit()
 	if (AJamPuzzlePlayerController* PC = BoundPuzzleController.Get())
 	{
 		SetPuzzleWorldCinematicLocks(PC, false);
+		PC->BindRoomCamera();
 	}
 
 	const EJamCinematicKind PrevKind = ActiveKind;

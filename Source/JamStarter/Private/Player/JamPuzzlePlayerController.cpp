@@ -183,18 +183,45 @@ void AJamPuzzlePlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 
+	const bool bCinematicActive = UJamCinematicSubsystem::IsCinematicActiveForWorld(this);
 	if (ARoomCameraActor* RoomCam = CachedRoomCamera.Get())
 	{
+		if (!bCinematicActive && GetViewTarget() != RoomCam)
+		{
+			SetViewTarget(RoomCam);
+		}
+		if (!bCinematicActive && !RoomCam->IsInOverviewMode() && IsValid(GetPawn()))
+		{
+			SetAudioListenerOverride(GetPawn()->GetRootComponent(), FVector(0.0f, 260.0f, 45.0f), FRotator(0.0f, -90.0f, 0.0f));
+		}
+		else
+		{
+			ClearAudioListenerOverride();
+		}
+
 		if (RoomCam->IsInOverviewMode() && !IsGameplayInputBlocked())
 		{
+			const float SafeDt = FMath::Clamp(DeltaTime, 0.0f, 0.05f);
 			const float ZoomAxis =
 				((IsInputKeyDown(EKeys::Up) || IsInputKeyDown(EKeys::Equals) || IsInputKeyDown(EKeys::Add)) ? 1.0f : 0.0f) -
 				((IsInputKeyDown(EKeys::Down) || IsInputKeyDown(EKeys::Hyphen) || IsInputKeyDown(EKeys::Subtract)) ? 1.0f : 0.0f);
 			if (!FMath::IsNearlyZero(ZoomAxis))
 			{
-				RoomCam->ZoomOverviewByWheel(ZoomAxis * FMath::Clamp(DeltaTime, 0.0f, 0.05f) * 3.8f);
+				RoomCam->ZoomOverviewByWheel(ZoomAxis * SafeDt * 3.8f);
+			}
+
+			const float PanAxis =
+				((IsInputKeyDown(EKeys::D) || IsInputKeyDown(EKeys::Right)) ? 1.0f : 0.0f) -
+				((IsInputKeyDown(EKeys::A) || IsInputKeyDown(EKeys::Left)) ? 1.0f : 0.0f);
+			if (!FMath::IsNearlyZero(PanAxis))
+			{
+				RoomCam->PanOverviewByWheel(PanAxis * SafeDt * 4.5f);
 			}
 		}
+	}
+	else
+	{
+		ClearAudioListenerOverride();
 	}
 
 #if !UE_BUILD_SHIPPING

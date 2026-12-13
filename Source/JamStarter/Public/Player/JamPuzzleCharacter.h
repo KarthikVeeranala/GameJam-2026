@@ -167,7 +167,7 @@ protected:
 	float FootstepStrideDistance = 135.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio", meta = (ClampMin = "0.0", ClampMax = "1.5"))
-	float FootstepVolume = 0.45f;
+	float FootstepVolume = 0.78f;
 
 private:
 	void HandleMove(const FInputActionValue& Value);

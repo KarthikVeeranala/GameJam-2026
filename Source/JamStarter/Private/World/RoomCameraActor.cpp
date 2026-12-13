@@ -99,13 +99,15 @@ float ARoomCameraActor::GetEffectiveOverviewMaxDistanceY() const
 
 void ARoomCameraActor::GetEffectiveOverviewPanBounds(float& OutMinX, float& OutMaxX) const
 {
+	const float BaseMinX = FMath::Min(OverviewMinX, RoomMinX);
+	const float BaseMaxX = FMath::Max(OverviewMaxX, RoomMaxX);
 	const float BaseDist = FMath::Max(800.0f, OverviewDistanceY);
 	const float ActiveDist = (CurrentOverviewDistanceY > 10.0f) ? CurrentOverviewDistanceY : BaseDist;
 	const float ZoomInAmount = FMath::Max(0.0f, BaseDist - ActiveDist);
 	const float HalfTan = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(PerspectiveFOV, 10.0f, 120.0f) * 0.5f));
 	const float ExtraPan = ZoomInAmount * HalfTan;
-	OutMinX = OverviewMinX - ExtraPan;
-	OutMaxX = OverviewMaxX + ExtraPan;
+	OutMinX = BaseMinX - ExtraPan;
+	OutMaxX = BaseMaxX + ExtraPan;
 }
 
 void ARoomCameraActor::PanOverviewByWheel(float WheelAxisDelta)

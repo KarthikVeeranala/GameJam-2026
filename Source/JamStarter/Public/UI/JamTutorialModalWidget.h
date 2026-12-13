@@ -11,6 +11,8 @@ class UBorder;
 class UButton;
 class UImage;
 class UMaterialInstanceDynamic;
+class UMediaPlayer;
+class UMediaTexture;
 class USizeBox;
 class USlateBrushAsset;
 class USoundBase;
@@ -183,6 +185,15 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> ActiveFlipbookMID;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMediaPlayer> TutorialMediaPlayer;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMediaTexture> TutorialMediaTexture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> ActiveVideoMID;
 
 	FTutorialDefinition CurrentDefinition;
 	bool bCurrentIsReplay = false;

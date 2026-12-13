@@ -579,8 +579,12 @@ void UJamPresentationSubsystem::HandleRunRoomEntered(int32 RoomIndex, int32 Room
 	LastRoomEnergySummary.CarriedForwardEnergy = RemainingPoints;
 	LastRoomEnergySummary.bIsReplay = bIsReplaySessionActive;
 
-	const EJamMusicSection DesiredMusic = bFoundChapter ? Chapter.MusicSection : GetMusicSectionForRoomIndex(RoomIndex);
-	OnMusicSectionRequested.Broadcast(DesiredMusic, 2.0f);
+	const bool bOpeningPendingForStart = ShouldPlayOpeningCinematicOnRoomEnter() && (MapName == FName(TEXT("L_Level00")) || RoomId == FName(TEXT("L00_TheBeginning")));
+	if (!bOpeningPendingForStart)
+	{
+		const EJamMusicSection DesiredMusic = bFoundChapter ? Chapter.MusicSection : GetMusicSectionForRoomIndex(RoomIndex);
+		OnMusicSectionRequested.Broadcast(DesiredMusic, 2.0f);
+	}
 
 	// Do NOT overwrite campaign progression during independent replay!
 	if (bIsReplaySessionActive || !RunSub)

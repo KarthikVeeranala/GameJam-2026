@@ -4,6 +4,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundClass.h"
 #include "World/RoomManager.h"
@@ -13,6 +14,17 @@ void UJamAudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 	ResetDiagnostics();
 	UIClass = LoadObject<USoundClass>(nullptr, TEXT("/Game/Audio/Mix/SC_UI.SC_UI"));
+
+	ChamberSFXAttenuation = NewObject<USoundAttenuation>(this, TEXT("Jam25DChamberSFXAttenuation"));
+	if (ChamberSFXAttenuation)
+	{
+		ChamberSFXAttenuation->Attenuation.bAttenuate = true;
+		ChamberSFXAttenuation->Attenuation.bSpatialize = true;
+		ChamberSFXAttenuation->Attenuation.AttenuationShape = EAttenuationShape::Sphere;
+		ChamberSFXAttenuation->Attenuation.AttenuationShapeExtents = FVector(2600.0f, 2600.0f, 2600.0f);
+		ChamberSFXAttenuation->Attenuation.FalloffDistance = 4200.0f;
+		ChamberSFXAttenuation->Attenuation.dBAttenuationAtMax = -10.0f;
+	}
 }
 
 void UJamAudioSubsystem::Deinitialize()
@@ -162,7 +174,29 @@ void UJamAudioSubsystem::PlayWorldSound(const UObject* WorldContext, USoundBase*
 	bool bStarted = false;
 	if (CanEmitAudioInWorld(World))
 	{
-		UGameplayStatics::PlaySoundAtLocation(World, Sound, Location, VolumeMultiplier, PitchMultiplier);
+		const bool bChamberWideCue =
+			EventTag == TEXT("GateOpen") || EventTag == TEXT("GateClose") ||
+			EventTag == TEXT("WallStairwell") || EventTag == TEXT("WallStairwellExit") ||
+			EventTag == TEXT("PlateActivate") || EventTag == TEXT("PlateDeactivate") ||
+			EventTag == TEXT("PropertyLock") || EventTag == TEXT("RedDestroy");
+
+		if (ChamberSFXAttenuation)
+		{
+			UGameplayStatics::PlaySoundAtLocation(World, Sound, Location, VolumeMultiplier, PitchMultiplier, 0.0f, ChamberSFXAttenuation);
+			if (bChamberWideCue)
+			{
+				// Guarantee soft chamber-wide clarity even when zoomed out in Overview or far across a 4500 cm hall.
+				if (UAudioComponent* Cue2D = UGameplayStatics::CreateSound2D(World, Sound, VolumeMultiplier * 0.38f, PitchMultiplier, 0.0f, nullptr, false, true))
+				{
+					Cue2D->bIsUISound = false;
+					Cue2D->Play();
+				}
+			}
+		}
+		else
+		{
+			UGameplayStatics::PlaySoundAtLocation(World, Sound, Location, VolumeMultiplier, PitchMultiplier);
+		}
 		bStarted = true;
 	}
 

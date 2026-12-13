@@ -75,7 +75,7 @@ AJamPuzzleCharacter::AJamPuzzleCharacter(const FObjectInitializer& ObjectInitial
 	{
 		FootstepSounds.Add(DefaultFootstep2.Get());
 	}
-	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultFootstepServo(TEXT("/Game/Audio/SFX/SFX_UI_Click.SFX_UI_Click"));
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultFootstepServo(TEXT("/Game/Audio/SFX/SFX_SelectProperty.SFX_SelectProperty"));
 	if (DefaultFootstepServo.Succeeded())
 	{
 		FootstepServoSound = DefaultFootstepServo.Get();
@@ -459,7 +459,7 @@ bool AJamPuzzleCharacter::TryEnterWallStairwell(bool bAscending)
 	{
 		if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
 		{
-			AudioSub->PlayWorldSound(this, WallStairwellSound, GetActorLocation(), TEXT("WallStairwell"));
+			AudioSub->PlayWorldSound(this, WallStairwellSound, GetActorLocation(), TEXT("WallStairwell"), 0.96f, 0.94f);
 		}
 	}
 	RefreshWallStairwellHint();
@@ -684,6 +684,13 @@ void AJamPuzzleCharacter::FinishWallStairwellTraversal()
 	if (bWasTraversing)
 	{
 		OnWallStairwellTraversalChanged.Broadcast(false);
+		if (LandSound && HasActorBegunPlay())
+		{
+			if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+			{
+				AudioSub->PlayWorldSound(this, LandSound, GetActorLocation(), TEXT("WallStairwellExit"), 0.85f, 0.92f);
+			}
+		}
 	}
 	RefreshWallStairwellHint();
 }
@@ -729,11 +736,11 @@ void AJamPuzzleCharacter::Tick(float DeltaSeconds)
 							const float HalfHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.0f;
 							const FVector FootLocation = GetActorLocation() - FVector(0.0f, 0.0f, HalfHeight);
 							const float HoldScale = bHoldingCube ? 0.85f : 1.0f;
-							AudioSub->PlayWorldSound(this, StepSound, FootLocation, TEXT("Footstep"), FootstepVolume * 0.65f * HoldScale, 1.18f);
+							AudioSub->PlayWorldSound(this, StepSound, FootLocation, TEXT("Footstep"), FootstepVolume * 0.85f * HoldScale, 1.18f);
 							if (FootstepServoSound)
 							{
-								const float ServoPitch = (CurrentStepParity == 0) ? 1.56f : 1.72f;
-								AudioSub->PlayWorldSound(this, FootstepServoSound, FootLocation, TEXT("FootstepServo"), FootstepVolume * 0.42f * HoldScale, ServoPitch);
+								const float ServoPitch = (CurrentStepParity == 0) ? 1.48f : 1.64f;
+								AudioSub->PlayWorldSound(this, FootstepServoSound, FootLocation, TEXT("FootstepServo"), FootstepVolume * 0.45f * HoldScale, ServoPitch);
 							}
 						}
 					}

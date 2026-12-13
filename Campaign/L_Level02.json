@@ -2,7 +2,7 @@
   "schema_version": 1,
   "level_id": "L_Level02",
   "map_path": "/Game/Maps/L_Level02",
-  "title": "Level 02 — The Mechanism",
+  "title": "Level 02 \u2014 The Mechanism",
   "bounds": {
     "min_x": -1200.0,
     "max_x": 1200.0,
@@ -11,22 +11,38 @@
   },
   "room_manager": {
     "label": "L02_RoomManager",
-    "position": [-1080.0, 0.0, 180.0],
+    "position": [
+      -1080.0,
+      0.0,
+      180.0
+    ],
     "room_id": "L02_TheMechanism",
     "room_display_name": "Level 02: The Mechanism",
     "room_objective": "Make Circle Green [3 + LMB], grab [E] & push onto Hold plate, climb wall stairs [W], trigger Latch plate, and exit.",
     "enable_kill_z_failure": true,
     "kill_z_threshold": -500.0,
     "override_allowed_properties": true,
-    "allowed_properties": ["Red", "Blue", "Green"]
+    "allowed_properties": [
+      "Red",
+      "Blue",
+      "Green"
+    ]
   },
   "player_start": {
     "label": "L02_PlayerStart",
-    "position": [-1000.0, 0.0, 92.0]
+    "position": [
+      -1000.0,
+      0.0,
+      92.0
+    ]
   },
   "camera": {
     "label": "L02_RoomCamera",
-    "position": [0.0, 1250.0, 220.0],
+    "position": [
+      0.0,
+      1250.0,
+      220.0
+    ],
     "room_min_x": -750.0,
     "room_max_x": 750.0,
     "room_min_z": 120.0,
@@ -35,8 +51,8 @@
     "follow_offset_z": 90.0,
     "overview_distance_y": 2800.0,
     "overview_offset_z": 240.0,
-    "overview_min_x": -250.0,
-    "overview_max_x": 250.0
+    "overview_min_x": -750.0,
+    "overview_max_x": 750.0
   },
   "lighting": {
     "sun_pitch": -46.0,
@@ -196,13 +212,23 @@
   "wall_stairwells": [
     {
       "label": "L02_WallStairwell_A",
-      "bottom_threshold": [900.0, 0.0, 0.0],
-      "top_threshold": [-900.0, 0.0, 400.0],
+      "bottom_threshold": [
+        900.0,
+        0.0,
+        0.0
+      ],
+      "top_threshold": [
+        -900.0,
+        0.0,
+        400.0
+      ],
       "from_region": "L02_Reg_Lower",
       "to_region": "L02_Reg_UpperPreGate",
       "allow_descend_from_top": true,
       "mechanism_id": "L02_StairRecv",
-      "input_plate_ids": ["L02_P_HOLD"],
+      "input_plate_ids": [
+        "L02_P_HOLD"
+      ],
       "condition_mode": "AllActive"
     }
   ],
@@ -221,11 +247,22 @@
       "block_id": "L02_C_Crate",
       "label": "L02_C_Crate",
       "group": "Circle",
-      "center": [-450.0, 0.0, 50.0],
-      "dimensions": [100.0, 100.0, 100.0],
+      "center": [
+        -450.0,
+        0.0,
+        50.0
+      ],
+      "dimensions": [
+        100.0,
+        100.0,
+        100.0
+      ],
       "can_lock": false,
       "allowed_lock_properties": [],
-      "anchors": ["L02_Anchor_CrateStart", "L02_Anchor_HoldPlate"]
+      "anchors": [
+        "L02_Anchor_CrateStart",
+        "L02_Anchor_HoldPlate"
+      ]
     }
   ],
   "plates": [
@@ -233,24 +270,50 @@
       "plate_id": "L02_P_HOLD",
       "label": "L02_P_HOLD",
       "mode": "Hold",
-      "surface_pos": [300.0, 0.0, 0.0],
-      "dimensions": [120.0, 100.0, 16.0]
+      "surface_pos": [
+        300.0,
+        0.0,
+        0.0
+      ],
+      "dimensions": [
+        120.0,
+        100.0,
+        16.0
+      ]
     },
     {
       "plate_id": "L02_P_LATCH",
       "label": "L02_P_LATCH",
       "mode": "Latch",
-      "surface_pos": [0.0, 0.0, 400.0],
-      "dimensions": [120.0, 100.0, 16.0]
+      "surface_pos": [
+        0.0,
+        0.0,
+        400.0
+      ],
+      "dimensions": [
+        120.0,
+        100.0,
+        16.0
+      ]
     }
   ],
   "gates": [
     {
       "gate_id": "L02_Gate_Exit",
       "label": "L02_Gate_Exit",
-      "leaf_center": [750.0, 0.0, 520.0],
-      "dimensions": [40.0, 180.0, 240.0],
-      "input_plate_ids": ["L02_P_LATCH"],
+      "leaf_center": [
+        750.0,
+        0.0,
+        520.0
+      ],
+      "dimensions": [
+        40.0,
+        180.0,
+        240.0
+      ],
+      "input_plate_ids": [
+        "L02_P_LATCH"
+      ],
       "condition_mode": "AllActive",
       "invert_output": false,
       "start_open": false
@@ -261,19 +324,39 @@
     {
       "label": "L02_Tutorial_GreenPushPull",
       "tutorial_id": "Tut_GreenPushPull",
-      "position": [-680.0, 0.0, 90.0],
-      "extent": [80.0, 100.0, 110.0]
+      "position": [
+        -680.0,
+        0.0,
+        90.0
+      ],
+      "extent": [
+        80.0,
+        100.0,
+        110.0
+      ]
     },
     {
       "label": "L02_Tutorial_PlatesAndGates",
       "tutorial_id": "Tut_PressurePlatesAndGates",
-      "position": [80.0, 0.0, 90.0],
-      "extent": [80.0, 100.0, 110.0]
+      "position": [
+        80.0,
+        0.0,
+        90.0
+      ],
+      "extent": [
+        80.0,
+        100.0,
+        110.0
+      ]
     }
   ],
   "exit": {
     "label": "L02_Exit",
-    "position": [1050.0, 0.0, 400.0],
+    "position": [
+      1050.0,
+      0.0,
+      400.0
+    ],
     "next_map_name": "L_Level03",
     "require_grounded": true,
     "completion_bonus_points": 1
@@ -333,32 +416,72 @@
     {
       "type": "pillar",
       "label": "L02_Decor_Pillar_1",
-      "position": [-1150.0, -135.0, 380.0],
-      "scale": [1.0, 1.0, 1.9]
+      "position": [
+        -1150.0,
+        -135.0,
+        380.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.9
+      ]
     },
     {
       "type": "pillar",
       "label": "L02_Decor_Pillar_2",
-      "position": [0.0, -135.0, 180.0],
-      "scale": [1.0, 1.0, 0.9]
+      "position": [
+        0.0,
+        -135.0,
+        180.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        0.9
+      ]
     },
     {
       "type": "pillar",
       "label": "L02_Decor_Pillar_3",
-      "position": [1150.0, -135.0, 380.0],
-      "scale": [1.0, 1.0, 1.9]
+      "position": [
+        1150.0,
+        -135.0,
+        380.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.9
+      ]
     },
     {
       "type": "archway",
       "label": "L02_Decor_EntryArch",
-      "position": [-1000.0, -110.0, 150.0],
-      "scale": [1.0, 1.0, 1.0]
+      "position": [
+        -1000.0,
+        -110.0,
+        150.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
     },
     {
       "type": "archway",
       "label": "L02_Decor_ExitArch",
-      "position": [1050.0, -110.0, 550.0],
-      "scale": [1.0, 1.0, 1.0]
+      "position": [
+        1050.0,
+        -110.0,
+        550.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
     },
     {
       "type": "ledge_moulding",
@@ -387,10 +510,18 @@
     {
       "name": "intended_direct",
       "category": "Direct",
-      "entry_tuple": ["Blue", "Red", "Neutral"],
+      "entry_tuple": [
+        "Blue",
+        "Red",
+        "Neutral"
+      ],
       "entry_points": 10,
       "expected_cost": 1,
-      "expected_exit_tuple": ["Blue", "Red", "Green"],
+      "expected_exit_tuple": [
+        "Blue",
+        "Red",
+        "Green"
+      ],
       "steps": [
         {
           "action": "walk_to",
@@ -404,7 +535,11 @@
           "target_property": "Green",
           "from_x": -560.0,
           "from_z": 92.0,
-          "aim_point": [-490.0, 0.0, 50.0]
+          "aim_point": [
+            -490.0,
+            0.0,
+            50.0
+          ]
         },
         {
           "action": "grab_green",
