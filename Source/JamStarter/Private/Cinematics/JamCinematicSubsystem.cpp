@@ -974,16 +974,25 @@ void UJamCinematicSubsystem::UpdateEndingTimeline(float Elapsed, float DeltaSeco
 		if (Elapsed < 7.5f)
 		{
 			const float Alpha = FMath::SmoothStep(0.0f, 7.5f, Elapsed);
-			const FVector CamPos = FMath::Lerp(CachedBotStartLocation + FVector(210.0f, 440.0f, 70.0f), CachedBotEndLocation + FVector(165.0f, 560.0f, 95.0f), Alpha);
-			const FVector LookAt = CurrentBot + FVector(35.0f, 0.0f, 42.0f);
+			const FVector CamPos = FMath::Lerp(CachedBotStartLocation + FVector(210.0f, 440.0f, 70.0f), CachedBotEndLocation + FVector(140.0f, 520.0f, 95.0f), Alpha);
+			const FVector LookAt = CurrentBot + FVector(35.0f, 0.0f, 48.0f);
 			ActiveDirector->SetCameraPose(CamPos, UKismetMathLibrary::FindLookAtRotation(CamPos, LookAt), FMath::Lerp(41.0f, 43.0f, Alpha));
 		}
 		else
 		{
+			// Slowly orbit behind the robot (-X) to frame him against the colossal monument ahead (+X)
 			const float Alpha = FMath::SmoothStep(7.5f, 19.5f, FMath::Min(Elapsed, 19.5f));
-			const FVector CamPos = FMath::Lerp(CachedBotEndLocation + FVector(165.0f, 560.0f, 95.0f), CachedBotEndLocation + FVector(480.0f, 3450.0f, 680.0f), Alpha);
-			const FVector LookAt = FMath::Lerp(CachedBotEndLocation + FVector(35.0f, 0.0f, 42.0f), CachedBotEndLocation + FVector(820.0f, -200.0f, 360.0f), Alpha);
-			ActiveDirector->SetCameraPose(CamPos, UKismetMathLibrary::FindLookAtRotation(CamPos, LookAt), FMath::Lerp(43.0f, 52.0f, Alpha));
+			const FVector StartPos = CachedBotEndLocation + FVector(140.0f, 520.0f, 95.0f);
+			const FVector MidArcPos = CachedBotEndLocation + FVector(-220.0f, 380.0f, 145.0f);
+			const FVector EndPos = CachedBotEndLocation + FVector(-360.0f, 125.0f, 125.0f);
+			const FVector P01 = FMath::Lerp(StartPos, MidArcPos, Alpha);
+			const FVector P12 = FMath::Lerp(MidArcPos, EndPos, Alpha);
+			const FVector CamPos = FMath::Lerp(P01, P12, Alpha);
+
+			const FVector StartLook = CachedBotEndLocation + FVector(35.0f, 0.0f, 48.0f);
+			const FVector EndLook = CachedBotEndLocation + FVector(3600.0f, -60.0f, 380.0f);
+			const FVector LookAt = FMath::Lerp(StartLook, EndLook, Alpha);
+			ActiveDirector->SetCameraPose(CamPos, UKismetMathLibrary::FindLookAtRotation(CamPos, LookAt), FMath::Lerp(43.0f, 56.0f, Alpha));
 		}
 	}
 }
@@ -1068,9 +1077,9 @@ void UJamCinematicSubsystem::CompleteActiveCinematic(bool bWasSkipped)
 		// Keep resting scenic camera view target intact while Journey Summary opens on top!
 		if (ActiveDirector)
 		{
-			const FVector FinalCamPos = CachedBotEndLocation + FVector(480.0f, 3450.0f, 680.0f);
-			const FVector FinalLookAt = CachedBotEndLocation + FVector(820.0f, -200.0f, 360.0f);
-			ActiveDirector->SetCameraPose(FinalCamPos, UKismetMathLibrary::FindLookAtRotation(FinalCamPos, FinalLookAt), 52.0f);
+			const FVector FinalCamPos = CachedBotEndLocation + FVector(-360.0f, 125.0f, 125.0f);
+			const FVector FinalLookAt = CachedBotEndLocation + FVector(3600.0f, -60.0f, 380.0f);
+			ActiveDirector->SetCameraPose(FinalCamPos, UKismetMathLibrary::FindLookAtRotation(FinalCamPos, FinalLookAt), 56.0f);
 		}
 
 		ActiveKind = EJamCinematicKind::None;
