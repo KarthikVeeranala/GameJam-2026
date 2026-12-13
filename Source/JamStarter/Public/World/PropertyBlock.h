@@ -169,6 +169,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Puzzle Block|Audio")
 	TObjectPtr<USoundBase> DestroySound;
 
+	UPROPERTY(Transient)
+	TObjectPtr<USoundBase> ImpactSound;
+
 	/** Enables vertical 2.5D gravity when this block is Green and unsupported. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Puzzle Block|Physics")
 	bool bSimulateGravityWhenGreen = true;

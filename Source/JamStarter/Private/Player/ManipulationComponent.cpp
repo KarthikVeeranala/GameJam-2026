@@ -862,6 +862,7 @@ bool UManipulationComponent::TryGrabBlock(APropertyBlock* Block)
 	OwnerChar->SetActorRotation(FacingRot, ETeleportType::TeleportPhysics);
 
 	HeldBlock = Block;
+	GrabTravelSpeed = 0.0f;
 	bHoldingInWallStairwell = false;
 	SlideSoundDistanceAccum = 0.0f;
 	Block->SetHeldByPlayer(true);
@@ -1412,7 +1413,15 @@ bool UManipulationComponent::MoveAttachedBlockAndPlayerHorizontally(float AxisIn
 
 	const float Speed = MoveComp->MaxWalkSpeed * PushPullSpeedScale;
 	const float DesiredDeltaX = FMath::Clamp(AxisInput, -1.0f, 1.0f) * Speed * DeltaSeconds;
-	return MovePlayerAndHeldBlockByDeltaX(DesiredDeltaX);
+	// Sample only the collision-approved displacement. Snaps, retries and other
+	// teleports outside this move never enter the animation or step cadence.
+	const double BeforeX = OwnerChar->GetActorLocation().X;
+	const bool bMoved = MovePlayerAndHeldBlockByDeltaX(DesiredDeltaX);
+	const double Travel = OwnerChar->GetActorLocation().X - BeforeX;
+	GrabTravelFrame = GFrameCounter;
+	GrabTravelSpeed = bMoved && DeltaSeconds > SMALL_NUMBER && FMath::Abs(Travel) <= FMath::Abs(DesiredDeltaX) + 0.1f
+		? static_cast<float>(Travel / DeltaSeconds) : 0.0f;
+	return bMoved;
 }
 
 void UManipulationComponent::GetAllGreenBlockCandidates(TArray<APropertyBlock*>& OutBlocks) const

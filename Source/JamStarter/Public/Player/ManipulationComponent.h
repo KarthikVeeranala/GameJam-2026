@@ -219,6 +219,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Manipulation|Grab")
 	bool IsHoldingBlock() const { return HeldBlock.IsValid(); }
 
+	// Cosmetic sample only. Input runs before the character and mesh ticks.
+	float GetGrabTravelSpeed() const { return IsHoldingBlock() && GrabTravelFrame == GFrameCounter ? GrabTravelSpeed : 0.0f; }
+
 	/** Returns the closest alive, platform-supported Green block currently in physical side-contact range (or nullptr if none). */
 	UFUNCTION(BlueprintPure, Category = "Manipulation|Grab")
 	APropertyBlock* GetAdjacentGrabbableBlock() const;
@@ -308,6 +311,8 @@ private:
 	bool bIsTearingDown = false;
 	float LastTargetDistance = 0.0f;
 	float SlideSoundDistanceAccum = 0.0f;
+	float GrabTravelSpeed = 0.0f;
+	uint64 GrabTravelFrame = 0;
 	double LastSlideSoundTime = -10.0;
 	double LastLaserHumTime = -10.0;
 	uint64 LastExplicitTargetingFrame = 0;

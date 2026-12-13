@@ -65,7 +65,17 @@ void FJamCapsuleBotAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, f
 	}
 
 	// Advance locomotion time
-	if (LocomotionBlendSpace && LocomotionBlendSpace->GetSamplesFromBlendInput(FVector(HorizontalSpeed, 0.0f, 0.0f), BlendSampleCache, CachedTriangulationIndex, true))
+	if (bIsHoldingBlock && WalkAnim && IdleAnim && !bIsTraversingWallStairwell)
+	{
+		// Sample the in-place walk explicitly so the brace only affects the upper body.
+		const bool bStep = bIsPushingBlock || bIsPullingBlock;
+		const float Length = bStep ? WalkAnim->GetPlayLength() : IdleAnim->GetPlayLength();
+		const float Rate = bStep ? HorizontalSpeed / 220.0f * (bIsPullingBlock ? -1.0f : 1.0f) : 1.0f;
+		const float Cycle = FMath::Max(0.1f, Length);
+		LocomotionTime = FMath::Fmod(LocomotionTime + ClampedDt * Rate, Cycle);
+		if (LocomotionTime < 0.0f) LocomotionTime += Cycle;
+	}
+	else if (LocomotionBlendSpace && LocomotionBlendSpace->GetSamplesFromBlendInput(FVector(HorizontalSpeed, 0.0f, 0.0f), BlendSampleCache, CachedTriangulationIndex, true))
 	{
 		const float CycleLen = FMath::Max(0.1f, LocomotionBlendSpace->GetAnimationLengthFromSampleData(BlendSampleCache));
 		LocomotionTime = FMath::Fmod(LocomotionTime + ClampedDt * RateScale, CycleLen);
@@ -132,7 +142,12 @@ bool FJamCapsuleBotAnimInstanceProxy::Evaluate(FPoseContext& Output)
 	}
 
 	// 1. Evaluate ground locomotion pose (BlendSpace1D preferred, Idle/Walk/Run fallback)
-	if (LocomotionBlendSpace && BlendSampleCache.Num() > 0)
+	if (bIsHoldingBlock && WalkAnim && IdleAnim && !bIsTraversingWallStairwell)
+	{
+		const UAnimSequence* Pose = (bIsPushingBlock || bIsPullingBlock) ? WalkAnim.Get() : IdleAnim.Get();
+		Pose->GetAnimationPose(OutPoseData, FAnimExtractContext(static_cast<double>(LocomotionTime), false));
+	}
+	else if (LocomotionBlendSpace && BlendSampleCache.Num() > 0)
 	{
 		LocomotionBlendSpace->GetAnimationPose(BlendSampleCache, FAnimExtractContext(static_cast<double>(LocomotionTime), false), OutPoseData);
 	}
@@ -342,6 +357,12 @@ void UJamCapsuleBotAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		if (const APropertyBlock* Held = Manip->GetHeldBlock())
 		{
 			bIsHoldingBlock = true;
+			if (!bIsTraversingWallStairwell)
+			{
+				SignedVelocityX = Manip->GetGrabTravelSpeed();
+				HorizontalSpeed = FMath::Abs(SignedVelocityX);
+				bIsMoving = HorizontalSpeed > 8.0f;
+			}
 			const float DeltaX = Held->GetActorLocation().X - PuzzleChar->GetActorLocation().X;
 			if (FMath::Abs(DeltaX) > 1.0f)
 			{

@@ -46,7 +46,7 @@ void UJamMusicSubsystem::Deinitialize()
 	{
 		Comp->Stop();
 	}
-	ActiveMusicComponent.Reset();
+	ActiveMusicComponent = nullptr;
 	CurrentSection = EJamMusicSection::None;
 
 	Super::Deinitialize();
@@ -76,6 +76,10 @@ void UJamMusicSubsystem::LoadAudioCatalog()
 	SFXSoundClass = LoadObject<USoundClass>(nullptr, TEXT("/Game/Audio/Mix/SC_SFX.SC_SFX"));
 	AmbienceSoundClass = LoadObject<USoundClass>(nullptr, TEXT("/Game/Audio/Mix/SC_Ambience.SC_Ambience"));
 	UISoundClass = LoadObject<USoundClass>(nullptr, TEXT("/Game/Audio/Mix/SC_UI.SC_UI"));
+	if (UISoundClass)
+	{
+		UISoundClass->Properties.bIsUISound = true;
+	}
 }
 
 USoundBase* UJamMusicSubsystem::GetSoundForSection(EJamMusicSection Section) const
@@ -107,7 +111,7 @@ void UJamMusicSubsystem::EnsureSoundMixActive(const UWorld* World)
 
 float UJamMusicSubsystem::ResolveTargetMusicVolume() const
 {
-	return FMath::Clamp(CachedMusicVolume * ActiveDuckScale, 0.0f, 1.5f);
+	return FMath::Clamp(ActiveDuckScale, 0.0f, 1.5f);
 }
 
 void UJamMusicSubsystem::TransitionToSection(EJamMusicSection TargetSection, float CrossfadeSeconds)
@@ -139,7 +143,7 @@ void UJamMusicSubsystem::TransitionToSection(EJamMusicSection TargetSection, flo
 	if (IsValid(ExistingComp))
 	{
 		ExistingComp->FadeOut(FadeTime, 0.0f);
-		ActiveMusicComponent.Reset();
+		ActiveMusicComponent = nullptr;
 	}
 
 	UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
@@ -151,10 +155,10 @@ void UJamMusicSubsystem::TransitionToSection(EJamMusicSection TargetSection, flo
 
 	EnsureSoundMixActive(World);
 
-	UAudioComponent* NewComp = UGameplayStatics::SpawnSound2D(
+	UAudioComponent* NewComp = UGameplayStatics::CreateSound2D(
 		World,
 		NextTrack,
-		ResolveTargetMusicVolume(),
+		1.0f,
 		1.0f,
 		0.0f,
 		nullptr,
@@ -162,7 +166,9 @@ void UJamMusicSubsystem::TransitionToSection(EJamMusicSection TargetSection, flo
 		false);
 	if (NewComp)
 	{
-		NewComp->bIsUISound = false;
+		// Keep the persistent 2D component independent of the departing world.
+		NewComp->bIsUISound = true;
+		NewComp->bIgnoreForFlushing = true;
 		NewComp->FadeIn(FadeTime, ResolveTargetMusicVolume());
 		ActiveMusicComponent = NewComp;
 	}
@@ -182,7 +188,7 @@ void UJamMusicSubsystem::StopMusic(float FadeOutSeconds)
 			Existing->Stop();
 		}
 	}
-	ActiveMusicComponent.Reset();
+	ActiveMusicComponent = nullptr;
 }
 
 void UJamMusicSubsystem::SetMusicDucked(bool bDucked, float DuckScale, float FadeSeconds)
@@ -241,6 +247,8 @@ void UJamMusicSubsystem::ApplyVolumeMix(float MusicVol, float SFXVol, float Ambi
 
 void UJamMusicSubsystem::HandleMusicSectionRequested(EJamMusicSection Section, float CrossfadeSeconds)
 {
+	// World travel can flush class overrides even if the same song continues.
+	ApplyVolumeMix(CachedMusicVolume, CachedSFXVolume, CachedAmbienceVolume, CachedUIVolume);
 	TransitionToSection(Section, CrossfadeSeconds);
 }
 

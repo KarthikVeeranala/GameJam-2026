@@ -1310,7 +1310,7 @@ public:
 						const uint8 Mask = Manip->GetAllowedPropertiesMask();
 						Test->TestTrue(TEXT("[StageE] All 3 properties unlocked in L_Level02"),
 							(Mask & JamPuzzleUtils::AllPropertiesMask) == JamPuzzleUtils::AllPropertiesMask);
-						Char->SetActorLocation(FVector(CL.X - 180.0f, 0.0f, CL.Z), false, nullptr, ETeleportType::TeleportPhysics);
+						Char->SetActorLocation(FVector(CL.X - 180.0f, 0.0f, CL.Z - CircleBlock->GetBlockDimensions().Z * 0.5f + 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
 						++ActionTicks;
 					}
 					Manip->SelectProperty(EPuzzleProperty::Green);
@@ -1320,7 +1320,7 @@ public:
 				{
 					if (CircleBlock && Manip->ConfirmManipulation())
 					{
-						Char->SetActorLocation(FVector(CircleBlock->GetActorLocation().X - CircleBlock->GetBlockDimensions().X * 0.5f - 52.0f, 0.0f, CircleBlock->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+						Char->SetActorLocation(FVector(CircleBlock->GetActorLocation().X - CircleBlock->GetBlockDimensions().X * 0.5f - 52.0f, 0.0f, CircleBlock->GetActorLocation().Z - CircleBlock->GetBlockDimensions().Z * 0.5f + 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
 						Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
 						Manip->Interact();
 					}
@@ -1332,7 +1332,19 @@ public:
 			if (SubStep == 1)
 			{
 				++ActionTicks;
-				Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
+				const FString CaptureDir = FPlatformMisc::GetEnvironmentVariable(TEXT("JAM_STAGEF_DIR"));
+				Manip->MoveAttachedBlockAndPlayerHorizontally(1.0f, World->GetDeltaSeconds());
+				if (!CaptureDir.IsEmpty() && ActionTicks <= 42)
+				{
+					if (ActionTicks % 3 == 0)
+					{
+						FScreenshotRequest::RequestScreenshot(FPaths::Combine(CaptureDir,
+							FString::Printf(TEXT("stride_push_%02d.png"), ActionTicks)), false, false);
+						UE_LOG(LogTemp, Display, TEXT("JamStride push x=%.2f speed=%.2f frame_ms=%.2f"),
+							Char->GetActorLocation().X, Manip->GetGrabTravelSpeed(), 1000.0f * World->GetDeltaSeconds());
+					}
+					return false;
+				}
 				if (ActionTicks < 6) return false;
 				if (CaptureUIOrWorld(World, TEXT("20_green_push_L02.png"), 3, 7))
 				{
@@ -1344,7 +1356,19 @@ public:
 			if (SubStep == 2)
 			{
 				++ActionTicks;
-				Char->AddMovementInput(FVector(-1.0f, 0.0f, 0.0f), 1.0f);
+				const FString CaptureDir = FPlatformMisc::GetEnvironmentVariable(TEXT("JAM_STAGEF_DIR"));
+				Manip->MoveAttachedBlockAndPlayerHorizontally(-1.0f, World->GetDeltaSeconds());
+				if (!CaptureDir.IsEmpty() && ActionTicks <= 42)
+				{
+					if (ActionTicks % 3 == 0)
+					{
+						FScreenshotRequest::RequestScreenshot(FPaths::Combine(CaptureDir,
+							FString::Printf(TEXT("stride_pull_%02d.png"), ActionTicks)), false, false);
+						UE_LOG(LogTemp, Display, TEXT("JamStride pull x=%.2f speed=%.2f frame_ms=%.2f"),
+							Char->GetActorLocation().X, Manip->GetGrabTravelSpeed(), 1000.0f * World->GetDeltaSeconds());
+					}
+					return false;
+				}
 				if (ActionTicks < 6) return false;
 				if (CaptureUIOrWorld(World, TEXT("21_green_pull_L02.png"), 3, 7))
 				{

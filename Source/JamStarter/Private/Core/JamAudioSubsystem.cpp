@@ -5,12 +5,14 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "Sound/SoundClass.h"
 #include "World/RoomManager.h"
 
 void UJamAudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	ResetDiagnostics();
+	UIClass = LoadObject<USoundClass>(nullptr, TEXT("/Game/Audio/Mix/SC_UI.SC_UI"));
 }
 
 void UJamAudioSubsystem::Deinitialize()
@@ -50,6 +52,7 @@ void UJamAudioSubsystem::RecordPlayback(FName EventTag, const USoundBase* Sound,
 	Rec.bIs2D = bIs2D;
 	Rec.bWasActuallyStarted = bStarted;
 	RecentPlaybackRecords.Add(Rec);
+	UE_LOG(LogTemp, Verbose, TEXT("JamAudio %s wave=%s submitted=%d"), *EventTag.ToString(), *Rec.SoundAssetName.ToString(), bStarted);
 }
 
 void UJamAudioSubsystem::EnsureChamberAmbient(USoundBase* AmbientSound, float VolumeMultiplier)
@@ -69,7 +72,7 @@ void UJamAudioSubsystem::EnsureChamberAmbient(USoundBase* AmbientSound, float Vo
 	if (IsValid(ExistingComp) && CurrentAmbientSound.Get() != AmbientSound)
 	{
 		ExistingComp->Stop();
-		ActiveAmbientComponent.Reset();
+		ActiveAmbientComponent = nullptr;
 	}
 
 	UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
@@ -92,6 +95,7 @@ void UJamAudioSubsystem::EnsureChamberAmbient(USoundBase* AmbientSound, float Vo
 		if (Spawned)
 		{
 			Spawned->bIsUISound = false;
+			Spawned->bIgnoreForFlushing = true;
 			ActiveAmbientComponent = Spawned;
 			bStartedAudio = true;
 		}
@@ -106,7 +110,7 @@ void UJamAudioSubsystem::StopChamberAmbient()
 	{
 		ExistingComp->Stop();
 	}
-	ActiveAmbientComponent.Reset();
+	ActiveAmbientComponent = nullptr;
 	CurrentAmbientSound.Reset();
 	bAmbientRequested = false;
 }
@@ -122,15 +126,20 @@ void UJamAudioSubsystem::Play2DSound(const UObject* WorldContext, USoundBase* So
 	bool bStarted = false;
 	if (CanEmitAudioInWorld(World))
 	{
-		if (bPersistAcrossLevelTransition)
+		// Configure before Play so a pause in the same frame cannot swallow a result.
+		const bool bModal = EventTag == TEXT("RoomClear") || EventTag == TEXT("RoomFail")
+			|| EventTag == TEXT("CampaignClear") || EventTag == TEXT("TutorialOpen")
+			|| EventTag == TEXT("TutorialDismiss") || EventTag == TEXT("SelectProperty");
+		if (EventTag == TEXT("CampaignClear")) PitchMultiplier *= 0.81f;
+		if (EventTag == TEXT("TutorialDismiss")) PitchMultiplier *= 0.78f;
+		if (EventTag == TEXT("PropertyUnlock")) PitchMultiplier *= 1.24f;
+		if (UAudioComponent* Cue = UGameplayStatics::CreateSound2D(World, Sound, VolumeMultiplier, PitchMultiplier,
+			0.0f, nullptr, bPersistAcrossLevelTransition, true))
 		{
-			UAudioComponent* Spawned = UGameplayStatics::SpawnSound2D(World, Sound, VolumeMultiplier, PitchMultiplier, 0.0f, nullptr, true, true);
-			bStarted = (Spawned != nullptr);
-		}
-		else
-		{
-			UGameplayStatics::PlaySound2D(World, Sound, VolumeMultiplier, PitchMultiplier);
-			bStarted = true;
+			Cue->bIsUISound = true;
+			if (bModal && UIClass) Cue->SoundClassOverride = UIClass;
+			Cue->Play();
+			bStarted = Cue->IsPlaying();
 		}
 	}
 

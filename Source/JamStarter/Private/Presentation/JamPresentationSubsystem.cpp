@@ -767,7 +767,6 @@ void UJamPresentationSubsystem::ApplyAndSaveSettings(
 	{
 		ApplyDisplaySettingsToEngine();
 	}
-	OnSettingsApplied.Broadcast(CachedSettingsSave);
 }
 
 void UJamPresentationSubsystem::ResetSettingsToDefaults(bool bApplyDisplaySettings)
@@ -777,8 +776,10 @@ void UJamPresentationSubsystem::ResetSettingsToDefaults(bool bApplyDisplaySettin
 
 void UJamPresentationSubsystem::ApplyVolumeSettingsToAudioSubsystem()
 {
-	// Volume channels will route through UJamAudioSubsystem mixing controls in P6.
-	// Keeping the call here ensures settings immediately update live playback once P6 hooks are active.
+	if (CachedSettingsSave)
+	{
+		OnSettingsApplied.Broadcast(CachedSettingsSave);
+	}
 }
 
 void UJamPresentationSubsystem::ApplyDisplaySettingsToEngine()

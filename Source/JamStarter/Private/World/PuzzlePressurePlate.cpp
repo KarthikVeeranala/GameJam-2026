@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Core/JamAudioSubsystem.h"
+#include "Sound/SoundBase.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
@@ -98,6 +99,10 @@ void APuzzlePressurePlate::OnConstruction(const FTransform& Transform)
 void APuzzlePressurePlate::BeginPlay()
 {
 	Super::BeginPlay();
+	if (!ActivationSound || ActivationSound->GetFName() == TEXT("SFX_InteractPrompt"))
+		ActivationSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_Green_Grab.SFX_Green_Grab"));
+	if (!DeactivationSound)
+		DeactivationSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_Green_Release.SFX_Green_Release"));
 
 	if (OccupancySensorBox)
 	{
@@ -172,6 +177,10 @@ void APuzzlePressurePlate::Tick(float DeltaSeconds)
 				}
 				UpdateVisuals();
 				BroadcastStateChanged();
+				if (UJamAudioSubsystem* Audio = UJamAudioSubsystem::Get(this))
+				{
+					Audio->PlayWorldSound(this, DeactivationSound, GetActorLocation(), TEXT("PlateDeactivate"), 0.74f, 1.32f);
+				}
 				OnTimedPlateExpired.Broadcast(this);
 			}
 			else
@@ -478,7 +487,7 @@ void APuzzlePressurePlate::EvaluatePlateState(bool bBroadcastIfChanged, bool bIn
 		{
 			if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
 			{
-				AudioSub->PlayWorldSound(this, ActivationSound, GetActorLocation(), TEXT("PlateActivate"));
+				AudioSub->PlayWorldSound(this, ActivationSound, GetActorLocation(), TEXT("PlateActivate"), 0.86f, 0.82f);
 			}
 			else if (!IsRunningCommandlet())
 			{
@@ -489,7 +498,7 @@ void APuzzlePressurePlate::EvaluatePlateState(bool bBroadcastIfChanged, bool bIn
 		{
 			if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
 			{
-				AudioSub->PlayWorldSound(this, DeactivationSound, GetActorLocation(), TEXT("PlateDeactivate"));
+				AudioSub->PlayWorldSound(this, DeactivationSound, GetActorLocation(), TEXT("PlateDeactivate"), 0.74f, 1.32f);
 			}
 			else if (!IsRunningCommandlet())
 			{

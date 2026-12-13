@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Core/JamAudioSubsystem.h"
+#include "Sound/SoundBase.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -89,6 +90,10 @@ void AMechanicalGateActor::OnConstruction(const FTransform& Transform)
 void AMechanicalGateActor::BeginPlay()
 {
 	Super::BeginPlay();
+	if (!OpenSound || OpenSound->GetFName() == TEXT("SFX_Green_Slide"))
+		OpenSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_WallStairwell.SFX_WallStairwell"));
+	if (!CloseSound || CloseSound->GetFName() == TEXT("SFX_Green_Slide"))
+		CloseSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_Green_Release.SFX_Green_Release"));
 
 	if (MechanismReceiver)
 	{
@@ -247,17 +252,6 @@ void AMechanicalGateActor::HandleMechanismActivationChanged(bool bIsActivated)
 
 	if (bDesiredOpen)
 	{
-		if (OpenSound)
-		{
-			if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
-			{
-				AudioSub->PlayWorldSound(this, OpenSound, GetActorLocation(), TEXT("GateOpen"), 0.8f);
-			}
-			else if (!IsRunningCommandlet())
-			{
-				UGameplayStatics::PlaySoundAtLocation(this, OpenSound, GetActorLocation(), 0.8f);
-			}
-		}
 		if (OpenCloseSpeed <= 0.0f)
 		{
 			CurrentLiftZ = OpenLiftHeight;
@@ -280,34 +274,12 @@ void AMechanicalGateActor::HandleMechanismActivationChanged(bool bIsActivated)
 		}
 		else if (OpenCloseSpeed <= 0.0f)
 		{
-			if (CloseSound)
-			{
-				if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
-				{
-					AudioSub->PlayWorldSound(this, CloseSound, GetActorLocation(), TEXT("GateClose"), 0.8f);
-				}
-				else if (!IsRunningCommandlet())
-				{
-					UGameplayStatics::PlaySoundAtLocation(this, CloseSound, GetActorLocation(), 0.8f);
-				}
-			}
 			CurrentLiftZ = 0.0f;
 			SetGateState(EMechanismGateState::Closed);
 			SetActorTickEnabled(false);
 		}
 		else
 		{
-			if (CloseSound)
-			{
-				if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
-				{
-					AudioSub->PlayWorldSound(this, CloseSound, GetActorLocation(), TEXT("GateClose"), 0.8f);
-				}
-				else if (!IsRunningCommandlet())
-				{
-					UGameplayStatics::PlaySoundAtLocation(this, CloseSound, GetActorLocation(), 0.8f);
-				}
-			}
 			SetGateState(EMechanismGateState::Closing);
 			SetActorTickEnabled(true);
 		}
@@ -343,6 +315,20 @@ void AMechanicalGateActor::SetGateState(EMechanismGateState NewState)
 {
 	if (GateState != NewState)
 	{
+		// Signal actual travel, including a previously blocked closure. A terminal
+		// state following a moving state must not play the cue a second time.
+		const bool bOpening = NewState == EMechanismGateState::Opening ||
+			(NewState == EMechanismGateState::Open && GateState != EMechanismGateState::Opening);
+		const bool bClosing = NewState == EMechanismGateState::Closing ||
+			(NewState == EMechanismGateState::Closed && GateState != EMechanismGateState::Closing);
+		if (bOpening || bClosing)
+		{
+			if (UJamAudioSubsystem* Audio = UJamAudioSubsystem::Get(this))
+			{
+				Audio->PlayWorldSound(this, bOpening ? OpenSound.Get() : CloseSound.Get(), GetActorLocation(),
+					bOpening ? TEXT("GateOpen") : TEXT("GateClose"), 0.94f, bOpening ? 0.64f : 0.55f);
+			}
+		}
 		GateState = NewState;
 		OnGateStateChanged.Broadcast(this, GateState);
 	}

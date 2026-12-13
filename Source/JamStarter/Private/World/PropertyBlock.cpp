@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Core/JamAudioSubsystem.h"
+#include "Sound/SoundBase.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
@@ -123,6 +124,9 @@ void APropertyBlock::OnConstruction(const FTransform& Transform)
 void APropertyBlock::BeginPlay()
 {
 	Super::BeginPlay();
+	if (!LockConfirmSound)
+		LockConfirmSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_Confirm_Blue.SFX_Confirm_Blue"));
+	ImpactSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_Land.SFX_Land"));
 
 	if (RedTopTrigger)
 	{
@@ -251,7 +255,7 @@ bool APropertyBlock::ApplyProperty(EPuzzleProperty NewProperty, bool bFromPlayer
 		{
 			if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
 			{
-				AudioSub->PlayWorldSound(this, LockConfirmSound, GetActorLocation(), TEXT("BlockLock"));
+				AudioSub->PlayWorldSound(this, LockConfirmSound, GetActorLocation(), TEXT("PropertyLock"), 0.9f, 0.73f);
 			}
 			else if (!IsRunningCommandlet())
 			{
@@ -957,6 +961,14 @@ void APropertyBlock::Tick(float DeltaSeconds)
 
 		if (bBalancedHere)
 		{
+			if (bWasFalling && VerticalVelocityZ < -100.0f && ImpactSound)
+			{
+				if (UJamAudioSubsystem* Audio = UJamAudioSubsystem::Get(this))
+				{
+					Audio->PlayWorldSound(this, ImpactSound, CandidateLandLoc, TEXT("BlockImpact"),
+						FMath::Clamp(-VerticalVelocityZ / 540.0f, 0.38f, 1.0f), 0.62f);
+				}
+			}
 			VerticalVelocityZ = 0.0f;
 			bIsFallingUnderGravity = false;
 			if (bWasFalling)

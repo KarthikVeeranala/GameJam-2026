@@ -96,7 +96,7 @@ private:
 	TObjectPtr<USoundClass> UISoundClass;
 
 	UPROPERTY(Transient)
-	TWeakObjectPtr<UAudioComponent> ActiveMusicComponent;
+	TObjectPtr<UAudioComponent> ActiveMusicComponent;
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<UJamPresentationSubsystem> BoundPresSubsystem;

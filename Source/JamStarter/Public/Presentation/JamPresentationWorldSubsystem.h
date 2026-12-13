@@ -49,7 +49,7 @@ public:
  * - Binds SK_CapsuleBot + ABP_CapsuleBot to AJamPuzzleCharacter's non-colliding SkeletalMeshComponent
  *   and hides the placeholder cylinder without altering capsule dimensions, physics, or movement.
  * - Updates cosmetic mesh facing yaw smoothly toward movement / held Green blocks.
- * - Dispatches cosmetic Niagara VFX and deduplicated property/lock/plate audio cues.
+ * - Dispatches cosmetic Niagara VFX. Gameplay actors own mechanism audio.
  */
 UCLASS()
 class JAMSTARTER_API UJamPresentationWorldSubsystem : public UTickableWorldSubsystem
@@ -112,16 +112,10 @@ private:
 	void HandleBlockDestroyed(APropertyBlock* DestroyedBlock);
 
 	UFUNCTION()
-	void HandleBlockLocked(APropertyBlock* LockedBlock, EPuzzleGroup Group, EPuzzleProperty LockedProperty);
-
-	UFUNCTION()
 	void HandleLaserBeamUpdated(FVector StartPoint, FVector EndPoint, bool bHasTarget, bool bTargetValid, EPuzzleProperty ActiveProperty);
 
 	UFUNCTION()
 	void HandleManipulationCommitted(const FManipulationCommittedInfo& CommittedInfo);
-
-	UFUNCTION()
-	void HandlePlateStateChanged(APuzzlePressurePlate* Plate, const FPressurePlateStateInfo& StateInfo);
 
 	static FLinearColor GetLinearColorForProperty(EPuzzleProperty Prop);
 
@@ -161,15 +155,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> ResonancePulseMaterialAsset;
 
-	UPROPERTY(Transient)
-	TObjectPtr<USoundBase> LockConfirmSound;
-
-	UPROPERTY(Transient)
-	TObjectPtr<USoundBase> PropertyUnlockSound;
-
-	UPROPERTY(Transient)
-	TObjectPtr<USoundBase> PlateDeactivateSound;
-
 	bool bCapsuleBotBound = false;
 	float CurrentMeshYaw = -90.0f;
 	bool bHasCachedLaserUpdate = false;
@@ -181,5 +166,4 @@ private:
 	FVector LastVisualLaserStart = FVector::ZeroVector;
 	FVector LastVisualLaserEnd = FVector::ZeroVector;
 	uint64 LastGroupPulseFrame = 0;
-	TMap<FName, bool> PreviousPlateActiveStates;
 };

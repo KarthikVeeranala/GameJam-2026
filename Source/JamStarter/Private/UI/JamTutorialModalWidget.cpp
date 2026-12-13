@@ -200,7 +200,7 @@ void UJamTutorialModalWidget::ShowTutorialDefinition(const FTutorialDefinition& 
 
 	if (bPlayOpenAudio && TutorialOpenSound)
 	{
-		JamUIPresentationHelpers::PlayWidgetUISound(this, TutorialOpenSound);
+		JamUIPresentationHelpers::PlayWidgetUISound(this, TutorialOpenSound, TEXT("TutorialOpen"));
 	}
 
 	FocusInitialButton();
@@ -217,6 +217,6 @@ void UJamTutorialModalWidget::FocusInitialButton()
 void UJamTutorialModalWidget::HandleGotItClicked()
 {
 	USoundBase* DismissSfx = TutorialDismissSound ? TutorialDismissSound.Get() : UIClickSound.Get();
-	JamUIPresentationHelpers::PlayWidgetUISound(this, DismissSfx);
+	JamUIPresentationHelpers::PlayWidgetUISound(this, DismissSfx, TEXT("TutorialDismiss"));
 	OnDismissRequested.Broadcast();
 }

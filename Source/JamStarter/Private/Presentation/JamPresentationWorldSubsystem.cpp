@@ -3,7 +3,6 @@
 #include "Animation/AnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Core/JamAudioSubsystem.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/SkeletalMesh.h"
@@ -18,11 +17,9 @@
 #include "Player/ManipulationComponent.h"
 #include "Presentation/JamCapsuleBotAnimInstance.h"
 #include "Presentation/JamPresentationTypes.h"
-#include "Sound/SoundBase.h"
 #include "UObject/StructOnScope.h"
 #include "UObject/UnrealType.h"
 #include "World/PropertyBlock.h"
-#include "World/PuzzlePressurePlate.h"
 #include "World/RoomExitActor.h"
 
 AJamPresentationVFXBridge::AJamPresentationVFXBridge()
@@ -39,10 +36,6 @@ void UJamPresentationWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	{
 		return;
 	}
-
-	LockConfirmSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_PropertyLock.SFX_PropertyLock"));
-	PropertyUnlockSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_PropertyUnlock.SFX_PropertyUnlock"));
-	PlateDeactivateSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_PlateDeactivate.SFX_PlateDeactivate"));
 
 	CachedCylinderMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	CachedSphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
@@ -62,7 +55,6 @@ void UJamPresentationWorldSubsystem::Deinitialize()
 		if (APropertyBlock* Block = BlockPtr.Get())
 		{
 			Block->OnBlockDestroyed.RemoveDynamic(this, &UJamPresentationWorldSubsystem::HandleBlockDestroyed);
-			Block->OnPropertyLocked.RemoveDynamic(this, &UJamPresentationWorldSubsystem::HandleBlockLocked);
 		}
 	}
 	BoundBlocks.Reset();
@@ -219,7 +211,8 @@ void UJamPresentationWorldSubsystem::SetupCharacterVisuals(AJamPuzzleCharacter* 
 	SkelComp->SetRelativeLocation(FVector(0.0f, 0.0f, -90.0f));
 	// Local +Y is CapsuleBot's face in Interchange glTF import; -90 deg faces +X (right).
 	CurrentMeshYaw = -90.0f;
-	SkelComp->SetRelativeRotation(FRotator(0.0f, CurrentMeshYaw, 0.0f));
+	// A left-side grab also rotates the capsule. Keep the cosmetic facing in world space.
+	SkelComp->SetWorldRotation(FRotator(0.0f, CurrentMeshYaw, 0.0f));
 	SkelComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	SkelComp->SetGenerateOverlapEvents(false);
 	SkelComp->SetVisibility(true, true);
@@ -263,15 +256,7 @@ void UJamPresentationWorldSubsystem::BindWorldGameplayActors(UWorld& World)
 	{
 		APropertyBlock* Block = *It;
 		Block->OnBlockDestroyed.AddUniqueDynamic(this, &UJamPresentationWorldSubsystem::HandleBlockDestroyed);
-		Block->OnPropertyLocked.AddUniqueDynamic(this, &UJamPresentationWorldSubsystem::HandleBlockLocked);
 		BoundBlocks.Add(Block);
-	}
-
-	for (TActorIterator<APuzzlePressurePlate> It(&World); It; ++It)
-	{
-		APuzzlePressurePlate* Plate = *It;
-		PreviousPlateActiveStates.Add(Plate->GetPlateId(), Plate->IsPlateActive());
-		Plate->OnPlateStateChanged.AddUniqueDynamic(this, &UJamPresentationWorldSubsystem::HandlePlateStateChanged);
 	}
 
 	for (TActorIterator<ARoomExitActor> It(&World); It; ++It)
@@ -373,7 +358,8 @@ void UJamPresentationWorldSubsystem::Tick(float DeltaTime)
 	}
 
 	CurrentMeshYaw = FMath::FixedTurn(CurrentMeshYaw, DesiredYaw, DeltaTime * 720.0f);
-	SkelComp->SetRelativeRotation(FRotator(0.0f, CurrentMeshYaw, 0.0f));
+	// A left-side grab also rotates the capsule. Keep the cosmetic facing in world space.
+	SkelComp->SetWorldRotation(FRotator(0.0f, CurrentMeshYaw, 0.0f));
 
 	// Keep the hand-origin beam anchored smoothly to LaserSocket_R as skeletal bones animate.
 	if (Manip)
@@ -423,18 +409,6 @@ void UJamPresentationWorldSubsystem::HandleBlockDestroyed(APropertyBlock* Destro
 		return;
 	}
 	SpawnRedShatterDebris(DestroyedBlock);
-}
-
-void UJamPresentationWorldSubsystem::HandleBlockLocked(APropertyBlock* LockedBlock, EPuzzleGroup Group, EPuzzleProperty LockedProperty)
-{
-	if (!LockedBlock || !LockConfirmSound)
-	{
-		return;
-	}
-	if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(LockedBlock))
-	{
-		AudioSub->PlayWorldSound(LockedBlock, LockConfirmSound, LockedBlock->GetActorLocation(), TEXT("PropertyLock"));
-	}
 }
 
 void UJamPresentationWorldSubsystem::HandleLaserBeamUpdated(FVector StartPoint, FVector EndPoint, bool bHasTarget, bool bTargetValid, EPuzzleProperty ActiveProperty)
@@ -963,23 +937,4 @@ void UJamPresentationWorldSubsystem::ClearTransientVFX()
 		}
 	}
 	ActivePulseRings.Reset();
-}
-
-void UJamPresentationWorldSubsystem::HandlePlateStateChanged(APuzzlePressurePlate* Plate, const FPressurePlateStateInfo& StateInfo)
-{
-	if (!Plate)
-	{
-		return;
-	}
-	const bool* PrevPtr = PreviousPlateActiveStates.Find(StateInfo.PlateId);
-	const bool bWasActive = PrevPtr ? *PrevPtr : false;
-	PreviousPlateActiveStates.Add(StateInfo.PlateId, StateInfo.bIsActive);
-
-	if (bWasActive && !StateInfo.bIsActive && PlateDeactivateSound)
-	{
-		if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(Plate))
-		{
-			AudioSub->PlayWorldSound(Plate, PlateDeactivateSound, Plate->GetActorLocation(), TEXT("PlateDeactivate"), 0.7f);
-		}
-	}
 }

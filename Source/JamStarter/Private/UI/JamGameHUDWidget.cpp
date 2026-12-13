@@ -63,6 +63,24 @@ void UJamGameHUDWidget::NativePreConstruct()
 void UJamGameHUDWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	// Native fallbacks for older widget defaults. Keep authored overrides intact.
+	auto BindCue = [](TObjectPtr<USoundBase>& SoundSlot, const TCHAR* Wave)
+	{
+		if (!SoundSlot) SoundSlot = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Audio/SFX/SFX_%s.SFX_%s"), Wave, Wave));
+	};
+	BindCue(UIActionSound, TEXT("UI_Click"));
+	BindCue(UIHoverSound, TEXT("UI_Hover"));
+	BindCue(SFX_SelectProperty, TEXT("SelectProperty"));
+	BindCue(SFX_ConfirmBlue, TEXT("Confirm_Blue"));
+	BindCue(SFX_ConfirmRed, TEXT("Confirm_Red"));
+	BindCue(SFX_ConfirmGreen, TEXT("Confirm_Green"));
+	BindCue(SFX_ActionRejected, TEXT("ActionRejected"));
+	BindCue(SFX_RoomClear, TEXT("RoomClear"));
+	BindCue(SFX_RoomFail, TEXT("RoomFail"));
+	BindCue(SFX_CampaignClear, TEXT("RoomClear"));
+	BindCue(SFX_PropertyUnlock, TEXT("Confirm_Green"));
+	BindCue(SFX_TutorialOpen, TEXT("InteractPrompt"));
+	BindCue(SFX_TutorialDismiss, TEXT("UI_Click"));
 	SetIsFocusable(true);
 
 	ApplyPresentationDefaults();
@@ -1677,10 +1695,7 @@ void UJamGameHUDWidget::HandleAllowedPropertiesChanged(uint8 NewAllowedPropertie
 void UJamGameHUDWidget::HandleBlockPropertyLocked(FName BlockId, EPuzzleGroup Group, EPuzzleProperty LockedProperty)
 {
 	RefreshPreviewPanel();
-	if (SFX_PropertyLock)
-	{
-		JamUIPresentationHelpers::PlayWidgetUISound(this, SFX_PropertyLock, TEXT("PropertyLock"));
-	}
+	// The locking instance owns the world chime. Do not echo it from the HUD.
 }
 
 void UJamGameHUDWidget::HandleTutorialDefinitionPresented(const FTutorialDefinition& Definition, bool bIsReplay)
@@ -1962,6 +1977,15 @@ void UJamGameHUDWidget::HandleManipulationFeedback(bool bSucceeded, EManipulatio
 				|| (BoundController.IsValid() && BoundController->IsGamePausedState())))
 		{
 			return;
+		}
+		if (RejectionReason == EManipulationRejectionReason::InsufficientPoints && SFX_ActionRejected)
+		{
+			if (UJamAudioSubsystem* Audio = UJamAudioSubsystem::Get(this))
+			{
+				Audio->Play2DSound(this, SFX_ActionRejected, TEXT("InsufficientEnergy"), 0.9f, 0.68f);
+				ShowTransientFeedback(DisplayMsg, WarningColor, false);
+				return;
+			}
 		}
 		ShowTransientFeedback(DisplayMsg, WarningColor, true);
 	}

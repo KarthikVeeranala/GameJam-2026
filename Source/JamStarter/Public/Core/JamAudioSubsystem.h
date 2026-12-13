@@ -80,10 +80,13 @@ private:
 	void RecordPlayback(FName EventTag, const USoundBase* Sound, bool bIs2D, bool bStarted);
 
 	UPROPERTY(Transient)
-	TWeakObjectPtr<UAudioComponent> ActiveAmbientComponent;
+	TObjectPtr<UAudioComponent> ActiveAmbientComponent;
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<USoundBase> CurrentAmbientSound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class USoundClass> UIClass;
 
 	bool bAmbientRequested = false;
 	int32 AmbientStartCount = 0;

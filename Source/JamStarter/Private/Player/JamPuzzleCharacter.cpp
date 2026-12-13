@@ -697,19 +697,21 @@ void AJamPuzzleCharacter::Tick(float DeltaSeconds)
 		const UJamCharacterMovementComponent* JamMove = GetJamMovementComponent();
 		const bool bHoldingCube = ManipulationComponent && ManipulationComponent->IsHoldingBlock();
 		const float CurrentX = GetActorLocation().X;
-		if (JamMove && JamMove->IsMovingOnGround() && !bHoldingCube)
+		if (JamMove && JamMove->IsMovingOnGround())
 		{
 			if (!bHasFootstepSampleX)
 			{
 				LastFootstepActorX = CurrentX;
 				bHasFootstepSampleX = true;
 			}
-			const float StepAbsX = FMath::Abs(CurrentX - LastFootstepActorX);
+			const float StepAbsX = bHoldingCube
+				? FMath::Abs(ManipulationComponent->GetGrabTravelSpeed()) * DeltaSeconds
+				: FMath::Abs(CurrentX - LastFootstepActorX);
 			LastFootstepActorX = CurrentX;
-			if (StepAbsX > 0.05f && FMath::Abs(GetVelocity().X) > 40.0f && FootstepSounds.Num() > 0)
+			if (StepAbsX > 0.05f && StepAbsX <= JamMove->MaxWalkSpeed * DeltaSeconds + 2.0f && (bHoldingCube || FMath::Abs(GetVelocity().X) > 40.0f) && FootstepSounds.Num() > 0)
 			{
 				FootstepDistanceAccum += StepAbsX;
-				if (FootstepDistanceAccum >= FMath::Max(40.0f, FootstepStrideDistance))
+				if (FootstepDistanceAccum >= FMath::Max(40.0f, FootstepStrideDistance * (bHoldingCube ? 0.62f : 1.0f)))
 				{
 					FootstepDistanceAccum = 0.0f;
 					USoundBase* StepSound = FootstepSounds[FootstepSoundIndex % FootstepSounds.Num()].Get();
@@ -719,7 +721,7 @@ void AJamPuzzleCharacter::Tick(float DeltaSeconds)
 						if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
 						{
 							const float HalfHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.0f;
-							AudioSub->PlayWorldSound(this, StepSound, GetActorLocation() - FVector(0.0f, 0.0f, HalfHeight), TEXT("Footstep"), FootstepVolume);
+							AudioSub->PlayWorldSound(this, StepSound, GetActorLocation() - FVector(0.0f, 0.0f, HalfHeight), TEXT("Footstep"), FootstepVolume * (bHoldingCube ? 0.85f : 1.0f));
 						}
 					}
 				}
