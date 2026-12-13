@@ -22,6 +22,8 @@ void FJamCapsuleBotAnimInstanceProxy::Initialize(UAnimInstance* InAnimInstance)
 	WaveAnim = nullptr;
 	YesAnim = nullptr;
 	NoAnim = nullptr;
+	DanceAnim = nullptr;
+	ThumbsUpAnim = nullptr;
 	CinematicPoseOverride = EJamCinematicBotPose::Gameplay;
 	CinematicPoseTime = 0.0f;
 	CinematicPoseRate = 1.0f;
@@ -31,6 +33,14 @@ void FJamCapsuleBotAnimInstanceProxy::Initialize(UAnimInstance* InAnimInstance)
 	HoldBlendAlpha = 0.0f;
 	AimBlendAlpha = 0.0f;
 	LandSquashTime = 0.0f;
+	AliveBobTime = 0.0f;
+	IdleStandTimer = 0.0f;
+	NextIdleFidgetDelay = 3.2f;
+	ActiveIdleFidgetTime = 0.0f;
+	IdleFidgetBlendAlpha = 0.0f;
+	bPlayingIdleFidget = false;
+	IdleFidgetKind = 0;
+	IdleFidgetCounter = 0;
 	bWasInAir = false;
 	CachedTriangulationIndex = INDEX_NONE;
 	BlendSampleCache.Reset();
@@ -54,6 +64,8 @@ void FJamCapsuleBotAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, f
 		WaveAnim = BotAnim->WaveSequence;
 		YesAnim = BotAnim->YesSequence;
 		NoAnim = BotAnim->NoSequence;
+		DanceAnim = BotAnim->DanceSequence;
+		ThumbsUpAnim = BotAnim->ThumbsUpSequence;
 		const bool bPoseChanged = (CinematicPoseOverride != BotAnim->CinematicPoseOverride);
 		CinematicPoseOverride = BotAnim->CinematicPoseOverride;
 		CinematicPoseRate = BotAnim->CinematicPoseRate;
@@ -176,6 +188,56 @@ void FJamCapsuleBotAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, f
 	HoldBlendAlpha = FMath::FInterpTo(HoldBlendAlpha, bIsHoldingBlock ? 1.0f : 0.0f, FMath::Max(ClampedDt, 0.001f), 12.0f);
 	AimBlendAlpha = FMath::FInterpTo(AimBlendAlpha, (bIsLaserActive && !bIsHoldingBlock && !bIsFailedOrDead) ? 1.0f : 0.0f, FMath::Max(ClampedDt, 0.001f), 12.0f);
 
+	AliveBobTime += ClampedDt;
+	const bool bCalmIdle = (CinematicPoseOverride == EJamCinematicBotPose::Gameplay)
+		&& !bIsFailedOrDead
+		&& !bIsInAir
+		&& !bIsHoldingBlock
+		&& !bIsTraversingWallStairwell
+		&& !bIsLaserActive
+		&& (HorizontalSpeed < 10.0f);
+
+	if (bCalmIdle)
+	{
+		if (!bPlayingIdleFidget)
+		{
+			IdleStandTimer += ClampedDt;
+			if (IdleStandTimer >= NextIdleFidgetDelay)
+			{
+				bPlayingIdleFidget = true;
+				ActiveIdleFidgetTime = 0.0f;
+				IdleFidgetKind = IdleFidgetCounter % 4;
+				++IdleFidgetCounter;
+			}
+		}
+		else
+		{
+			ActiveIdleFidgetTime += ClampedDt;
+			const UAnimSequence* FidgetSeq = nullptr;
+			switch (IdleFidgetKind)
+			{
+			case 0: FidgetSeq = WaveAnim.Get(); break;
+			case 1: FidgetSeq = DanceAnim.Get(); break;
+			case 2: FidgetSeq = YesAnim.Get(); break;
+			case 3: FidgetSeq = ThumbsUpAnim.Get(); break;
+			default: break;
+			}
+			const float MaxClipDuration = FidgetSeq ? FMath::Min(2.8f, FMath::Max(0.6f, FidgetSeq->GetPlayLength())) : 1.5f;
+			if (ActiveIdleFidgetTime >= MaxClipDuration)
+			{
+				bPlayingIdleFidget = false;
+				IdleStandTimer = 0.0f;
+				NextIdleFidgetDelay = 4.6f;
+			}
+		}
+	}
+	else
+	{
+		bPlayingIdleFidget = false;
+		IdleStandTimer = 0.0f;
+	}
+	IdleFidgetBlendAlpha = FMath::FInterpTo(IdleFidgetBlendAlpha, (bCalmIdle && bPlayingIdleFidget) ? 1.0f : 0.0f, FMath::Max(ClampedDt, 0.001f), bCalmIdle ? 7.0f : 16.0f);
+
 	if (bIsFailedOrDead)
 	{
 		const float DeathLen = DeathAnim ? FMath::Max(0.1f, DeathAnim->GetPlayLength()) : 0.96f;
@@ -255,6 +317,34 @@ bool FJamCapsuleBotAnimInstanceProxy::Evaluate(FPoseContext& Output)
 		GroundSeq->GetAnimationPose(OutPoseData, FAnimExtractContext(SampleT, false));
 	}
 
+	// 1b. Blend playful idle fidget (Wave / Dance / Yes / ThumbsUp) smoothly when standing still
+	if (IdleFidgetBlendAlpha > 0.01f && !bIsInAir && !bIsHoldingBlock)
+	{
+		const UAnimSequence* FidgetSeq = nullptr;
+		switch (IdleFidgetKind)
+		{
+		case 0: FidgetSeq = WaveAnim.Get(); break;
+		case 1: FidgetSeq = DanceAnim.Get(); break;
+		case 2: FidgetSeq = YesAnim.Get(); break;
+		case 3: FidgetSeq = ThumbsUpAnim.Get(); break;
+		default: break;
+		}
+		if (FidgetSeq)
+		{
+			const double ClipLen = FMath::Max(0.1, static_cast<double>(FidgetSeq->GetPlayLength()));
+			const double FidgetT = FMath::Clamp(static_cast<double>(ActiveIdleFidgetTime), 0.0, ClipLen);
+			FPoseContext FidgetPose(Output);
+			FAnimationPoseData FidgetPoseData(FidgetPose);
+			FidgetSeq->GetAnimationPose(FidgetPoseData, FAnimExtractContext(FidgetT, false));
+
+			FPoseContext BlendedIdlePose(Output);
+			FAnimationPoseData BlendedIdleData(BlendedIdlePose);
+			FAnimationRuntime::BlendTwoPosesTogether(OutPoseData, FidgetPoseData, 1.0f - IdleFidgetBlendAlpha, BlendedIdleData);
+			Output.Pose.CopyBonesFrom(BlendedIdlePose.Pose);
+			Output.Curve.CopyFrom(BlendedIdlePose.Curve);
+		}
+	}
+
 	// 2. Blend Jump / WalkJump pose when airborne
 	const UAnimSequence* ActiveJump = (HorizontalSpeed > 120.0f && WalkJumpAnim) ? WalkJumpAnim.Get() : JumpAnim.Get();
 	if (ActiveJump && AirBlendAlpha > 0.01f)
@@ -318,6 +408,21 @@ bool FJamCapsuleBotAnimInstanceProxy::Evaluate(FPoseContext& Output)
 			Loc.Z -= DipAlpha * 5.5f;
 			Output.Pose[BodyIdx].SetTranslation(Loc);
 		}
+		ApplyMeshPitch(TEXT("Head"), DipAlpha * 7.5f);
+	}
+	else if (!bIsInAir && !bIsHoldingBlock && !bIsLaserActive && !bPlayingIdleFidget && HorizontalSpeed < 15.0f)
+	{
+		// Gentle playful breathing bob + curious head tilt while waiting calmly
+		const float BreathBob = FMath::Sin(AliveBobTime * 2.4f) * 1.15f;
+		const FCompactPoseBoneIndex BodyIdx = FindBone(TEXT("Body"));
+		if (BodyIdx.IsValid())
+		{
+			FVector Loc = Output.Pose[BodyIdx].GetTranslation();
+			Loc.Z += BreathBob;
+			Output.Pose[BodyIdx].SetTranslation(Loc);
+		}
+		const float CuriousHeadPitch = FMath::Sin(AliveBobTime * 1.45f) * 6.5f;
+		ApplyMeshPitch(TEXT("Head"), CuriousHeadPitch);
 	}
 
 	if (!FMath::IsNearlyZero(CosmeticLeanDegrees, 0.05f))
@@ -392,6 +497,14 @@ void UJamCapsuleBotAnimInstance::EnsureDefaultAnimationsLoaded()
 	if (!NoSequence)
 	{
 		NoSequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Art/Character/SK_CapsuleBot_Unified/SkeletalMeshes/SK_CapsuleBotNo.SK_CapsuleBotNo"));
+	}
+	if (!DanceSequence)
+	{
+		DanceSequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Art/Character/SK_CapsuleBot_Unified/SkeletalMeshes/SK_CapsuleBotDance.SK_CapsuleBotDance"));
+	}
+	if (!ThumbsUpSequence)
+	{
+		ThumbsUpSequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Art/Character/SK_CapsuleBot_Unified/SkeletalMeshes/SK_CapsuleBotThumbsUp.SK_CapsuleBotThumbsUp"));
 	}
 }
 

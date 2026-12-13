@@ -63,6 +63,12 @@ public:
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> NoAnim;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> DanceAnim;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> ThumbsUpAnim;
+
 	EJamCinematicBotPose CinematicPoseOverride = EJamCinematicBotPose::Gameplay;
 	float CinematicPoseTime = 0.0f;
 	float CinematicPoseRate = 1.0f;
@@ -92,6 +98,14 @@ public:
 	float HoldBlendAlpha = 0.0f;
 	float AimBlendAlpha = 0.0f;
 	float LandSquashTime = 0.0f;
+	float AliveBobTime = 0.0f;
+	float IdleStandTimer = 0.0f;
+	float NextIdleFidgetDelay = 3.2f;
+	float ActiveIdleFidgetTime = 0.0f;
+	float IdleFidgetBlendAlpha = 0.0f;
+	bool bPlayingIdleFidget = false;
+	int32 IdleFidgetKind = 0;
+	int32 IdleFidgetCounter = 0;
 
 	TArray<FBlendSampleData> BlendSampleCache;
 	int32 CachedTriangulationIndex = INDEX_NONE;
@@ -146,6 +160,12 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets|Cinematics")
 	TObjectPtr<UAnimSequence> NoSequence;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets|IdleFidgets")
+	TObjectPtr<UAnimSequence> DanceSequence;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "CapsuleBot|Assets|IdleFidgets")
+	TObjectPtr<UAnimSequence> ThumbsUpSequence;
 
 	UFUNCTION(BlueprintCallable, Category = "CapsuleBot|Cinematics")
 	void SetCinematicPoseOverride(EJamCinematicBotPose InPose, float InPlayRate = 1.0f, bool bInLoop = true, bool bResetTime = true, float InStartNormalized = 0.0f);
