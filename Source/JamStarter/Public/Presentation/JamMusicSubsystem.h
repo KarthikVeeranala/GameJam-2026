@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Containers/Ticker.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Presentation/JamPresentationTypes.h"
 #include "JamMusicSubsystem.generated.h"
@@ -57,10 +58,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Audio|Diagnostics")
 	int32 GetTrackSwitchCount() const { return TrackSwitchCount; }
 
+	UFUNCTION(BlueprintPure, Category = "Audio|Diagnostics")
+	bool IsMusicActivelyPlaying() const;
+
 private:
 	void LoadAudioCatalog();
 	void EnsureSoundMixActive(const UWorld* World);
 	float ResolveTargetMusicVolume() const;
+	float ResolveTrackGainForSection(EJamMusicSection Section) const;
+	float ResolveStartTimeForSection(EJamMusicSection Section) const;
+	void EnsureActiveSectionPlaying();
 
 	UFUNCTION()
 	void HandleMusicSectionRequested(EJamMusicSection Section, float CrossfadeSeconds);
@@ -71,6 +78,7 @@ private:
 	void HandlePostLoadMapWithWorld(UWorld* LoadedWorld);
 
 	FDelegateHandle PostLoadMapHandle;
+	FTSTicker::FDelegateHandle RecoveryTickerHandle;
 
 	UPROPERTY(Transient)
 	TObjectPtr<USoundBase> MenuOpeningTrack;

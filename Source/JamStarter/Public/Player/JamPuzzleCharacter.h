@@ -78,6 +78,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Wall Stairwell")
 	void CancelWallStairwellTraversal();
 
+	/** Triggers a short multi-syllable robotic mumble/chirp phrase (gated by cooldown & lock state). */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Chatter")
+	void TriggerRobotChatter(int32 PhraseVariant = 0, bool bBypassCooldown = false);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -163,6 +167,15 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio")
 	TObjectPtr<USoundBase> FootstepServoSound;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio|Chatter")
+	TObjectPtr<USoundBase> ChatterPrimarySound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio|Chatter")
+	TObjectPtr<USoundBase> ChatterCuriousSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio|Chatter")
+	bool bEnableRobotChatter = true;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Audio", meta = (ClampMin = "40.0"))
 	float FootstepStrideDistance = 135.0f;
 
@@ -183,6 +196,26 @@ private:
 	void HandleWallStairwellDown();
 	void UpdateWallStairwellTraversal(float DeltaSeconds);
 	void FinishWallStairwellTraversal();
+	void QueueRobotSyllable(float DelaySeconds, float PitchMultiplier, float VolumeMultiplier, bool bUseCuriousVoice = false);
+	void UpdateRobotChatter(float DeltaSeconds);
+
+	UFUNCTION()
+	void HandleManipulationFeedbackForChatter(bool bSucceeded, EManipulationRejectionReason RejectionReason, const FString& FeedbackMessage);
+
+	UFUNCTION()
+	void HandleHeldBlockChangedForChatter(APropertyBlock* NewHeldBlock);
+
+	struct FRobotChatterNote
+	{
+		float DelayRemaining = 0.0f;
+		float Pitch = 1.0f;
+		float Volume = 0.30f;
+		bool bUseCuriousVoice = false;
+	};
+	TArray<FRobotChatterNote> PendingChatterNotes;
+	float IdleChatterCountdown = 5.5f;
+	float LastChatterCooldownRemaining = 0.0f;
+	int32 ChatterPatternCursor = 0;
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<AWallStairwellActor> ActiveWallStairwell;

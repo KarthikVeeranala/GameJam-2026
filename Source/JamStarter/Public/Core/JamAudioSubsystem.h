@@ -59,6 +59,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Audio")
 	bool HasActiveChamberAmbient() const { return bAmbientRequested; }
 
+	UFUNCTION(BlueprintPure, Category = "Audio|Diagnostics")
+	bool IsAmbientActivelyPlaying() const;
+
 	UFUNCTION(BlueprintPure, Category = "Audio")
 	USoundBase* GetCurrentAmbientSound() const { return CurrentAmbientSound.Get(); }
 

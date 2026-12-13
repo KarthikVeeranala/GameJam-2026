@@ -6,6 +6,7 @@
 #include "Core/JamAudioSubsystem.h"
 #include "Core/JamRunSubsystem.h"
 #include "Engine/GameInstance.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -674,6 +675,114 @@ bool FJamCaptureTutorialVideoFramesTest::RunTest(const FString& Parameters)
 	AutomationOpenMap(TEXT("/Game/Maps/L_Level00"));
 	ADD_LATENT_AUTOMATION_COMMAND(FCaptureTutorialVideosAndChambersCommand(this));
 	ADD_LATENT_AUTOMATION_COMMAND(FExitGameCommand());
+	return true;
+}
+
+class FVerifyLiveMusicAcrossL00ToL02Command : public IAutomationLatentCommand
+{
+public:
+	explicit FVerifyLiveMusicAcrossL00ToL02Command(FAutomationTestBase* InTest) : Test(InTest) {}
+
+	virtual bool Update() override
+	{
+		UWorld* World = JamFinalTestHelpers::FindGameWorld();
+		if (!World)
+		{
+			return false;
+		}
+		UGameInstance* GI = World->GetGameInstance();
+		UJamPresentationSubsystem* Pres = GI ? GI->GetSubsystem<UJamPresentationSubsystem>() : nullptr;
+		UJamMusicSubsystem* Music = GI ? GI->GetSubsystem<UJamMusicSubsystem>() : nullptr;
+		UJamAudioSubsystem* AudioSub = GI ? GI->GetSubsystem<UJamAudioSubsystem>() : nullptr;
+		if (!Pres || !Music || !AudioSub)
+		{
+			return false;
+		}
+
+		const FString MapName = UGameplayStatics::GetCurrentLevelName(World, true);
+		if (Stage == 0)
+		{
+			if (!MapName.Equals(TEXT("L_Level00"))) return false;
+			if (++Ticks < 5) return false;
+			Pres->MarkOpeningCinematicConsumed();
+			Pres->MarkChapterIntroConsumed();
+			Pres->OnMusicSectionRequested.Broadcast(EJamMusicSection::Chambers00_02, 0.25f);
+			if (AJamPuzzleCharacter* Char = Cast<AJamPuzzleCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0)))
+			{
+				Char->TriggerRobotChatter(0, true);
+			}
+			Ticks = 0;
+			Stage = 1;
+			return false;
+		}
+		if (Stage == 1)
+		{
+			if (++Ticks < 6) return false;
+			Test->TestEqual(TEXT("L00 Music section Chambers00_02"), Music->GetCurrentSection(), EJamMusicSection::Chambers00_02);
+			if (GEngine && GEngine->UseSound())
+			{
+				Test->TestTrue(TEXT("L00 Music actively playing"), Music->IsMusicActivelyPlaying());
+				Test->TestTrue(TEXT("L00 Ambient actively playing"), AudioSub->IsAmbientActivelyPlaying());
+			}
+			Ticks = 0;
+			UGameplayStatics::OpenLevel(World, TEXT("L_Level01"));
+			Stage = 2;
+			return false;
+		}
+		if (Stage == 2)
+		{
+			if (!MapName.Equals(TEXT("L_Level01"))) return false;
+			if (++Ticks < 8) return false;
+			if (GEngine && GEngine->UseSound())
+			{
+				Test->TestTrue(TEXT("L01 Music survived OpenLevel"), Music->IsMusicActivelyPlaying());
+			}
+			Ticks = 0;
+			UGameplayStatics::OpenLevel(World, TEXT("L_Level02"));
+			Stage = 3;
+			return false;
+		}
+		if (Stage == 3)
+		{
+			if (!MapName.Equals(TEXT("L_Level02"))) return false;
+			if (++Ticks < 10) return false;
+			Test->TestEqual(TEXT("L02 Music section Chambers00_02"), Music->GetCurrentSection(), EJamMusicSection::Chambers00_02);
+			Test->TestTrue(TEXT("L02 Ambient requested"), AudioSub->HasActiveChamberAmbient());
+			if (GEngine && GEngine->UseSound())
+			{
+				Test->TestTrue(TEXT("L02 Music actively playing!"), Music->IsMusicActivelyPlaying());
+				Test->TestTrue(TEXT("L02 Ambient actively playing!"), AudioSub->IsAmbientActivelyPlaying());
+			}
+			Music->StopMusic(0.05f);
+			AudioSub->StopChamberAmbient();
+			return true;
+		}
+		return false;
+	}
+
+private:
+	FAutomationTestBase* Test = nullptr;
+	int32 Stage = 0;
+	int32 Ticks = 0;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamVerifyWorldMaterialsAndMusicContinuityTest,
+	"JamStarter.Presentation.VerifyWorldMaterialsAndMusicContinuity",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamVerifyWorldMaterialsAndMusicContinuityTest::RunTest(const FString& Parameters)
+{
+	TestNotNull(TEXT("M_Stone_WorldPBR loaded"), LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/M_Stone_WorldPBR.M_Stone_WorldPBR")));
+	TestNotNull(TEXT("MI_World_Bricks loaded"), LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_World_Bricks.MI_World_Bricks")));
+	TestNotNull(TEXT("MI_World_Tiles loaded"), LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_World_Tiles.MI_World_Tiles")));
+	TestNotNull(TEXT("MI_World_Travertine loaded"), LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_World_Travertine.MI_World_Travertine")));
+	TestNotNull(TEXT("MI_Ruin_Terracotta loaded"), LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_Ruin_Terracotta.MI_Ruin_Terracotta")));
+	TestNotNull(TEXT("M_Bg_SanctuaryVista loaded"), LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/M_Bg_SanctuaryVista.M_Bg_SanctuaryVista")));
+	TestNotNull(TEXT("T_Bg_SanctuaryVista loaded"), LoadObject<UTexture2D>(nullptr, TEXT("/Game/Art/Environment/Textures/T_Bg_SanctuaryVista.T_Bg_SanctuaryVista")));
+
+	AutomationOpenMap(TEXT("/Game/Maps/L_Level00"));
+	ADD_LATENT_AUTOMATION_COMMAND(FVerifyLiveMusicAcrossL00ToL02Command(this));
 	return true;
 }
 

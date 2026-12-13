@@ -74,10 +74,17 @@ void UJamAudioSubsystem::EnsureChamberAmbient(USoundBase* AmbientSound, float Vo
 		return;
 	}
 
+	const float TargetVol = FMath::Clamp(VolumeMultiplier * 2.8f, 0.0f, 1.45f);
 	const bool bAlreadyMatches = bAmbientRequested && CurrentAmbientSound.Get() == AmbientSound;
 	UAudioComponent* ExistingComp = ActiveAmbientComponent.Get();
 	if (bAlreadyMatches && (IsValid(ExistingComp) && ExistingComp->IsPlaying() || !CanEmitAudioInWorld(GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr)))
 	{
+		if (IsValid(ExistingComp) && ExistingComp->IsPlaying())
+		{
+			ExistingComp->bIgnoreForFlushing = true;
+			ExistingComp->bShouldRemainActiveIfDropped = true;
+			ExistingComp->AdjustVolume(0.2f, TargetVol);
+		}
 		return;
 	}
 
@@ -98,7 +105,7 @@ void UJamAudioSubsystem::EnsureChamberAmbient(USoundBase* AmbientSound, float Vo
 		UAudioComponent* Spawned = UGameplayStatics::SpawnSound2D(
 			World,
 			AmbientSound,
-			FMath::Clamp(VolumeMultiplier, 0.0f, 1.5f),
+			TargetVol,
 			1.0f,
 			0.0f,
 			nullptr,
@@ -108,6 +115,7 @@ void UJamAudioSubsystem::EnsureChamberAmbient(USoundBase* AmbientSound, float Vo
 		{
 			Spawned->bIsUISound = false;
 			Spawned->bIgnoreForFlushing = true;
+			Spawned->bShouldRemainActiveIfDropped = true;
 			ActiveAmbientComponent = Spawned;
 			bStartedAudio = true;
 		}
@@ -207,4 +215,10 @@ void UJamAudioSubsystem::ResetDiagnostics()
 {
 	AmbientStartCount = 0;
 	RecentPlaybackRecords.Reset();
+}
+
+bool UJamAudioSubsystem::IsAmbientActivelyPlaying() const
+{
+	const UAudioComponent* Comp = ActiveAmbientComponent.Get();
+	return IsValid(Comp) && Comp->IsPlaying();
 }

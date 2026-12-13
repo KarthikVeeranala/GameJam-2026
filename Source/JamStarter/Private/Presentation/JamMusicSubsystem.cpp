@@ -42,6 +42,11 @@ void UJamMusicSubsystem::Deinitialize()
 		FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(PostLoadMapHandle);
 		PostLoadMapHandle.Reset();
 	}
+	if (RecoveryTickerHandle.IsValid())
+	{
+		FTSTicker::GetCoreTicker().RemoveTicker(RecoveryTickerHandle);
+		RecoveryTickerHandle.Reset();
+	}
 	if (UJamPresentationSubsystem* Pres = BoundPresSubsystem.Get())
 	{
 		Pres->OnMusicSectionRequested.RemoveDynamic(this, &UJamMusicSubsystem::HandleMusicSectionRequested);
@@ -116,9 +121,29 @@ void UJamMusicSubsystem::EnsureSoundMixActive(const UWorld* World)
 	UGameplayStatics::SetBaseSoundMix(World, MasterSoundMix);
 }
 
+float UJamMusicSubsystem::ResolveTrackGainForSection(EJamMusicSection Section) const
+{
+	switch (Section)
+	{
+	case EJamMusicSection::Chambers00_02:
+		// M_RiverFlute averages ~-28 dB RMS compared to ~-17 dB on M_Reverie; apply gentle makeup gain.
+		return 1.65f;
+	case EJamMusicSection::MenuOpening:
+		return 1.15f;
+	default:
+		return 1.0f;
+	}
+}
+
+float UJamMusicSubsystem::ResolveStartTimeForSection(EJamMusicSection Section) const
+{
+	// Skip M_RiverFlute's 12s nearly silent lead-in so early chambers have immediate audible melody.
+	return (Section == EJamMusicSection::Chambers00_02) ? 12.2f : 0.0f;
+}
+
 float UJamMusicSubsystem::ResolveTargetMusicVolume() const
 {
-	return FMath::Clamp(ActiveDuckScale, 0.0f, 1.5f);
+	return FMath::Clamp(ActiveDuckScale * ResolveTrackGainForSection(CurrentSection), 0.0f, 1.85f);
 }
 
 void UJamMusicSubsystem::TransitionToSection(EJamMusicSection TargetSection, float CrossfadeSeconds)
@@ -167,17 +192,50 @@ void UJamMusicSubsystem::TransitionToSection(EJamMusicSection TargetSection, flo
 		NextTrack,
 		1.0f,
 		1.0f,
-		0.0f,
+		ResolveStartTimeForSection(TargetSection),
 		nullptr,
 		true,
 		false);
 	if (NewComp)
 	{
-		// Keep the persistent 2D component independent of the departing world.
+		// Keep the persistent 2D component independent of the departing world across L00 -> L01 -> L02 travel.
 		NewComp->bIsUISound = true;
 		NewComp->bIgnoreForFlushing = true;
-		NewComp->FadeIn(FadeTime, ResolveTargetMusicVolume());
+		NewComp->bShouldRemainActiveIfDropped = true;
+		NewComp->SetPaused(false);
+		NewComp->FadeIn(FadeTime, ResolveTargetMusicVolume(), ResolveStartTimeForSection(TargetSection));
 		ActiveMusicComponent = NewComp;
+	}
+}
+
+void UJamMusicSubsystem::EnsureActiveSectionPlaying()
+{
+	if (CurrentSection == EJamMusicSection::None || IsRunningCommandlet() || !GEngine || !GEngine->UseSound())
+	{
+		return;
+	}
+
+	UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+	if (!World || !World->IsGameWorld())
+	{
+		return;
+	}
+
+	EnsureSoundMixActive(World);
+	UAudioComponent* ExistingComp = ActiveMusicComponent.Get();
+	if (!IsValid(ExistingComp) || !ExistingComp->IsPlaying())
+	{
+		const EJamMusicSection Desired = CurrentSection;
+		ActiveMusicComponent = nullptr;
+		CurrentSection = EJamMusicSection::None;
+		TransitionToSection(Desired, 0.65f);
+	}
+	else
+	{
+		ExistingComp->bIgnoreForFlushing = true;
+		ExistingComp->bShouldRemainActiveIfDropped = true;
+		ExistingComp->SetPaused(false);
+		ExistingComp->AdjustVolume(0.20f, ResolveTargetMusicVolume());
 	}
 }
 
@@ -272,5 +330,30 @@ void UJamMusicSubsystem::HandlePostLoadMapWithWorld(UWorld* LoadedWorld)
 	if (LoadedWorld && LoadedWorld->IsGameWorld())
 	{
 		ApplyVolumeMix(CachedMusicVolume, CachedSFXVolume, CachedAmbienceVolume, CachedUIVolume);
+		EnsureActiveSectionPlaying();
+
+		if (RecoveryTickerHandle.IsValid())
+		{
+			FTSTicker::GetCoreTicker().RemoveTicker(RecoveryTickerHandle);
+			RecoveryTickerHandle.Reset();
+		}
+		TWeakObjectPtr<UJamMusicSubsystem> WeakSelf(this);
+		RecoveryTickerHandle = FTSTicker::GetCoreTicker().AddTicker(
+			FTickerDelegate::CreateLambda([WeakSelf](float)
+			{
+				if (UJamMusicSubsystem* Self = WeakSelf.Get())
+				{
+					Self->RecoveryTickerHandle.Reset();
+					Self->EnsureActiveSectionPlaying();
+				}
+				return false;
+			}),
+			0.25f);
 	}
+}
+
+bool UJamMusicSubsystem::IsMusicActivelyPlaying() const
+{
+	const UAudioComponent* Comp = ActiveMusicComponent.Get();
+	return IsValid(Comp) && Comp->IsPlaying();
 }

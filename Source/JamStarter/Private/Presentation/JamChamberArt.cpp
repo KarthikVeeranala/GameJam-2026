@@ -51,7 +51,7 @@ namespace JamStone
 		FVector Pivot = FVector::ZeroVector;
 		TArray<FTransform> Pieces;
 	public:
-		FCourse(USceneComponent* Parent, const TCHAR* AssetPath, const TCHAR* MaterialPath, FLinearColor Tint, float UVScale)
+		FCourse(USceneComponent* Parent, const TCHAR* AssetPath, const TCHAR* MaterialPath, FLinearColor Tint, float TileSizeCm, bool bReplaceOnlyDarkStoneSlots = false)
 		{
 			auto* Source = LoadObject<UStaticMesh>(nullptr, AssetPath);
 			if (!Source) return;
@@ -67,6 +67,7 @@ namespace JamStone
 			Mesh->SetGenerateOverlapEvents(false);
 			Mesh->SetCanEverAffectNavigation(false);
 			Mesh->SetCastShadow(false);
+			Mesh->bDisallowNanite = true;
 			Mesh->ComponentTags.Add(TEXT("JamStonework"));
 
 			if (MaterialPath && MaterialPath[0] != TEXT('\0'))
@@ -75,11 +76,21 @@ namespace JamStone
 				{
 					auto* Material = UMaterialInstanceDynamic::Create(Base, Mesh);
 					Material->SetVectorParameterValue(TEXT("Tint"), Tint);
-					Material->SetScalarParameterValue(TEXT("UVScale"), UVScale);
-					Material->SetScalarParameterValue(TEXT("WorldTileSize"), FMath::Max(160.0f, UVScale * 90.0f));
-					Material->SetScalarParameterValue(TEXT("GrainStrength"), 0.28f);
+					Material->SetScalarParameterValue(TEXT("UVScale"), TileSizeCm / 120.0f);
+					Material->SetScalarParameterValue(TEXT("WorldTileSize"), FMath::Max(90.0f, TileSizeCm));
+					Material->SetScalarParameterValue(TEXT("RoughnessAdd"), 0.08f);
 					for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
 					{
+						if (bReplaceOnlyDarkStoneSlots)
+						{
+							const UMaterialInterface* Existing = Mesh->GetMaterial(Slot);
+							const FString ExistingName = Existing ? Existing->GetName() : FString();
+							if (ExistingName.Contains(TEXT("Green")) || ExistingName.Contains(TEXT("Leaf")) || ExistingName.Contains(TEXT("Leaves"))
+								|| ExistingName.Contains(TEXT("Bark")) || ExistingName.Contains(TEXT("Fire")) || ExistingName.Contains(TEXT("Gold")))
+							{
+								continue;
+							}
+						}
 						Mesh->SetMaterial(Slot, Material);
 					}
 				}
@@ -114,58 +125,55 @@ namespace JamStone
 		}
 	};
 
-	static void TuneAuthoredStoneMaterials(UWorld& World)
+	static void TuneAuthoredStoneMaterials(UWorld& World, int32 ChapterIndex)
 	{
-		UMaterialInterface* AshlarWall = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_Stone_AshlarWall.MI_Stone_AshlarWall"));
-		UMaterialInterface* FloorSlab = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_Stone_FloorSlab.MI_Stone_FloorSlab"));
-		UMaterialInterface* LimestoneTrim = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_Stone_LimestoneTrim.MI_Stone_LimestoneTrim"));
-		UMaterialInterface* StairTread = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_Stone_StairTread.MI_Stone_StairTread"));
+		UMaterialInterface* WorldBricks = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_World_Bricks.MI_World_Bricks"));
+		UMaterialInterface* WorldTiles = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_World_Tiles.MI_World_Tiles"));
+		UMaterialInterface* WorldTravertine = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_World_Travertine.MI_World_Travertine"));
+		UMaterialInterface* AshlarWall = WorldBricks ? WorldBricks : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_Stone_AshlarWall.MI_Stone_AshlarWall"));
+		UMaterialInterface* FloorSlab = WorldTiles ? WorldTiles : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_Stone_FloorSlab.MI_Stone_FloorSlab"));
+		UMaterialInterface* LimestoneTrim = WorldTravertine ? WorldTravertine : FloorSlab;
+		UMaterialInterface* StairTread = WorldTravertine ? WorldTravertine : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/MI_Stone_StairTread.MI_Stone_StairTread"));
 
-		auto MakeMID = [&](UMaterialInterface* Parent, FLinearColor Tint, float UVScale) -> UMaterialInstanceDynamic*
+		auto MakeWorldMID = [&](UMaterialInterface* Parent, FLinearColor Tint, float WorldTileSizeCm, float RoughnessAdd) -> UMaterialInstanceDynamic*
 		{
 			if (!Parent) return nullptr;
 			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Parent, &World);
 			MID->SetVectorParameterValue(TEXT("Tint"), Tint);
-			MID->SetScalarParameterValue(TEXT("UVScale"), UVScale);
+			MID->SetScalarParameterValue(TEXT("WorldTileSize"), WorldTileSizeCm);
+			MID->SetScalarParameterValue(TEXT("RoughnessAdd"), RoughnessAdd);
+			MID->SetScalarParameterValue(TEXT("UVScale"), 1.6f);
 			return MID;
 		};
 
-		UMaterialInterface* MatteStone = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/M_Stone_MatteLimestone.M_Stone_MatteLimestone"));
+		// Gentle warm architectural palette shift per chapter (never flat white blocks!).
+		const float WarmT = (ChapterIndex == 0 || ChapterIndex == 3 || ChapterIndex >= 6) ? 1.0f : 0.55f;
+		const FLinearColor FloorTint = FMath::Lerp(FLinearColor(0.96f, 0.88f, 0.74f), FLinearColor(1.06f, 0.94f, 0.76f), WarmT);
+		const FLinearColor WallTint = FMath::Lerp(FLinearColor(0.90f, 0.84f, 0.74f), FLinearColor(1.02f, 0.92f, 0.76f), WarmT);
+		const FLinearColor TrimTint = FMath::Lerp(FLinearColor(1.02f, 0.92f, 0.74f), FLinearColor(1.12f, 0.98f, 0.76f), WarmT);
+		const FLinearColor StairTint = FMath::Lerp(FLinearColor(0.96f, 0.86f, 0.70f), FLinearColor(1.06f, 0.92f, 0.72f), WarmT);
 
-		// Foreground play lane keeps crisp warm cut stone; stretched slabs switch cleanly to world-aligned stone (zero brown UV streaks!).
-		UMaterialInstanceDynamic* ForegroundFloorMID = MakeMID(FloorSlab, FLinearColor(0.95f, 0.91f, 0.84f), 1.6f);
-		UMaterialInstanceDynamic* ForegroundWallMID = MakeMID(AshlarWall, FLinearColor(0.88f, 0.85f, 0.79f), 2.0f);
-		UMaterialInstanceDynamic* ForegroundTrimMID = MakeMID(MatteStone ? MatteStone : FloorSlab, FLinearColor(0.90f, 0.86f, 0.78f), 2.0f);
-		UMaterialInstanceDynamic* ForegroundStairMID = MakeMID(StairTread ? StairTread : FloorSlab, FLinearColor(0.95f, 0.91f, 0.83f), 1.5f);
+		UMaterialInstanceDynamic* ForegroundFloorMID = MakeWorldMID(LimestoneTrim, FloorTint, 170.0f, 0.06f);
+		UMaterialInstanceDynamic* ForegroundWallMID = MakeWorldMID(AshlarWall, WallTint, 195.0f, 0.08f);
+		UMaterialInstanceDynamic* ForegroundTrimMID = MakeWorldMID(LimestoneTrim, TrimTint, 165.0f, 0.06f);
+		UMaterialInstanceDynamic* ForegroundStairMID = MakeWorldMID(StairTread, StairTint, 150.0f, 0.05f);
 
-		UMaterialInstanceDynamic* RearAshlarMID = MakeMID(AshlarWall, FLinearColor(0.62f, 0.66f, 0.72f), 2.1f);
-		UMaterialInstanceDynamic* RearTrimMID = MakeMID(MatteStone ? MatteStone : FloorSlab, FLinearColor(0.76f, 0.77f, 0.80f), 2.2f);
-		UMaterialInstanceDynamic* RearFloorMID = MakeMID(FloorSlab, FLinearColor(0.74f, 0.75f, 0.78f), 1.9f);
-
-		for (UMaterialInstanceDynamic* TriMID : { ForegroundTrimMID, RearTrimMID })
-		{
-			if (TriMID && MatteStone)
-			{
-				TriMID->SetScalarParameterValue(TEXT("WorldTileSize"), 210.0f);
-				TriMID->SetScalarParameterValue(TEXT("GrainStrength"), 0.32f);
-				TriMID->SetScalarParameterValue(TEXT("RoughnessVal"), 0.88f);
-			}
-		}
+		UMaterialInstanceDynamic* RearAshlarMID = MakeWorldMID(AshlarWall, FLinearColor(0.76f, 0.72f, 0.65f), 210.0f, 0.10f);
+		UMaterialInstanceDynamic* RearTrimMID = MakeWorldMID(FloorSlab, FLinearColor(0.88f, 0.82f, 0.72f), 185.0f, 0.08f);
+		UMaterialInstanceDynamic* RearFloorMID = MakeWorldMID(AshlarWall, FLinearColor(0.82f, 0.76f, 0.67f), 205.0f, 0.08f);
 
 		auto ApplyBalancedStone = [&](UStaticMeshComponent* Comp, bool bIsRearDecor)
 		{
 			if (!Comp || !Comp->GetStaticMesh()) return;
-			const FVector Ext = Comp->Bounds.BoxExtent;
-			const bool bStretchedMesh = (Ext.X / FMath::Max(1.0, Ext.Z) > 3.2) || (Ext.Z / FMath::Max(1.0, Ext.X) > 3.2);
 			const int32 NumMats = Comp->GetNumMaterials();
 			for (int32 Slot = 0; Slot < NumMats; ++Slot)
 			{
 				const UMaterialInterface* Existing = Comp->GetMaterial(Slot);
 				if (!Existing) continue;
 				const FString MatName = Existing->GetName();
-				if (MatName.Contains(TEXT("FloorSlab")))
+				if (MatName.Contains(TEXT("FloorSlab")) || MatName.Contains(TEXT("MatteLimestone")))
 				{
-					Comp->SetMaterial(Slot, bStretchedMesh ? (bIsRearDecor ? RearTrimMID : ForegroundTrimMID) : (bIsRearDecor ? RearFloorMID : ForegroundFloorMID));
+					Comp->SetMaterial(Slot, bIsRearDecor ? RearFloorMID : ForegroundFloorMID);
 				}
 				else if (MatName.Contains(TEXT("StairTread")))
 				{
@@ -177,7 +185,7 @@ namespace JamStone
 				}
 				else if (MatName.Contains(TEXT("AshlarWall")))
 				{
-					Comp->SetMaterial(Slot, bStretchedMesh ? (bIsRearDecor ? RearTrimMID : ForegroundTrimMID) : (bIsRearDecor ? RearAshlarMID : ForegroundWallMID));
+					Comp->SetMaterial(Slot, bIsRearDecor ? RearAshlarMID : ForegroundWallMID);
 				}
 			}
 		};
@@ -246,96 +254,180 @@ namespace JamStone
 		{
 			auto* Haze = Fog->GetComponent();
 			Haze->SetMobility(EComponentMobility::Movable);
-			Haze->SetFogDensity(C.Haze);
+			Haze->SetFogDensity(C.Haze * 0.72f);
 			Haze->SetFogHeightFalloff(0.08f);
-			Haze->SetFogMaxOpacity(0.46f);
-			Haze->SetStartDistance(980.0f);
+			Haze->SetFogMaxOpacity(0.28f);
+			Haze->SetStartDistance(1950.0f);
 			Haze->SetFogInscatteringColor(C.FogColor);
 			Haze->SetVolumetricFog(false);
 		}
 	}
 
-	static void PopulateExternalLicensedRuins(USceneComponent* Root, int32 Index, double Left, double Right)
+	static void SpawnSanctuaryVistaBackdrop(UWorld& World, USceneComponent* Root, int32 Index, double CenterX, double Span)
+	{
+		UStaticMesh* PlaneMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
+		UMaterialInterface* VistaMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Materials/M_Bg_SanctuaryVista.M_Bg_SanctuaryVista"));
+		if (!PlaneMesh || !VistaMat) return;
+
+		auto* VistaComp = NewObject<UStaticMeshComponent>(Root->GetOwner(), NAME_None, RF_Transient);
+		VistaComp->SetupAttachment(Root);
+		VistaComp->SetStaticMesh(PlaneMesh);
+		VistaComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		VistaComp->SetGenerateOverlapEvents(false);
+		VistaComp->SetCanEverAffectNavigation(false);
+		VistaComp->SetCastShadow(false);
+
+		UMaterialInstanceDynamic* VistaMID = UMaterialInstanceDynamic::Create(VistaMat, VistaComp);
+		const FLinearColor HorizonTint = (Index >= 6)
+			? FLinearColor(1.00f, 0.92f, 0.78f, 1.0f)
+			: FLinearColor(0.95f, 0.94f, 0.92f, 1.0f);
+		VistaMID->SetVectorParameterValue(TEXT("Tint"), HorizonTint);
+		VistaMID->SetScalarParameterValue(TEXT("Brightness"), 1.02f);
+		VistaComp->SetMaterial(0, VistaMID);
+
+		const double VistaWidth = FMath::Max(11800.0, Span + 8400.0);
+		const double VistaHeight = VistaWidth * 0.5625; // preserve 16:9 aspect
+		VistaComp->SetRelativeLocation(FVector(CenterX, -5600.0, 950.0));
+		VistaComp->SetRelativeRotation(FRotator(0.0, 0.0, 90.0));
+		VistaComp->SetRelativeScale3D(FVector(VistaWidth / 100.0, VistaHeight / 100.0, 1.0));
+		VistaComp->RegisterComponent();
+	}
+
+	static void PopulateExternalLicensedRuins(UWorld& World, USceneComponent* Root, int32 Index, double Left, double Right)
 	{
 		const double Span = Right - Left;
 		const double CenterX = (Left + Right) * 0.5;
 		const double FloorBaseZ = -340.0;
 
-		// Grounded stone sanctuary terrace below the external ruins so nothing floats in open sky
-		FCourse SanctuaryTerrace(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_FloorSlab.SM_Arch_FloorSlab"), TEXT("/Game/Art/Materials/M_Stone_MatteLimestone.M_Stone_MatteLimestone"), FLinearColor(0.68f, 0.72f, 0.78f), 3.2f);
+		SpawnSanctuaryVistaBackdrop(World, Root, Index, CenterX, Span);
+
+		// Textured cut-stone sanctuary garden terrace + stone parapet wall so outer courtyard ruins sit naturally in a sculpted temple court
+		FCourse SanctuaryTerrace(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_FloorSlab.SM_Arch_FloorSlab"), TEXT("/Game/Art/Materials/MI_World_Tiles.MI_World_Tiles"), FLinearColor(0.76f, 0.73f, 0.66f), 260.0f);
+		FCourse TerraceWall(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_WallPanel.SM_Arch_WallPanel"), TEXT("/Game/Art/Materials/MI_World_Bricks.MI_World_Bricks"), FLinearColor(0.66f, 0.65f, 0.60f), 250.0f);
+		FCourse TerraceCoping(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_Balustrade.SM_Arch_Balustrade"), TEXT("/Game/Art/Materials/MI_World_Travertine.MI_World_Travertine"), FLinearColor(0.88f, 0.81f, 0.69f), 220.0f);
 		if (SanctuaryTerrace.Ready())
 		{
-			SanctuaryTerrace.Place(CenterX, -2200.0, FloorBaseZ - 260.0, Span + 5200.0, 2800.0, 520.0);
+			SanctuaryTerrace.Place(CenterX, -2050.0, FloorBaseZ - 260.0, Span + 6400.0, 2900.0, 520.0);
 			SanctuaryTerrace.Finish();
 		}
-
-		// Directly imported CC0 / CC-BY Poly Pizza ruins & temples behind open chamber bays (NoCollision, Y <= -1100).
-		FCourse TempleProphecy(Root, TEXT("/Game/Art/Environment/BackgroundRuins/TempleOfProphecy/SM_Bg_TempleOfProphecy.SM_Bg_TempleOfProphecy"), nullptr, FLinearColor::White, 1.0f);
-		FCourse GreekTemple(Root, TEXT("/Game/Art/Environment/BackgroundRuins/GreekTemple/SM_Bg_GreekTemple.SM_Bg_GreekTemple"), nullptr, FLinearColor::White, 1.0f);
-		FCourse RuinsArch(Root, TEXT("/Game/Art/Environment/BackgroundRuins/RuinsArch/SM_Bg_RuinsArch.SM_Bg_RuinsArch"), nullptr, FLinearColor::White, 1.0f);
-
-		FCourse ModArchRound(Root, TEXT("/Game/Art/Environment/BackgroundRuins/ModularRuins/Arch_Round_RoundColumn.Arch_Round_RoundColumn"), nullptr, FLinearColor::White, 1.0f);
-		FCourse ModArchGothic(Root, TEXT("/Game/Art/Environment/BackgroundRuins/ModularRuins/Arch_Gothic_RoundColumn.Arch_Gothic_RoundColumn"), nullptr, FLinearColor::White, 1.0f);
-		FCourse ModArchBroken(Root, TEXT("/Game/Art/Environment/BackgroundRuins/ModularRuins/Wall_ArchRound_Overgrown_Broken.Wall_ArchRound_Overgrown_Broken"), nullptr, FLinearColor::White, 1.0f);
-		FCourse ModColumnTall(Root, TEXT("/Game/Art/Environment/BackgroundRuins/ModularRuins/Column_Round.Column_Round"), nullptr, FLinearColor::White, 1.0f);
-		FCourse ModWallBroken(Root, TEXT("/Game/Art/Environment/BackgroundRuins/ModularRuins/Wall_Broken.Wall_Broken"), nullptr, FLinearColor::White, 1.0f);
-
-		// Mid-distance ruined colonnade & overgrown arches visible beyond the chamber arches (Y = -1150..-1550)
-		const int32 RuinCount = FMath::Max(4, FMath::RoundToInt(Span / 620.0));
-		for (int32 i = 0; i <= RuinCount; ++i)
+		if (TerraceWall.Ready() && TerraceCoping.Ready())
 		{
-			const double Alpha = (RuinCount > 0) ? (double)i / (double)RuinCount : 0.5;
-			const double X = Left - 520.0 + Alpha * (Span + 1040.0);
-			const double DepthY = -1240.0 - ((i + Index) % 3) * 190.0;
-			const double ArchZ = FloorBaseZ + 280.0 + ((i * 2 + Index) % 3) * 45.0;
+			const double RimStart = Left - 2100.0;
+			const double RimEnd = Right + 2100.0;
+			const int32 Segs = FMath::Max(6, FMath::RoundToInt((RimEnd - RimStart) / 680.0));
+			const double SegW = (RimEnd - RimStart) / Segs;
+			for (int32 s = 0; s < Segs; ++s)
+			{
+				const double SegX = RimStart + (s + 0.5) * SegW;
+				TerraceWall.Place(SegX, -1580.0, FloorBaseZ - 40.0, SegW, 75.0, 120.0);
+				TerraceCoping.Place(SegX, -1580.0, FloorBaseZ + 62.0, SegW, 60.0, 88.0);
+			}
+			TerraceWall.Finish();
+			TerraceCoping.Finish();
+		}
+
+		// Warmly restyled Poly Pizza sandstone ruins + preserved foliage/trees/torches (NoCollision, Y <= -980)
+		FCourse TempleProphecy(Root, TEXT("/Game/Art/Environment/BackgroundRuins/TempleOfProphecy/SM_Bg_TempleOfProphecy.SM_Bg_TempleOfProphecy"), TEXT("/Game/Art/Materials/MI_World_Travertine.MI_World_Travertine"), FLinearColor(0.90f, 0.82f, 0.69f), 240.0f, true);
+		FCourse GreekTemple(Root, TEXT("/Game/Art/Environment/BackgroundRuins/GreekTemple/SM_Bg_GreekTemple.SM_Bg_GreekTemple"), TEXT("/Game/Art/Materials/MI_World_Tiles.MI_World_Tiles"), FLinearColor(0.92f, 0.84f, 0.72f), 210.0f, true);
+		FCourse RuinsArch(Root, TEXT("/Game/Art/Environment/BackgroundRuins/RuinsArch/SM_Bg_RuinsArch.SM_Bg_RuinsArch"), TEXT("/Game/Art/Materials/MI_World_Travertine.MI_World_Travertine"), FLinearColor(0.86f, 0.77f, 0.65f), 220.0f, true);
+		FCourse ModArchRound(Root, TEXT("/Game/Art/Environment/BackgroundRuins/ModularRuins/Arch_Round_RoundColumn.Arch_Round_RoundColumn"), TEXT("/Game/Art/Materials/MI_World_Tiles.MI_World_Tiles"), FLinearColor(0.88f, 0.80f, 0.67f), 210.0f, true);
+		FCourse ModArchBroken(Root, TEXT("/Game/Art/Environment/BackgroundRuins/ModularRuins/Wall_ArchRound_Overgrown_Broken.Wall_ArchRound_Overgrown_Broken"), TEXT("/Game/Art/Materials/MI_World_Bricks.MI_World_Bricks"), FLinearColor(0.85f, 0.79f, 0.68f), 210.0f, true);
+		FCourse ModColumnTall(Root, TEXT("/Game/Art/Environment/BackgroundRuins/ModularRuins/Column_Round.Column_Round"), TEXT("/Game/Art/Materials/MI_World_Travertine.MI_World_Travertine"), FLinearColor(0.94f, 0.85f, 0.72f), 190.0f, true);
+		FCourse ModWallBroken(Root, TEXT("/Game/Art/Environment/BackgroundRuins/ModularRuins/Wall_Broken.Wall_Broken"), TEXT("/Game/Art/Materials/MI_Ruin_Terracotta.MI_Ruin_Terracotta"), FLinearColor(0.84f, 0.66f, 0.54f), 220.0f, true);
+		FCourse ModStatueFox(Root, TEXT("/Game/Art/Environment/BackgroundRuins/ModularRuins/Statue_Fox.Statue_Fox"), TEXT("/Game/Art/Materials/MI_World_Travertine.MI_World_Travertine"), FLinearColor(0.95f, 0.88f, 0.74f), 160.0f, true);
+		FCourse ModTree1(Root, TEXT("/Game/Art/Environment/BackgroundRuins/ModularRuins/Tree_1.Tree_1"), nullptr, FLinearColor::White, 1.0f);
+		FCourse ModBush(Root, TEXT("/Game/Art/Environment/BackgroundRuins/ModularRuins/Bush_Large.Bush_Large"), nullptr, FLinearColor::White, 1.0f);
+		FCourse ModTorch(Root, TEXT("/Game/Art/Environment/BackgroundRuins/ModularRuins/Torch.Torch"), nullptr, FLinearColor::White, 1.0f);
+
+		// Interior wall-mounted glowing torches & subtle warm sconces along back colonnade (adds depth, warmth & color!)
+		const int32 TorchBays = FMath::Max(2, FMath::RoundToInt(Span / 920.0));
+		for (int32 t = 0; t < TorchBays; ++t)
+		{
+			const double TX = Left + (t + 0.5) * (Span / TorchBays);
+			const double TZ = 190.0 + ((t % 2) * 140.0);
+			if (ModTorch.Ready())
+			{
+				ModTorch.PlaceUniformCentered(FVector(TX, -560.0, TZ), 1.35, 0.0);
+			}
+			if (auto* Sconce = World.SpawnActor<APointLight>(FVector(TX, -460.0, TZ + 40.0), FRotator::ZeroRotator))
+			{
+				Sconce->SetActorEnableCollision(false);
+				if (UPointLightComponent* PL = Sconce->FindComponentByClass<UPointLightComponent>())
+				{
+					PL->SetMobility(EComponentMobility::Movable);
+					PL->SetLightColor(FLinearColor(1.0f, 0.74f, 0.38f));
+					PL->SetIntensity(360.0f);
+					PL->SetAttenuationRadius(680.0f);
+				}
+			}
+		}
+
+		// Left & Right garden wings + center-bay sanctuary ruins (spaced nicely behind chamber openings, never sticking half-clipped off walls!)
+		const double SpanExtLeft = Left - 980.0;
+		const double SpanExtRight = Right + 980.0;
+		const int32 CourtyardCount = FMath::Max(5, FMath::RoundToInt((SpanExtRight - SpanExtLeft) / 680.0));
+		for (int32 i = 0; i <= CourtyardCount; ++i)
+		{
+			const double Alpha = (double)i / (double)CourtyardCount;
+			const double X = SpanExtLeft + Alpha * (SpanExtRight - SpanExtLeft);
+			const double DepthY = -1260.0 - ((i + Index) % 3) * 160.0;
+			const double ArchZ = FloorBaseZ + 220.0 + ((i + Index) % 2) * 40.0;
 
 			if ((i + Index) % 3 == 0 && RuinsArch.Ready())
 			{
-				RuinsArch.PlaceUniformCentered(FVector(X, DepthY, ArchZ + 40.0), 1.75, ((i % 2) == 0 ? 0.0 : 180.0));
+				RuinsArch.PlaceUniformCentered(FVector(X, DepthY, ArchZ + 60.0), 1.55, (i % 2 == 0) ? 0.0 : 180.0);
 			}
 			else if ((i + Index) % 3 == 1 && ModArchBroken.Ready())
 			{
-				ModArchBroken.PlaceUniformCentered(FVector(X, DepthY - 60.0, ArchZ + 30.0), 1.65, 0.0);
+				ModArchBroken.PlaceUniformCentered(FVector(X, DepthY - 40.0, ArchZ + 35.0), 1.48, 0.0);
 			}
 			else if (ModArchRound.Ready())
 			{
-				ModArchRound.PlaceUniformCentered(FVector(X, DepthY, ArchZ + 30.0), 1.68, 0.0);
+				ModArchRound.PlaceUniformCentered(FVector(X, DepthY, ArchZ + 25.0), 1.50, 0.0);
 			}
 
 			if (ModColumnTall.Ready() && (i % 2 == 0))
 			{
-				ModColumnTall.PlaceUniformCentered(FVector(X + 185.0, DepthY + 120.0, ArchZ + 70.0), 1.75, (double)(i * 35));
+				ModColumnTall.PlaceUniformCentered(FVector(X + 190.0, DepthY + 110.0, FloorBaseZ + 240.0), 1.60, (double)(i * 30));
 			}
-			if (ModWallBroken.Ready())
+			if (ModWallBroken.Ready() && (i % 2 == 1))
 			{
-				ModWallBroken.PlaceUniformCentered(FVector(X - 110.0, DepthY - 40.0, FloorBaseZ + 180.0), 2.15, 0.0);
+				ModWallBroken.PlaceUniformCentered(FVector(X - 130.0, DepthY - 30.0, FloorBaseZ + 120.0), 1.85, 0.0);
+			}
+			if (ModTree1.Ready() && (i % 2 == 0))
+			{
+				ModTree1.PlaceUniformCentered(FVector(X - 160.0, DepthY + 180.0, FloorBaseZ + 170.0), 1.35 + (i % 3) * 0.12, (double)(i * 45));
+			}
+			if (ModBush.Ready())
+			{
+				ModBush.PlaceUniformCentered(FVector(X + 110.0, DepthY + 150.0, FloorBaseZ + 65.0), 1.20, (double)(i * 25));
 			}
 		}
 
-		// Distant monolithic ruined temples framing the outer sanctuary horizon (Y = -2250..-3000)
-		if (Index >= 1)
+		// Sentinel fox statues & terracotta wing colonnades on outer sanctuary edges
+		if (ModStatueFox.Ready())
 		{
-			const int32 HeroCount = (Span > 2600.0) ? 4 : 2;
-			for (int32 h = 0; h < HeroCount; ++h)
-			{
-				const double OffsetFrac = (double)(h + 0.5) / (double)HeroCount;
-				const double HeroX = (Left - 400.0) + OffsetFrac * (Span + 800.0);
-				const double HeroY = -2350.0 - ((h + Index) % 2) * 450.0;
-				const double HeroZ = FloorBaseZ + ((Index >= 6) ? 620.0 : 520.0);
-				const double Yaw = (h % 2 == 0) ? -10.0 : 12.0;
+			ModStatueFox.PlaceUniformCentered(FVector(Left - 380.0, -1080.0, FloorBaseZ + 220.0), 1.05, 18.0);
+			ModStatueFox.PlaceUniformCentered(FVector(Right + 380.0, -1080.0, FloorBaseZ + 220.0), 1.05, -18.0);
+		}
 
-				if ((h + Index) % 2 == 0 && TempleProphecy.Ready())
-				{
-					TempleProphecy.PlaceUniformCentered(FVector(HeroX, HeroY, HeroZ), 6.2, Yaw);
-				}
-				else if (GreekTemple.Ready())
-				{
-					GreekTemple.PlaceUniformCentered(FVector(HeroX, HeroY, HeroZ - 40.0), 22.0, Yaw);
-				}
-				else if (ModArchGothic.Ready())
-				{
-					ModArchGothic.PlaceUniformCentered(FVector(HeroX, HeroY, HeroZ), 2.8, Yaw);
-				}
+		// Elevated distant temples across every chamber horizon (Y = -2350..-2950)
+		const int32 HeroCount = (Span > 2600.0) ? 4 : 3;
+		for (int32 h = 0; h < HeroCount; ++h)
+		{
+			const double OffsetFrac = (double)(h + 0.5) / (double)HeroCount;
+			const double HeroX = (Left - 950.0) + OffsetFrac * (Span + 1900.0);
+			const double HeroY = -2450.0 - ((h + Index) % 2) * 380.0;
+			const double HeroZ = FloorBaseZ + ((Index >= 6) ? 540.0 : 420.0);
+			const double Yaw = (h % 2 == 0) ? -12.0 : 14.0;
+
+			if ((h + Index) % 2 == 0 && TempleProphecy.Ready())
+			{
+				TempleProphecy.PlaceUniformCentered(FVector(HeroX, HeroY, HeroZ), 5.4, Yaw);
+			}
+			else if (GreekTemple.Ready())
+			{
+				GreekTemple.PlaceUniformCentered(FVector(HeroX, HeroY, HeroZ - 30.0), 20.0, Yaw);
 			}
 		}
 
@@ -343,10 +435,13 @@ namespace JamStone
 		GreekTemple.Finish();
 		RuinsArch.Finish();
 		ModArchRound.Finish();
-		ModArchGothic.Finish();
 		ModArchBroken.Finish();
 		ModColumnTall.Finish();
 		ModWallBroken.Finish();
+		ModStatueFox.Finish();
+		ModTree1.Finish();
+		ModBush.Finish();
+		ModTorch.Finish();
 	}
 
 	void DressChamber(UWorld& World)
@@ -357,8 +452,8 @@ namespace JamStone
 		FVector Exit = FVector::ZeroVector;
 		for (TActorIterator<ARoomExitActor> It(&World); It; ++It) { Exit = It->GetActorLocation(); break; }
 
-		// Preserve all authored stone masonry materials & interior assets; gently refine value hierarchy.
-		TuneAuthoredStoneMaterials(World);
+		// Preserve all authored stone masonry materials & interior assets; apply crisp world-projected stonework.
+		TuneAuthoredStoneMaterials(World, Index);
 
 		double Left = 0.0, Right = 0.0;
 		bool bHasSpan = false;
@@ -376,8 +471,7 @@ namespace JamStone
 			}
 			if (Part->GetCollisionEnabled() != ECollisionEnabled::NoCollision) continue;
 
-			// Only hide the flat spanning solid back-wall billboard so open bays reveal the external Poly Pizza ruins,
-			// while KEEPING all interior pillars, arches, balustrades, and recessed alcoves visible!
+			// Hide wide flat back-wall backdrop billboards so sculpted arches & external sanctuary courtyard shine through cleanly.
 			const FString MeshName = Part->GetStaticMesh()->GetName();
 			if ((MeshName.Contains(TEXT("WallPanel")) || MeshName.Contains(TEXT("Cube")))
 				&& P.Y <= -120.0 && E.X > 600.0 && E.Y <= 45.0 && E.Z > 150.0)
@@ -395,15 +489,15 @@ namespace JamStone
 		LightRoom(World, Index, C, Exit);
 		if (Right <= Left) return;
 
-		const FLinearColor WarmStone(0.84f, 0.80f, 0.72f);
-		const FLinearColor ShadedStone(0.60f, 0.64f, 0.70f);
-		const FLinearColor CopingIvory(0.90f, 0.87f, 0.80f);
+		const FLinearColor WarmStone(0.92f, 0.84f, 0.70f);
+		const FLinearColor ShadedStone(0.66f, 0.65f, 0.62f);
+		const FLinearColor CopingIvory(0.94f, 0.87f, 0.74f);
 
-		FCourse Piers(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_Pillar.SM_Arch_Pillar"), TEXT("/Game/Art/Materials/M_Stone_MatteLimestone.M_Stone_MatteLimestone"), WarmStone, 2.2f);
-		FCourse Arches(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_Archway.SM_Arch_Archway"), TEXT("/Game/Art/Materials/M_Stone_MatteLimestone.M_Stone_MatteLimestone"), CopingIvory, 2.2f);
-		FCourse Ashlar(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_WallPanel.SM_Arch_WallPanel"), TEXT("/Game/Art/Materials/MI_Stone_AshlarWall.MI_Stone_AshlarWall"), ShadedStone, 2.3f);
-		FCourse Coping(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_FloorSlab.SM_Arch_FloorSlab"), TEXT("/Game/Art/Materials/M_Stone_MatteLimestone.M_Stone_MatteLimestone"), CopingIvory, 2.0f);
-		FCourse Portal(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_Doorframe.SM_Arch_Doorframe"), TEXT("/Game/Art/Materials/MI_Stone_FloorSlab.MI_Stone_FloorSlab"), FLinearColor(0.98f, 0.88f, 0.68f), 1.4f);
+		FCourse Piers(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_Pillar.SM_Arch_Pillar"), TEXT("/Game/Art/Materials/MI_World_Travertine.MI_World_Travertine"), WarmStone, 210.0f);
+		FCourse Arches(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_Archway.SM_Arch_Archway"), TEXT("/Game/Art/Materials/MI_World_Travertine.MI_World_Travertine"), CopingIvory, 200.0f);
+		FCourse Ashlar(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_WallPanel.SM_Arch_WallPanel"), TEXT("/Game/Art/Materials/MI_World_Bricks.MI_World_Bricks"), ShadedStone, 250.0f);
+		FCourse Coping(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_FloorSlab.SM_Arch_FloorSlab"), TEXT("/Game/Art/Materials/MI_World_Tiles.MI_World_Tiles"), CopingIvory, 200.0f);
+		FCourse Portal(Root, TEXT("/Game/Art/Environment/Meshes/SM_Arch_Doorframe.SM_Arch_Doorframe"), TEXT("/Game/Art/Materials/MI_World_Travertine.MI_World_Travertine"), FLinearColor(0.98f, 0.86f, 0.62f), 170.0f);
 
 		if (Piers.Ready() && Arches.Ready() && Ashlar.Ready() && Coping.Ready())
 		{
@@ -420,16 +514,16 @@ namespace JamStone
 				if (I == Bays) break;
 
 				const double Mid = X + W * 0.5;
-				const bool bOpenSky = (I > 0 && I < Bays - 1 && (I % C.OpenEvery == 0 || Index >= 2));
+				const bool bOpenSky = (I > 0 && I < Bays - 1 && (I % C.OpenEvery == 0 || Index >= 2)) || (Index <= 1 && I == Bays / 2);
 				if (bOpenSky)
 				{
 					Arches.Place(Mid, -640, H * 0.52, W - 36, 74, H * 0.92);
 				}
 				else
 				{
-					Ashlar.Place(Mid, -700, H * 0.5, W, 64, H);
+					Ashlar.Place(Mid, -700, H * 0.5, W, 64, H + 60.0);
 				}
-				Ashlar.Place(Mid, -710, -425, W, 96, 810);
+				Ashlar.Place(Mid, -710, -400, W, 96, 860);
 				Coping.Place(Mid, -610, -24, W, 120, 28);
 				if (Index != 7)
 				{
@@ -447,19 +541,16 @@ namespace JamStone
 			Portal.Finish();
 		}
 
-		// Populate real free licensed Poly Pizza ruins/temples behind the open chamber colonnades
-		PopulateExternalLicensedRuins(Root, Index, Left, Right);
+		// Populate restyled Poly Pizza ruins, trees, torches & painted SanctuaryVista behind every chamber
+		PopulateExternalLicensedRuins(World, Root, Index, Left, Right);
 
-		// Only hide the flat opaque back-wall plane in chambers where open colonnades reveal the external ruins
-		if (Index >= 1)
+		// Open wide flat solid back screens across all chambers so rear colonnades, vista & ruins remain richly visible
+		for (auto* Panel : SolidBackScreens)
 		{
-			for (auto* Panel : SolidBackScreens)
-			{
-				Panel->SetHiddenInGame(true);
-			}
+			Panel->SetHiddenInGame(true);
 		}
 
-		UE_LOG(LogTemp, Display, TEXT("JamStone chamber %d: preserved interior craft, %d back-screens opened to external ruins"),
-			Index, (Index >= 1 ? SolidBackScreens.Num() : 0));
+		UE_LOG(LogTemp, Display, TEXT("JamStone chamber %d: textured world-PBR stone applied, %d back-screens opened to sanctuary vista"),
+			Index, SolidBackScreens.Num());
 	}
 }

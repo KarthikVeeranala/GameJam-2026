@@ -5,6 +5,7 @@
 #include "EnhancedInputComponent.h"
 #include "InputActionValue.h"
 #include "Core/JamAudioSubsystem.h"
+#include "Core/JamRunSubsystem.h"
 #include "Materials/MaterialInterface.h"
 #include "Player/JamCharacterMovementComponent.h"
 #include "Player/JamPuzzlePlayerController.h"
@@ -79,6 +80,12 @@ AJamPuzzleCharacter::AJamPuzzleCharacter(const FObjectInitializer& ObjectInitial
 	if (DefaultFootstepServo.Succeeded())
 	{
 		FootstepServoSound = DefaultFootstepServo.Get();
+		ChatterPrimarySound = DefaultFootstepServo.Get();
+	}
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> DefaultChatterCurious(TEXT("/Game/Audio/SFX/SFX_InteractPrompt.SFX_InteractPrompt"));
+	if (DefaultChatterCurious.Succeeded())
+	{
+		ChatterCuriousSound = DefaultChatterCurious.Get();
 	}
 }
 
@@ -98,11 +105,25 @@ void AJamPuzzleCharacter::BeginPlay()
 	LastFootstepActorX = GetActorLocation().X;
 	bHasFootstepSampleX = true;
 	FootstepDistanceAccum = 0.0f;
+	PendingChatterNotes.Reset();
+	IdleChatterCountdown = 3.2f;
+	LastChatterCooldownRemaining = 0.0f;
+	if (ManipulationComponent)
+	{
+		ManipulationComponent->OnManipulationFeedback.AddUniqueDynamic(this, &AJamPuzzleCharacter::HandleManipulationFeedbackForChatter);
+		ManipulationComponent->OnHeldBlockChanged.AddUniqueDynamic(this, &AJamPuzzleCharacter::HandleHeldBlockChangedForChatter);
+	}
 	RefreshWallStairwellHint();
 }
 
 void AJamPuzzleCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	PendingChatterNotes.Reset();
+	if (ManipulationComponent)
+	{
+		ManipulationComponent->OnManipulationFeedback.RemoveDynamic(this, &AJamPuzzleCharacter::HandleManipulationFeedbackForChatter);
+		ManipulationComponent->OnHeldBlockChanged.RemoveDynamic(this, &AJamPuzzleCharacter::HandleHeldBlockChangedForChatter);
+	}
 	if (bIsTraversingWallStairwell)
 	{
 		if (APropertyBlock* Carried = CarriedStairwellBlock.Get())
@@ -691,8 +712,171 @@ void AJamPuzzleCharacter::FinishWallStairwellTraversal()
 				AudioSub->PlayWorldSound(this, LandSound, GetActorLocation(), TEXT("WallStairwellExit"), 0.85f, 0.92f);
 			}
 		}
+		TriggerRobotChatter(1, false);
 	}
 	RefreshWallStairwellHint();
+}
+
+void AJamPuzzleCharacter::QueueRobotSyllable(float DelaySeconds, float PitchMultiplier, float VolumeMultiplier, bool bUseCuriousVoice)
+{
+	FRobotChatterNote Note;
+	Note.DelayRemaining = FMath::Max(0.0f, DelaySeconds);
+	Note.Pitch = FMath::Clamp(PitchMultiplier, 0.55f, 2.0f);
+	Note.Volume = FMath::Clamp(VolumeMultiplier, 0.05f, 0.85f);
+	Note.bUseCuriousVoice = bUseCuriousVoice;
+	PendingChatterNotes.Add(Note);
+}
+
+void AJamPuzzleCharacter::TriggerRobotChatter(int32 PhraseVariant, bool bBypassCooldown)
+{
+	if (!bEnableRobotChatter || !HasActorBegunPlay() || (!ChatterPrimarySound && !ChatterCuriousSound))
+	{
+		return;
+	}
+	if (!bBypassCooldown && LastChatterCooldownRemaining > 0.0f)
+	{
+		return;
+	}
+	if (const AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(GetController()))
+	{
+		if (PC->IsGameplayInputBlocked() || PC->IsCameraOverviewActive())
+		{
+			return;
+		}
+	}
+	if (const UWorld* World = GetWorld())
+	{
+		if (const UGameInstance* GI = World->GetGameInstance())
+		{
+			if (const UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
+			{
+				if (RunSub->IsPaused() || RunSub->IsTutorialModalActive() || RunSub->GetRoomLifecycleState() != ERoomLifecycleState::Playing)
+				{
+					return;
+				}
+			}
+		}
+	}
+
+	PendingChatterNotes.Reset();
+	LastChatterCooldownRemaining = 3.2f;
+
+	switch (PhraseVariant)
+	{
+	case 1: // Excited / cheerful action chirp ("boop-bwee!")
+		QueueRobotSyllable(0.00f, 1.32f, 0.34f, false);
+		QueueRobotSyllable(0.09f, 1.58f, 0.32f, true);
+		break;
+	case 2: // Confused / denied mumble ("bu-uh?")
+		QueueRobotSyllable(0.00f, 1.04f, 0.30f, false);
+		QueueRobotSyllable(0.11f, 0.80f, 0.28f, false);
+		break;
+	case 3: // Holding / effort chirp ("hmm-bip!")
+		QueueRobotSyllable(0.00f, 1.18f, 0.30f, false);
+		QueueRobotSyllable(0.08f, 1.44f, 0.30f, false);
+		break;
+	case 0:
+	default: // Expressive idle / curious mumble ("bip-boop-bwee?")
+	{
+		const int32 Variant = ChatterPatternCursor % 3;
+		++ChatterPatternCursor;
+		if (Variant == 0)
+		{
+			QueueRobotSyllable(0.00f, 1.34f, 0.30f, false);
+			QueueRobotSyllable(0.09f, 1.16f, 0.28f, false);
+			QueueRobotSyllable(0.18f, 1.54f, 0.32f, true);
+		}
+		else if (Variant == 1)
+		{
+			QueueRobotSyllable(0.00f, 1.48f, 0.28f, false);
+			QueueRobotSyllable(0.08f, 1.62f, 0.30f, false);
+			QueueRobotSyllable(0.17f, 1.24f, 0.28f, false);
+			QueueRobotSyllable(0.27f, 1.40f, 0.26f, true);
+		}
+		else
+		{
+			QueueRobotSyllable(0.00f, 1.18f, 0.30f, false);
+			QueueRobotSyllable(0.10f, 1.42f, 0.32f, true);
+		}
+		break;
+	}
+	}
+}
+
+void AJamPuzzleCharacter::UpdateRobotChatter(float DeltaSeconds)
+{
+	if (LastChatterCooldownRemaining > 0.0f)
+	{
+		LastChatterCooldownRemaining = FMath::Max(0.0f, LastChatterCooldownRemaining - DeltaSeconds);
+	}
+
+	bool bCanChatterNow = bEnableRobotChatter && HasActorBegunPlay() && !bIsTraversingWallStairwell;
+	if (const AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(GetController()))
+	{
+		if (PC->IsGameplayInputBlocked() || PC->IsCameraOverviewActive())
+		{
+			bCanChatterNow = false;
+		}
+	}
+	if (const UWorld* World = GetWorld())
+	{
+		if (const UGameInstance* GI = World->GetGameInstance())
+		{
+			if (const UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
+			{
+				if (RunSub->IsPaused() || RunSub->IsTutorialModalActive() || RunSub->GetRoomLifecycleState() != ERoomLifecycleState::Playing)
+				{
+					bCanChatterNow = false;
+				}
+			}
+		}
+	}
+
+	if (!bCanChatterNow)
+	{
+		return;
+	}
+
+	for (int32 i = PendingChatterNotes.Num() - 1; i >= 0; --i)
+	{
+		PendingChatterNotes[i].DelayRemaining -= DeltaSeconds;
+		if (PendingChatterNotes[i].DelayRemaining <= 0.0f)
+		{
+			const FRobotChatterNote Note = PendingChatterNotes[i];
+			PendingChatterNotes.RemoveAtSwap(i);
+			USoundBase* VoiceSound = (Note.bUseCuriousVoice && ChatterCuriousSound) ? ChatterCuriousSound.Get() : ChatterPrimarySound.Get();
+			if (VoiceSound)
+			{
+				if (UJamAudioSubsystem* AudioSub = UJamAudioSubsystem::Get(this))
+				{
+					AudioSub->PlayWorldSound(this, VoiceSound, GetActorLocation() + FVector(0.0f, 0.0f, 45.0f), TEXT("RobotChatter"), Note.Volume, Note.Pitch);
+				}
+			}
+		}
+	}
+
+	IdleChatterCountdown -= DeltaSeconds;
+	if (IdleChatterCountdown <= 0.0f)
+	{
+		IdleChatterCountdown = FMath::FRandRange(12.5f, 18.5f);
+		TriggerRobotChatter(0, false);
+	}
+}
+
+void AJamPuzzleCharacter::HandleManipulationFeedbackForChatter(bool bSucceeded, EManipulationRejectionReason RejectionReason, const FString&)
+{
+	if (!bSucceeded && RejectionReason != EManipulationRejectionReason::NoTarget && RejectionReason != EManipulationRejectionReason::SameProperty)
+	{
+		TriggerRobotChatter(2, false);
+	}
+}
+
+void AJamPuzzleCharacter::HandleHeldBlockChangedForChatter(APropertyBlock* NewHeldBlock)
+{
+	if (NewHeldBlock)
+	{
+		TriggerRobotChatter(3, false);
+	}
 }
 
 void AJamPuzzleCharacter::Tick(float DeltaSeconds)
@@ -754,6 +938,7 @@ void AJamPuzzleCharacter::Tick(float DeltaSeconds)
 		}
 	}
 	RefreshWallStairwellHint();
+	UpdateRobotChatter(DeltaSeconds);
 #if !UE_BUILD_SHIPPING
 	if (bTrackingJump)
 	{

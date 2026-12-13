@@ -41,6 +41,7 @@
 | **Kenney Input Prompts 1.5A (`Double/*_outline.png`)** | Keyboard & Mouse Keycaps (`T_Key_1/2/3/W/A/S/D/E/R/Tab/Esc/Space/Scroll/LMB`) | Kenney | https://kenney.nl/assets/input-prompts (`https://github.com/Maaack/Kenney-Input-Prompts`) | **CC0 1.0 Universal** | Outline style imported at `64×64` for HUD & contextual prompts. |
 | **Lucide Icons** (`book-open`, `compass`, `coins`, `lock`, `pause`, `triangle-alert`, `volume-2`, `rotate-ccw`, `log-out`, `chevron-right`) | Architectural UI Icons | Lucide Icons & Contributors | https://lucide.dev/ (`https://github.com/lucide-icons/lucide`, `https://github.com/lucide-icons/lucide/blob/main/LICENSE`) | **ISC License** | Rendered crisply in Ivory / Antique Gold at `64×64` PNG and imported to `/Game/UI/Assets/Icons/`. |
 | **Original Stage D UI Vector Emblems & Stage B Laser/VFX Materials** | Group Shapes (`X/△/○`), Property Icons, Scrims, Ornaments, `M_CapsuleLaserCore/Halo`, `M_StoneDebris`, `M_ResonancePulse` | Project Presentation Authoring | In-repo (`Content/UI/Assets/Icons/`, `Content/Art/Character/Materials/`) | **Project Original / CC0-compatible** | Procedural vector & Unreal materials with zero third-party restrictions. |
+| **Sanctuary Valley Horizon Backdrop & World-Projected Stone Materials** | `T_Bg_SanctuaryVista`, `M_Bg_SanctuaryVista`, `M_Stone_WorldPBR`, `MI_World_Bricks/Tiles/Travertine`, `MI_Ruin_Terracotta/MossStone` | Project Original (`ambientCG` PBR textures + generated skyline vista) | In-repo (`Content/Art/Environment/Textures/`, `Content/Art/Materials/`) | **Project Original / CC0 1.0 Textures** | Stylized ancient sandstone valley horizon backdrop and triplanar world-projected stone materials built from existing CC0 `ambientCG` texture sets. |
 
 ### Stage A reuse (2026-12-13)
 
@@ -52,7 +53,7 @@ No additional downloads or new samples. The existing CC0 Kenney effects listed a
 
 | Asset Name | Creator | Official URL | License | Usage |
 |---|---|---|---|---|
-| **Modular Ruins Pack** (`SM_Bg_ModularRuins`) | Quaternius | https://poly.pizza/m/F2LAK03B0r | **CC0 1.0** | `NoCollision` external ruin structures behind `L_Level01..07` (`/Game/Art/Environment/BackgroundRuins/ModularRuins/`). |
+| **Modular Ruins Pack** (`SM_Bg_ModularRuins`) | Quaternius | https://poly.pizza/m/F2LAK03B0r | **CC0 1.0** | `NoCollision` external ruin structures, trees & torches across `L_Level00..07` (`/Game/Art/Environment/BackgroundRuins/ModularRuins/`). |
 | **Temple of Prophecy: Ruined** (`SM_Bg_TempleOfProphecy`) | Duncan Anderson | https://poly.pizza/m/7LV6QMkGBNo | **CC-BY 4.0** | `NoCollision` ruined temple backdrop behind chambers (`/Game/Art/Environment/BackgroundRuins/TempleOfProphecy/`). |
 | **Greek Temple** (`SM_Bg_GreekTemple`) | Alexandre Thomas (Ashtom) | https://poly.pizza/m/cdMQnl19MB9 | **CC-BY 4.0** | `NoCollision` distant sanctuary architecture (`/Game/Art/Environment/BackgroundRuins/GreekTemple/`). |
 | **Ruins Arch & Round Column** (`SM_Bg_RuinsArch`, `SM_Bg_RoundColumn`) | Quaternius | https://poly.pizza/m/QwWdOcNIMh & https://poly.pizza/m/n8ZvVFcJhl | **CC0 1.0** | `NoCollision` distant columns & arches (`/Game/Art/Environment/BackgroundRuins/`). |
