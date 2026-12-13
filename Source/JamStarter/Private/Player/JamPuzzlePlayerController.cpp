@@ -442,6 +442,11 @@ bool AJamPuzzlePlayerController::IsGameplayInputBlocked() const
 		return true;
 	}
 
+	if (ARoomCameraActor::IsMechanismRevealActiveForWorld(GetWorld()))
+	{
+		return true;
+	}
+
 	const UGameInstance* GI = GetGameInstance();
 	const UJamRunSubsystem* RunSub = GI ? GI->GetSubsystem<UJamRunSubsystem>() : nullptr;
 	if (!RunSub)

@@ -6,7 +6,11 @@
 
 class UBoxComponent;
 class UJamMechanismReceiverComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class USceneComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
 
 /**
  * Reusable architectural wall-stairwell traversal volume.
@@ -47,6 +51,26 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wall Stairwell|Mechanism")
 	bool bRequireMechanismActivation = false;
 
+	/** Draw a glowing Red (locked) / Green (unlocked) frame around doorways requiring mechanism activation. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wall Stairwell|Visuals")
+	bool bShowLockHighlightFrames = true;
+
+	/** Half-width (cm) of the lock highlight doorway border around X=0 and TopExitLocalOffset.X. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wall Stairwell|Visuals", meta = (ClampMin = "20.0"))
+	float DoorwayFrameHalfWidth = 58.0f;
+
+	/** Height (cm) of the lock highlight doorway border. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wall Stairwell|Visuals", meta = (ClampMin = "80.0"))
+	float DoorwayFrameHeight = 216.0f;
+
+	/** Recessed Y offset (cm) for doorway highlight borders behind gameplay lane Y=0. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wall Stairwell|Visuals")
+	float DoorwayFrameOffsetY = -56.0f;
+
+	/** Returns 0.0 when visually Red (locked) and 1.0 when visually Green (unlocked). */
+	UFUNCTION(BlueprintPure, Category = "Wall Stairwell|Visuals")
+	float GetLockVisualGreenBlend() const { return LockVisualGreenBlend; }
+
 	/** Returns true if stairwell entry is unlocked (always true when bRequireMechanismActivation == false). */
 	UFUNCTION(BlueprintPure, Category = "Wall Stairwell")
 	bool IsStairwellAvailable() const;
@@ -80,12 +104,15 @@ protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void Tick(float DeltaSeconds) override;
 
 private:
 	UFUNCTION()
 	void HandleMechanismActivationChanged(bool bIsActivated);
 
 	void SynchronizeTriggers();
+	void SynchronizeLockFrameVisuals();
+	void ApplyLockFrameMaterialParams();
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Wall Stairwell", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<USceneComponent> RootScene;
@@ -98,4 +125,22 @@ private:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Wall Stairwell|Mechanism", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UJamMechanismReceiverComponent> MechanismReceiver;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> LockFrameSegments;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> LockFrameMID;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> CachedCubeMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> CachedBaseMaterial;
+
+	float LockVisualGreenBlend = 0.0f;
+	float StartLockGreenBlend = 0.0f;
+	float TargetLockGreenBlend = 0.0f;
+	float VisualBlendElapsed = 0.0f;
+	bool bVisualRevealDelayActive = false;
 };

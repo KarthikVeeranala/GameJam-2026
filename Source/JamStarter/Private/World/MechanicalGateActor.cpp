@@ -16,6 +16,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "World/MechanismReceiverComponent.h"
 #include "World/PropertyBlock.h"
+#include "World/RoomCameraActor.h"
 #include "World/RoomManager.h"
 
 AMechanicalGateActor::AMechanicalGateActor()
@@ -273,6 +274,10 @@ void AMechanicalGateActor::HandleMechanismActivationChanged(bool bIsActivated)
 			SetGateState(EMechanismGateState::Opening);
 			SetActorTickEnabled(true);
 		}
+
+		ARoomCameraActor::TriggerMechanismFocusRevealForWorld(
+			GetWorld(),
+			GetActorLocation() + FVector(0.0f, 0.0f, GateDimensions.Z * 0.5f));
 	}
 	else
 	{

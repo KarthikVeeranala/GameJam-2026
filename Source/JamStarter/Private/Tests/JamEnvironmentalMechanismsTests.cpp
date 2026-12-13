@@ -18,6 +18,7 @@
 #include "World/MechanismReceiverComponent.h"
 #include "World/PropertyBlock.h"
 #include "World/PuzzlePressurePlate.h"
+#include "World/RoomCameraActor.h"
 #include "World/RoomManager.h"
 #include "World/TutorialTriggerVolume.h"
 #include "World/WallStairwellActor.h"
@@ -847,6 +848,105 @@ bool FJamD7MultiGreenAndNoLaunchTest::RunTest(const FString& Parameters)
 	Jam1DTestHelpers::StepWorld(WorldWrapper, 1.0f);
 	TestTrue(TEXT("CubeO landed cleanly on floor after player stepped clear"), CubeO->GetActorLocation().Z < 60.0f && !CubeO->IsFallingUnderGravity());
 
+	WorldWrapper.EndPlayInTestWorld();
+	WorldWrapper.DestroyTestWorld(true);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamD8MechanismRevealAndDoorHighlightTest,
+	"JamStarter.Sprint1D.D8_MechanismCameraRevealDoorHighlightAndTimedPause",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamD8MechanismRevealAndDoorHighlightTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper WorldWrapper;
+	TestTrue(TEXT("CreateTestWorld"), WorldWrapper.CreateTestWorld(EWorldType::Game));
+	UWorld* World = WorldWrapper.GetTestWorld();
+	UJamRunSubsystem* RunSub = World ? World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (!World || !RunSub) { return false; }
+
+	RunSub->ResetCampaignRoomsToDefault();
+	RunSub->ResetRunState();
+
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(500.0f, 0.0f, -20.0f), FVector(1200.0f, 160.0f, 18.0f));
+	World->SpawnActor<ARoomManager>(ARoomManager::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+
+	ARoomCameraActor* Cam = World->SpawnActor<ARoomCameraActor>(ARoomCameraActor::StaticClass(), FVector(-200.0f, 1250.0f, 80.0f), FRotator(0.0f, -90.0f, 0.0f));
+	Cam->RoomMinX = -400.0f;
+	Cam->RoomMaxX = 1500.0f;
+	Cam->RevealHoldSeconds = 0.6f;
+	Cam->RevealInterpSpeed = 10.0f;
+	Cam->RevealReturnInterpSpeed = 12.0f;
+	Cam->MaxRevealPanSeconds = 0.8f;
+
+	APuzzlePressurePlate* TimedPlate = Jam1DTestHelpers::SpawnPlate(World, FVector(0.0f, 0.0f, 0.0f), TEXT("Plate_TimedDoor"), EPressurePlateMode::Timed, 2.0f);
+	APuzzlePressurePlate* GatePlate = Jam1DTestHelpers::SpawnPlate(World, FVector(300.0f, 0.0f, 0.0f), TEXT("Plate_Gate"), EPressurePlateMode::Latch, 0.0f);
+	APropertyBlock* CubeX = Jam1DTestHelpers::SpawnBlock(World, FVector(0.0f, 0.0f, 50.0f), EPuzzleGroup::X, TEXT("D8_CubeX"));
+
+	AWallStairwellActor* Door = World->SpawnActor<AWallStairwellActor>(AWallStairwellActor::StaticClass(), FVector(900.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	Door->bRequireMechanismActivation = true;
+	Door->GetMechanismReceiver()->ConfigureInputsForTest(TEXT("Mech_Door"), EMechanismConditionMode::AnyActive, { TimedPlate });
+
+	AMechanicalGateActor* Gate = World->SpawnActor<AMechanicalGateActor>(AMechanicalGateActor::StaticClass(), FVector(1250.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	Gate->ConfigureGateForTest(TEXT("Mech_Gate"), FVector(40.0f, 100.0f, 200.0f), 200.0f, 160.0f);
+	Gate->GetMechanismReceiver()->ConfigureInputsForTest(TEXT("Mech_Gate"), EMechanismConditionMode::AnyActive, { GatePlate });
+
+	AJamPuzzlePlayerController* PC = World->SpawnActor<AJamPuzzlePlayerController>(AJamPuzzlePlayerController::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	AJamPuzzleCharacter* Char = World->SpawnActor<AJamPuzzleCharacter>(AJamPuzzleCharacter::StaticClass(), FVector(-200.0f, 0.0f, 92.0f), FRotator::ZeroRotator);
+	Char->GetCharacterMovement()->bRunPhysicsWithNoController = true;
+	PC->Possess(Char);
+
+	TestTrue(TEXT("BeginPlayInTestWorld"), WorldWrapper.BeginPlayInTestWorld());
+	Cam->SetFollowTargetActor(Char, true);
+	UManipulationComponent* Manip = Char->GetManipulationComponent();
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.1f);
+
+	TestFalse(TEXT("Door initially locked"), Door->IsStairwellAvailable());
+	TestTrue(TEXT("Locked door visual starts Red (blend == 0.0)"), FMath::IsNearlyEqual(Door->GetLockVisualGreenBlend(), 0.0f, 0.01f));
+	TestEqual(TEXT("Camera starts in FollowPlayer"), Cam->GetCameraMode(), ERoomCameraMode::FollowPlayer);
+
+	ARoomCameraActor::SetAllowMechanismRevealInTests(true);
+
+	// Step 1: Turn stationary CubeX on TimedPlate -> Green => unlocks Door + blends Red->Green + Camera pans + Timed countdown pauses!
+	TestTrue(TEXT("Turn X -> Green on TimedPlate"), RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Green));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	if (CubeX && !TimedPlate->GetPlateStateInfo().bIsActive)
+	{
+		CubeX->SetActorLocation(FVector(0.0f, 0.0f, 50.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	}
+
+	TestTrue(TEXT("Door unlocked immediately functionally"), Door->IsStairwellAvailable());
+	TestTrue(TEXT("Camera entered MechanismReveal"), Cam->IsMechanismRevealActive());
+	TestTrue(TEXT("Manipulation locked during MechanismReveal"), Manip->HasManipulationLockReason(EManipulationLockReason::MechanismReveal));
+	TestTrue(TEXT("PlayerController input blocked during MechanismReveal"), PC->IsGameplayInputBlocked());
+
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.55f);
+	TestTrue(TEXT("Camera panned right toward Door"), Cam->GetActorLocation().X > 250.0f);
+	TestTrue(TEXT("Door visual transitioning toward Green"), Door->GetLockVisualGreenBlend() > 0.2f);
+	TestTrue(TEXT("Timed plate countdown paused during camera reveal"), TimedPlate->GetPlateStateInfo().RemainingTime >= 1.95f);
+
+	// Step 2: Finish hold + return pan -> Camera restores FollowPlayer, Door finishes Green, Timed plate resumes counting!
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 1.9f);
+	TestFalse(TEXT("Camera exited MechanismReveal back to FollowPlayer"), Cam->IsMechanismRevealActive());
+	TestEqual(TEXT("Camera mode back to FollowPlayer"), Cam->GetCameraMode(), ERoomCameraMode::FollowPlayer);
+	TestTrue(TEXT("Door visual finished full Red -> Green transition"), FMath::IsNearlyEqual(Door->GetLockVisualGreenBlend(), 1.0f, 0.02f));
+	TestFalse(TEXT("MechanismReveal manipulation lock released"), Manip->HasManipulationLockReason(EManipulationLockReason::MechanismReveal));
+	TestFalse(TEXT("PlayerController input unlocked after reveal"), PC->IsGameplayInputBlocked());
+	TestTrue(TEXT("Timed plate resumed counting down after reveal returned"), TimedPlate->GetPlateStateInfo().RemainingTime < 1.75f);
+
+	// Step 3: Step onto Latch GatePlate -> Gate opens + Camera pans to Gate!
+	Char->SetActorLocation(FVector(300.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.45f);
+	TestTrue(TEXT("Camera entered MechanismReveal for Gate opening"), Cam->IsMechanismRevealActive());
+	TestTrue(TEXT("Camera panned toward Gate"), Cam->GetActorLocation().X > 500.0f);
+	TestTrue(TEXT("Gate is opening or open"), Gate->GetGateState() == EMechanismGateState::Opening || Gate->GetGateState() == EMechanismGateState::Open);
+
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 1.9f);
+	TestFalse(TEXT("Camera returned cleanly after Gate reveal"), Cam->IsMechanismRevealActive());
+
+	ARoomCameraActor::SetAllowMechanismRevealInTests(false);
 	WorldWrapper.EndPlayInTestWorld();
 	WorldWrapper.DestroyTestWorld(true);
 	return true;

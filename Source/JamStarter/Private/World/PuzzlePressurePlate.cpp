@@ -20,6 +20,7 @@
 #include "Player/JamPuzzleCharacter.h"
 #include "UObject/ConstructorHelpers.h"
 #include "World/PropertyBlock.h"
+#include "World/RoomCameraActor.h"
 #include "World/RoomManager.h"
 
 APuzzlePressurePlate::APuzzlePressurePlate()
@@ -170,7 +171,10 @@ void APuzzlePressurePlate::Tick(float DeltaSeconds)
 		const UWorld* World = GetWorld();
 		const UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
 		const UJamRunSubsystem* RunSub = GI ? GI->GetSubsystem<UJamRunSubsystem>() : nullptr;
-		const bool bPaused = UGameplayStatics::IsGamePaused(World) || (RunSub && RunSub->IsPaused()) || UJamCinematicSubsystem::IsCinematicActiveForWorld(World);
+		const bool bPaused = UGameplayStatics::IsGamePaused(World)
+			|| (RunSub && RunSub->IsPaused())
+			|| UJamCinematicSubsystem::IsCinematicActiveForWorld(World)
+			|| ARoomCameraActor::IsMechanismRevealActiveForWorld(World);
 		const bool bPlaying = !RunSub || RunSub->GetRoomLifecycleState() == ERoomLifecycleState::Playing;
 
 		if (!bPaused && bPlaying)

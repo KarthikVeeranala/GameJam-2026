@@ -6,6 +6,7 @@
 #include "Player/JamPuzzlePlayerController.h"
 #include "Player/ManipulationComponent.h"
 #include "Presentation/JamPresentationSubsystem.h"
+#include "World/RoomCameraActor.h"
 #include "World/RoomExitActor.h"
 #include "World/RoomManager.h"
 
@@ -645,8 +646,10 @@ bool UJamRunSubsystem::RequestReturnToPreviousRoom()
 			Manip->SetManipulationLockReason(EManipulationLockReason::Paused, false);
 			Manip->SetManipulationLockReason(EManipulationLockReason::RoomTransition, false);
 			Manip->SetManipulationLockReason(EManipulationLockReason::CampaignComplete, false);
+			Manip->SetManipulationLockReason(EManipulationLockReason::MechanismReveal, false);
 		}
 	}
+	ARoomCameraActor::CancelMechanismRevealForWorld(World);
 
 	int32 TargetPoints = DefaultStartingPoints;
 	TArray<EPuzzleProperty> TargetGroups = { EPuzzleProperty::Neutral, EPuzzleProperty::Neutral, EPuzzleProperty::Neutral };
@@ -810,8 +813,10 @@ void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapNam
 				Manip->SetManipulationLockReason(EManipulationLockReason::RoomFailed, false);
 				Manip->SetManipulationLockReason(EManipulationLockReason::Paused, false);
 				Manip->SetManipulationLockReason(EManipulationLockReason::CampaignComplete, false);
+				Manip->SetManipulationLockReason(EManipulationLockReason::MechanismReveal, false);
 			}
 		}
+		ARoomCameraActor::CancelMechanismRevealForWorld(World);
 	}
 
 	SetLifecycleState(ERoomLifecycleState::Playing);

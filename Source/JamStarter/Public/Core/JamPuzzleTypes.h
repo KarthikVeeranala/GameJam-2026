@@ -150,7 +150,8 @@ enum class EManipulationLockReason : uint16
 	CampaignComplete = 1 << 5,
 	External = 1 << 6,
 	TutorialModal = 1 << 7,
-	Cinematic = 1 << 8
+	Cinematic = 1 << 8,
+	MechanismReveal = 1 << 9
 };
 ENUM_CLASS_FLAGS(EManipulationLockReason);
 

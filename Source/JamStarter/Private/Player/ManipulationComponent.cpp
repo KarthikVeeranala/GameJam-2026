@@ -209,6 +209,10 @@ FString UManipulationComponent::GetActiveLockFeedbackMessage() const
 	{
 		return TEXT("Walking Wall Stairs...");
 	}
+	if (HasManipulationLockReason(EManipulationLockReason::MechanismReveal))
+	{
+		return TEXT("Mechanism Activated...");
+	}
 	if (HasManipulationLockReason(EManipulationLockReason::CameraOverview))
 	{
 		return TEXT("Exit Overview (Tab) First");

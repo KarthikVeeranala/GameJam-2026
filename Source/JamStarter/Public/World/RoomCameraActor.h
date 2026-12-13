@@ -8,7 +8,17 @@ UENUM(BlueprintType)
 enum class ERoomCameraMode : uint8
 {
 	FollowPlayer UMETA(DisplayName = "2.5D Follow Player"),
-	RoomOverview UMETA(DisplayName = "Map Overview (Pan)")
+	RoomOverview UMETA(DisplayName = "Map Overview (Pan)"),
+	MechanismReveal UMETA(DisplayName = "Mechanism Activation Reveal")
+};
+
+UENUM()
+enum class EMechanismRevealPhase : uint8
+{
+	None,
+	PanToTarget,
+	HoldAtTarget,
+	ReturnToPlayer
 };
 
 /**
@@ -114,6 +124,30 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room Camera|Overview", meta = (ClampMin = "0.5"))
 	float OverviewInterpSpeed = 7.0f;
 
+	/** Interpolation speed when panning toward a newly activated mechanism (door/gate). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room Camera|Mechanism Reveal", meta = (ClampMin = "1.0"))
+	float RevealInterpSpeed = 8.5f;
+
+	/** Interpolation speed when returning from mechanism reveal back to the player. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room Camera|Mechanism Reveal", meta = (ClampMin = "1.0"))
+	float RevealReturnInterpSpeed = 9.5f;
+
+	/** Default hold time (seconds) on the revealed door or gate before panning back. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room Camera|Mechanism Reveal", meta = (ClampMin = "0.25"))
+	float RevealHoldSeconds = 1.0f;
+
+	/** Camera Y distance used during mechanism reveal focus. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room Camera|Mechanism Reveal", meta = (ClampMin = "400.0"))
+	float RevealDistanceY = 1420.0f;
+
+	/** Arrival tolerance (cm) for transitioning between pan, hold, and return phases. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room Camera|Mechanism Reveal", meta = (ClampMin = "5.0"))
+	float RevealArrivalThreshold = 42.0f;
+
+	/** Maximum duration (seconds) spent panning to target or returning before advancing. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room Camera|Mechanism Reveal", meta = (ClampMin = "0.2"))
+	float MaxRevealPanSeconds = 1.1f;
+
 	/** Applies camera projection, FOV/OrthoWidth, and optional side-on alignment. */
 	UFUNCTION(BlueprintCallable, Category = "Room Camera")
 	void ApplyCameraSettings();
@@ -152,6 +186,27 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Room Camera")
 	ERoomCameraMode GetCameraMode() const { return CameraMode; }
 
+	/** Smoothly pans to FocusWorldLocation to show an activated door/gate, holds briefly, then returns to the player. */
+	UFUNCTION(BlueprintCallable, Category = "Room Camera|Mechanism Reveal")
+	void BeginMechanismFocusReveal(const FVector& FocusWorldLocation, float HoldSeconds = -1.0f);
+
+	/** Immediately cancels an active mechanism reveal and restores FollowPlayer control/locks. */
+	UFUNCTION(BlueprintCallable, Category = "Room Camera|Mechanism Reveal")
+	void CancelMechanismReveal();
+
+	UFUNCTION(BlueprintPure, Category = "Room Camera|Mechanism Reveal")
+	bool IsMechanismRevealActive() const { return CameraMode == ERoomCameraMode::MechanismReveal && RevealPhase != EMechanismRevealPhase::None; }
+
+	/** World helpers for mechanism reveal camera focus & Timed pressure plate pausing. */
+	static ARoomCameraActor* FindForWorld(const UWorld* World);
+	static bool TriggerMechanismFocusRevealForWorld(const UWorld* World, const FVector& FocusWorldLocation, float HoldSeconds = -1.0f);
+	static bool IsMechanismRevealActiveForWorld(const UWorld* World);
+	static void CancelMechanismRevealForWorld(const UWorld* World);
+
+#if WITH_AUTOMATION_TESTS
+	static void SetAllowMechanismRevealInTests(bool bAllow);
+#endif
+
 	/** Computes target camera world position for the current mode and bounds. */
 	UFUNCTION(BlueprintPure, Category = "Room Camera")
 	FVector ComputeDesiredCameraLocation() const;
@@ -159,11 +214,21 @@ public:
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
+	FVector ComputeFollowDesiredLocation() const;
+	void SetMechanismRevealLockOnPlayer(bool bLocked);
+
 	ERoomCameraMode CameraMode = ERoomCameraMode::FollowPlayer;
 	TWeakObjectPtr<AActor> FollowTarget;
 	float OverviewPanX = 0.0f;
 	float CurrentOverviewDistanceY = 0.0f;
+
+	EMechanismRevealPhase RevealPhase = EMechanismRevealPhase::None;
+	FVector CurrentRevealTarget = FVector::ZeroVector;
+	TArray<FVector> PendingRevealTargets;
+	float RevealHoldDuration = 1.0f;
+	float RevealPhaseElapsed = 0.0f;
 };
