@@ -130,6 +130,7 @@ private:
 	bool SetGamePausedInternal(bool bShouldPause);
 	void HandlePauseTriggered();
 	void HandleRetryTriggered();
+	void HandleCinematicSkipTriggered();
 
 #if !UE_BUILD_SHIPPING
 	void DrawDebugManipulationHUD() const;

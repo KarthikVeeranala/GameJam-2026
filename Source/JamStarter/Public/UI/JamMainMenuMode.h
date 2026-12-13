@@ -5,6 +5,7 @@
 #include "GameFramework/PlayerController.h"
 #include "JamMainMenuMode.generated.h"
 
+class ACameraActor;
 class UUserWidget;
 
 /**
@@ -45,6 +46,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void PlayerTick(float DeltaTime) override;
 
 private:
 	void EnsureMainMenuWidget();
@@ -53,4 +55,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> ActiveMainMenuWidget;
+
+	TWeakObjectPtr<ACameraActor> CachedMenuCamera;
+	FVector BaseMenuCameraLocation = FVector::ZeroVector;
+	FRotator BaseMenuCameraRotation = FRotator::ZeroRotator;
+	bool bHasMenuCameraBaseline = false;
+	float MenuCameraBreathTime = 0.0f;
 };

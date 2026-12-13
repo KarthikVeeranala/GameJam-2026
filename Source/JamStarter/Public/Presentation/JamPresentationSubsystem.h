@@ -178,6 +178,7 @@ private:
 	TWeakObjectPtr<UJamRunSubsystem> BoundRunSubsystem;
 
 	bool bIsReplaySessionActive = false;
+	bool bPresentationJourneyActive = false;
 	int32 ActiveReplayChapterIndex = INDEX_NONE;
 	bool bPendingOpeningCinematic = false;
 	bool bPendingChapterIntro = false;

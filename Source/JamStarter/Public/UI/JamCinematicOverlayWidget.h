@@ -70,6 +70,18 @@ public:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets")
 	TObjectPtr<UTextBlock> Txt_SkipHint;
 
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Subtitles")
+	TObjectPtr<UBorder> Border_Subtitle;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Subtitles")
+	TObjectPtr<UTextBlock> Txt_Subtitle;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Letterbox")
+	TObjectPtr<UBorder> Border_LetterboxTop;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets|Letterbox")
+	TObjectPtr<UBorder> Border_LetterboxBottom;
+
 	// --- Presentation Typography & Colors ---
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Fonts")
 	FSlateFontInfo TitleSerifFont;
@@ -87,6 +99,22 @@ public:
 	float ScrimAlpha = 0.62f;
 
 	UFUNCTION(BlueprintCallable, Category = "UI|Cinematic")
+	void ShowLiveSequence(bool bAllowSkip = true, bool bShowLetterbox = true);
+
+	UFUNCTION(BlueprintCallable, Category = "UI|Cinematic")
+	void SetSubtitleLine(const FText& InSubtitleText);
+
+	UFUNCTION(BlueprintCallable, Category = "UI|Cinematic")
+	void ClearSubtitleLine();
+
+	UFUNCTION(BlueprintPure, Category = "UI|Cinematic")
+	FText GetActiveSubtitleText() const { return CurrentSubtitleText; }
+
+	/** Overrides Border_Scrim alpha temporarily for gentle live fade-to-dark transitions. */
+	UFUNCTION(BlueprintCallable, Category = "UI|Cinematic")
+	void SetScrimOpacityOverride(float InAlpha);
+
+	UFUNCTION(BlueprintCallable, Category = "UI|Cinematic")
 	void ShowOpeningTitle(float AutoFinishDuration = 7.0f, bool bAllowSkip = true);
 
 	UFUNCTION(BlueprintCallable, Category = "UI|Cinematic")
@@ -101,6 +129,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UI|Cinematic")
 	void HideOverlayImmediate();
 
+	/** Deterministically advances active overlay fade timing (primarily for automated tests and scrubbing). */
+	UFUNCTION(BlueprintCallable, Category = "UI|Cinematic")
+	void AdvanceOverlayPresentation(float InDeltaTime);
+
 	UFUNCTION(BlueprintPure, Category = "UI|Cinematic")
 	EJamCinematicOverlayMode GetOverlayMode() const { return ActiveMode; }
 
@@ -114,6 +146,7 @@ protected:
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
 private:
+	void EnsureRuntimeSubtitleAndLetterbox();
 	void FinishOverlayInternal(bool bWasSkipped);
 	void UpdateTimedReveal(float Elapsed);
 
@@ -123,6 +156,10 @@ private:
 	EJamCinematicOverlayMode ActiveMode = EJamCinematicOverlayMode::Hidden;
 	bool bCanSkip = true;
 	bool bHasCompletedCurrent = false;
+	bool bRuntimeAuxWidgetsBuilt = false;
+	bool bUseExternalTimelineControl = false;
 	float ElapsedTime = 0.0f;
 	float TargetDuration = 4.0f;
+	float ScrimAlphaOverride = -1.0f;
+	FText CurrentSubtitleText;
 };

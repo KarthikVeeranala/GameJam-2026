@@ -114,7 +114,7 @@ void UManipulationComponent::SetManipulationLockReason(EManipulationLockReason R
 	}
 
 	const bool bWasLocked = IsManipulationLocked();
-	const uint8 ReasonBit = static_cast<uint8>(Reason);
+	const uint16 ReasonBit = static_cast<uint16>(Reason);
 
 	if (bLocked)
 	{
@@ -153,7 +153,7 @@ void UManipulationComponent::SetManipulationLockReason(EManipulationLockReason R
 
 bool UManipulationComponent::HasManipulationLockReason(EManipulationLockReason Reason) const
 {
-	return (ManipulationLockMask & static_cast<uint8>(Reason)) != 0;
+	return (ManipulationLockMask & static_cast<uint16>(Reason)) != 0;
 }
 
 void UManipulationComponent::ClearAllManipulationLocks()
@@ -185,6 +185,10 @@ void UManipulationComponent::SetSuppressLegacyLaserBeamMesh(bool bInSuppress)
 
 FString UManipulationComponent::GetActiveLockFeedbackMessage() const
 {
+	if (HasManipulationLockReason(EManipulationLockReason::Cinematic))
+	{
+		return TEXT("Cinematic Playing");
+	}
 	if (HasManipulationLockReason(EManipulationLockReason::Paused))
 	{
 		return TEXT("Game Paused");

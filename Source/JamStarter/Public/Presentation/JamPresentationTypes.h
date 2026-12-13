@@ -20,9 +20,71 @@ UENUM(BlueprintType)
 enum class EJamCinematicOverlayMode : uint8
 {
 	Hidden UMETA(DisplayName = "Hidden"),
+	LiveSequence UMETA(DisplayName = "Live Camera & Subtitles"),
 	OpeningTitle UMETA(DisplayName = "Opening Title"),
 	ChapterIntro UMETA(DisplayName = "Chapter Introduction"),
 	EndingTitle UMETA(DisplayName = "Ending Title")
+};
+
+/** High-level cinematic sequence classification driven by UJamCinematicSubsystem. */
+UENUM(BlueprintType)
+enum class EJamCinematicKind : uint8
+{
+	None UMETA(DisplayName = "None"),
+	Opening UMETA(DisplayName = "Opening Sequence"),
+	ChapterIntro UMETA(DisplayName = "Chapter Introduction"),
+	Ending UMETA(DisplayName = "Ending Finale")
+};
+
+/** Cosmetic skeletal animation pose overrides used during real-time cinematics. */
+UENUM(BlueprintType)
+enum class EJamCinematicBotPose : uint8
+{
+	Gameplay UMETA(DisplayName = "Normal Gameplay Locomotion"),
+	Sitting UMETA(DisplayName = "Dormant Sitting"),
+	Standing UMETA(DisplayName = "Awakening Stand Up"),
+	Idle UMETA(DisplayName = "Calm Idle"),
+	Walking UMETA(DisplayName = "Deliberate Walk"),
+	Wave UMETA(DisplayName = "Curious Look / Wave"),
+	Yes UMETA(DisplayName = "Subtle Affirmation Nod"),
+	No UMETA(DisplayName = "Subtle Uncertain Shake")
+};
+
+/** Parameterized per-chamber establishing shot configuration (keeps puzzle maps unpolluted). */
+USTRUCT(BlueprintType)
+struct JAMSTARTER_API FJamChapterCinematicConfig
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cinematic|Chapter")
+	int32 ChapterIndex = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cinematic|Chapter")
+	FName MapName = NAME_None;
+
+	/** Total duration of the non-spoiling establishing shot + chapter title overlay. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cinematic|Chapter")
+	float IntroDurationSeconds = 3.8f;
+
+	/** Offset from ARoomCameraActor Follow position at the start of the sweep (frames monumental architecture). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cinematic|Chapter")
+	FVector StartCameraOffset = FVector(-220.0f, 360.0f, 160.0f);
+
+	/** Midpoint arc offset to create smooth depth reveal without exposing hidden puzzle routes. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cinematic|Chapter")
+	FVector MidCameraOffset = FVector(-60.0f, 180.0f, 75.0f);
+
+	/** Subtle FOV adjustment during the establishing camera move. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cinematic|Chapter")
+	float StartFOV = 41.0f;
+
+	/** Protagonist pose held during the establishing sweep before returning to gameplay control. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cinematic|Chapter")
+	EJamCinematicBotPose BotPose = EJamCinematicBotPose::Idle;
+
+	/** Optional authored LevelSequence asset executed cleanly in parallel with camera framing. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cinematic|Chapter")
+	FSoftObjectPath LevelSequencePath;
 };
 
 /** Canonical chapter presentation metadata for Chambers 00-07. */
