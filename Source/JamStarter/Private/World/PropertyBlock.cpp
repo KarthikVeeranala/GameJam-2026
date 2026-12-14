@@ -126,7 +126,7 @@ void APropertyBlock::OnConstruction(const FTransform& Transform)
 void APropertyBlock::BeginPlay()
 {
 	Super::BeginPlay();
-	if (JamStone::IsCampaign(this) && BlockMesh && !Artifact)
+	if (JamStone::UseCarvedStoneVisuals(this) && BlockMesh && !Artifact)
 	{
 		auto* Bevel = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/PuzzleBlocks/Meshes/SM_PuzzleBlock_Beveled.SM_PuzzleBlock_Beveled"));
 		auto* Styled = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/PuzzleBlocks/M_PuzzleBlock_Styled.M_PuzzleBlock_Styled"));
@@ -336,6 +336,10 @@ void APropertyBlock::DestroyInstance()
 	{
 		BlockMesh->SetVisibility(false, true);
 	}
+	if (Artifact)
+	{
+		Artifact->SetVisible(false);
+	}
 	if (SymbolText)
 	{
 		SymbolText->SetVisibility(false, true);
@@ -390,11 +394,15 @@ void APropertyBlock::RestoreFromEntrySnapshot(const FTransform& InitialTransform
 
 	SetActorTransform(InitialTransform, false, nullptr, ETeleportType::TeleportPhysics);
 
-	if (BlockMesh)
+	if (BlockMesh && !Artifact)
 	{
 		BlockMesh->SetVisibility(true, true);
 	}
-	if (SymbolText)
+	if (Artifact)
+	{
+		Artifact->SetVisible(true);
+	}
+	if (SymbolText && !Artifact)
 	{
 		SymbolText->SetVisibility(true, true);
 	}
@@ -552,17 +560,22 @@ void APropertyBlock::UpdateVisualAppearance()
 		}
 	}
 
+	const bool bShowHighlight = bIsAlive && !bIsPropertyLocked && bIsPreviewHighlighted && JamPuzzleUtils::IsSelectableProperty(PreviewHighlightProperty);
 	if (DynamicMaterial)
 	{
 		DynamicMaterial->SetVectorParameterValue(ColorParameterName, GetColorForProperty(CurrentProperty));
-		const bool bShowHighlight = bIsAlive && !bIsPropertyLocked && bIsPreviewHighlighted && JamPuzzleUtils::IsSelectableProperty(PreviewHighlightProperty);
 		DynamicMaterial->SetVectorParameterValue(HighlightColorParameterName, bShowHighlight ? GetColorForProperty(PreviewHighlightProperty) : FLinearColor::Black);
 		DynamicMaterial->SetScalarParameterValue(HighlightStrengthParameterName, bShowHighlight ? PreviewHighlightStrength : 0.0f);
 	}
 
 	if (Artifact)
 	{
-		Artifact->SetProperty(CurrentProperty, GetColorForProperty(CurrentProperty), bIsPropertyLocked);
+		Artifact->SetProperty(
+			CurrentProperty,
+			GetColorForProperty(CurrentProperty),
+			bIsPropertyLocked,
+			bShowHighlight ? GetColorForProperty(PreviewHighlightProperty) : FLinearColor::Black,
+			bShowHighlight ? PreviewHighlightStrength : 0.0f);
 	}
 	const bool bShowLockUi = bIsAlive && (bCanPermanentlyLockProperty || bIsPropertyLocked);
 	if (LockTrimMesh)

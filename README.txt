@@ -53,8 +53,8 @@ Campaign progress, settings, and best chamber spends are saved automatically to:
 --------------------------------------------------------------------------------
 CREDITS, AI DISCLOSURE & LICENSES
 --------------------------------------------------------------------------------
-- Lead Developer (Design, Campaign, Code, Integration & v1.1.0): Karthik Veeranala
-- Game Jam Collaborator (Initial Asset & UI Curation): Developer 2
+- Solo Developer (Design, Campaign, Code, Asset Curation, Integration & v1.1.0):
+  Karthik Veeranala
 - Generative AI Disclosure: Distant vista skybox texture `T_Bg_SanctuaryVista` was
   generated via Antigravity `image-generator` (Nano Banana). AI coding/research
   assistants assisted under human creative and engineering direction.

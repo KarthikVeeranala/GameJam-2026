@@ -9,6 +9,7 @@
 class AJamCinematicBotActor;
 class AJamCinematicDirectorActor;
 class AJamEndingPlayerController;
+class AJamLorePlayerController;
 class AJamPuzzleCharacter;
 class AJamPuzzlePlayerController;
 class ARoomCameraActor;
@@ -32,8 +33,11 @@ class JAMSTARTER_API UJamCinematicSubsystem : public UGameInstanceSubsystem, pub
 	GENERATED_BODY()
 
 public:
+	static constexpr const TCHAR* LorePrologueMapName = TEXT("L_LorePrologue");
+	static constexpr const TCHAR* LoreProloguePackagePath = TEXT("/Game/Maps/L_LorePrologue");
 	static constexpr const TCHAR* EndingTerraceMapName = TEXT("L_EndingTerrace");
 	static constexpr const TCHAR* EndingTerracePackagePath = TEXT("/Game/Maps/L_EndingTerrace");
+	static constexpr const TCHAR* LoreSequencePath = TEXT("/Game/Cinematics/Sequences/LS_LorePrologue.LS_LorePrologue");
 	static constexpr const TCHAR* OpeningSequencePath = TEXT("/Game/Cinematics/Sequences/LS_OpeningCinematic.LS_OpeningCinematic");
 	static constexpr const TCHAR* ChapterSequencePath = TEXT("/Game/Cinematics/Sequences/LS_ChapterIntroTemplate.LS_ChapterIntroTemplate");
 	static constexpr const TCHAR* EndingSequencePath = TEXT("/Game/Cinematics/Sequences/LS_EndingCinematic.LS_EndingCinematic");
@@ -100,6 +104,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Presentation|Cinematics")
 	bool StartChapterIntroCinematic(int32 ChapterIndex);
 
+	/** Starts the 4-beat Fallen Civilization Lore Prologue inside L_LorePrologue (called by AJamLorePlayerController). */
+	UFUNCTION(BlueprintCallable, Category = "Presentation|Cinematics")
+	bool StartLorePrologueCinematic(AJamLorePlayerController* LorePC, UObject* WorldContextOverride = nullptr);
+
 	/** Starts the Ending Cinematic inside L_EndingTerrace (called by AJamEndingPlayerController). */
 	UFUNCTION(BlueprintCallable, Category = "Presentation|Cinematics")
 	bool StartEndingCinematicOnTerrace(AJamEndingPlayerController* EndingPC, UObject* WorldContextOverride = nullptr);
@@ -131,9 +139,12 @@ private:
 	void AttachToCurrentWorldActors();
 	void EnsureOverlayCreated(APlayerController* PC);
 	void DestroyOverlay();
+	void UpdateLorePrologueTimeline(float Elapsed, float DeltaSeconds);
 	void UpdateOpeningTimeline(float Elapsed, float DeltaSeconds);
 	void UpdateChapterIntroTimeline(float Elapsed, float DeltaSeconds);
 	void UpdateEndingTimeline(float Elapsed, float DeltaSeconds);
+	void ApplyLorePrologueAtmosphere(int32 PhaseIndex, float PhaseAlpha);
+	void TriggerLoreFractureShatterBurst();
 	void CompleteActiveCinematic(bool bWasSkipped);
 	void SetPuzzleWorldCinematicLocks(AJamPuzzlePlayerController* PC, bool bLocked);
 	void PlayCinematicCue2D(USoundBase* Sound, const TCHAR* DebugTag, float PitchMultiplier = 1.0f, float VolumeMultiplier = 0.85f);
@@ -183,6 +194,14 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<USoundBase> ServoTickSound;
 
+	UPROPERTY(Transient)
+	TObjectPtr<USoundBase> RedDestroySound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundBase> ActionRejectedSound;
+
+	bool bLoreMonolithsFracturedRed = false;
+
 	TWeakObjectPtr<UJamRunSubsystem> BoundRunSubsystem;
 	TWeakObjectPtr<UWorld> ExplicitCinematicWorld;
 	TWeakObjectPtr<AJamPuzzlePlayerController> BoundPuzzleController;
@@ -190,6 +209,26 @@ private:
 	TWeakObjectPtr<ARoomCameraActor> BoundRoomCamera;
 	TWeakObjectPtr<AJamEndingPlayerController> BoundEndingController;
 	TWeakObjectPtr<AJamCinematicBotActor> BoundEndingBot;
+	TWeakObjectPtr<AJamLorePlayerController> BoundLoreController;
+	TWeakObjectPtr<AJamCinematicBotActor> BoundLoreBot;
+	TWeakObjectPtr<AActor> LoreDirLightActor;
+	TWeakObjectPtr<AActor> LoreMoonLightActor;
+	TWeakObjectPtr<AActor> LoreSkyLightActor;
+	TWeakObjectPtr<AActor> LoreHeightFogActor;
+	TWeakObjectPtr<AActor> LoreSkyDomeActor;
+	TWeakObjectPtr<AActor> LoreBotEmberLightActor;
+	TArray<TWeakObjectPtr<AActor>> LoreGoldenActors;
+	TArray<TWeakObjectPtr<AActor>> LoreCollapsedActors;
+	TArray<TWeakObjectPtr<AActor>> LoreOvergrownActors;
+	TArray<TWeakObjectPtr<AActor>> LoreAlcoveActors;
+	TArray<TWeakObjectPtr<AActor>> LoreActiveMonoliths;
+	TArray<TWeakObjectPtr<AActor>> LoreFallenMonoliths;
+	TArray<TWeakObjectPtr<AActor>> LoreMonolithBeams;
+	TArray<TWeakObjectPtr<AActor>> LoreMonolithLights;
+	TArray<FVector> LoreActiveMonolithBaseLocations;
+	TArray<FLinearColor> LoreBeamInitialColors;
+	TArray<FLinearColor> LoreLightInitialColors;
+	TArray<TWeakObjectPtr<class UFXSystemComponent>> LoreFractureFXComps;
 
 	EJamCinematicKind ActiveKind = EJamCinematicKind::None;
 	int32 ActiveChapterIndex = INDEX_NONE;

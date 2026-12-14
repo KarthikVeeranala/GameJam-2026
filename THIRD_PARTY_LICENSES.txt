@@ -2,8 +2,7 @@ SMALL BEGINNINGS (v1.1.0) — THIRD-PARTY LICENSES, ATTRIBUTIONS & DISCLOSURES
 ================================================================================
 
 This notice accompanies the Windows release of Small Beginnings (built on Unreal
-Engine 5.7.4 by Karthik Veeranala, originally created during Respawn Game Jam
-Hyderabad 2026 with Developer 2's jam asset curation).
+Engine 5.7.4 by Karthik Veeranala for Respawn Game Jam Hyderabad 2026).
 
 --------------------------------------------------------------------------------
 1. CREATIVE COMMONS ATTRIBUTION 4.0 INTERNATIONAL (CC BY 4.0)

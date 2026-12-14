@@ -118,10 +118,9 @@ Deep within the sunlit limestone ruins of a forgotten sanctuary, a small experim
 
 ---
 
-## Developers, AI Assistance & Credits
+## Developer, AI Assistance & Credits
 
-- **Karthik Veeranala (Lead Developer):** Game design, theme concept, core mechanics, puzzle/campaign design (`L_Level00`–`L_Level07`), technical architecture, Unreal integration, manual playtesting, and post-jam `v1.1.0` engineering & Windows packaging.
-- **Developer 2 (Game Jam Collaborator):** Initial environment/UI/audio/character asset curation (`dev2/asset-gathering`) during Respawn Game Jam 2026.
+- **Karthik Veeranala (Solo Developer):** Game design, theme concept, core mechanics, puzzle/campaign design (`L_Level00`–`L_Level07`), technical architecture, external asset curation, Unreal integration, manual playtesting, and `v1.1.0` engineering & Windows packaging.
 - **AI Assistance Disclosure:** Built with human-led game design and creative ownership assisted by **Antigravity** (UE C++/UMG implementation, BFS validator, UE Python builders/cinematics, testing, and `T_Bg_SanctuaryVista` skyline texture via `image-generator` / Nano Banana), **ChatGPT** (puzzle design structuring & prose), and **OpenCode/Codex** (code review & intermediate stonework groundwork). See [`Docs/AI_Assistance.md`](Docs/AI_Assistance.md).
 - **Third-Party Credits & Licenses:**
   - *Moonlight*, *Reverie*, *Solace* — Scott Buckley (**CC BY 4.0**)

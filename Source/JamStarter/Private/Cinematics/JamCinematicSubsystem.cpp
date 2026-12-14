@@ -3,18 +3,32 @@
 #include "Camera/CameraComponent.h"
 #include "Cinematics/JamCinematicDirectorActor.h"
 #include "Cinematics/JamEndingGameMode.h"
+#include "Cinematics/JamLoreGameMode.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/LightComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Core/JamAudioSubsystem.h"
 #include "Core/JamRunSubsystem.h"
+#include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
+#include "Engine/ExponentialHeightFog.h"
 #include "Engine/GameInstance.h"
+#include "Engine/PointLight.h"
+#include "Engine/SkyLight.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "LevelSequence.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/App.h"
 #include "Misc/PackageName.h"
+#include "Particles/ParticleSystemComponent.h"
 #include "Player/JamPuzzleCharacter.h"
 #include "Player/JamPuzzlePlayerController.h"
 #include "Player/ManipulationComponent.h"
@@ -23,9 +37,11 @@
 #include "Presentation/JamPresentationSubsystem.h"
 #include "Sound/SoundBase.h"
 #include "UI/JamCinematicOverlayWidget.h"
+#include "UObject/SoftObjectPath.h"
+#include "UObject/StructOnScope.h"
+#include "UObject/UnrealType.h"
 #include "World/RoomCameraActor.h"
 #include "World/RoomManager.h"
-#include "UObject/SoftObjectPath.h"
 
 namespace JamCinematicBeatFlags
 {
@@ -43,6 +59,9 @@ namespace JamCinematicBeatFlags
 	constexpr int32 Beat11 = 1 << 11;
 	constexpr int32 Beat12 = 1 << 12;
 	constexpr int32 Beat13 = 1 << 13;
+	constexpr int32 Beat14 = 1 << 14;
+	constexpr int32 Beat15 = 1 << 15;
+	constexpr int32 Beat16 = 1 << 16;
 }
 
 void UJamCinematicSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -163,6 +182,8 @@ void UJamCinematicSubsystem::CacheAudioAssets()
 	TerraceFootstepSoundB = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_Footstep_Stone_02.SFX_Footstep_Stone_02"));
 	LandingSettleSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_Land.SFX_Land"));
 	ServoTickSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_UI_Click.SFX_UI_Click"));
+	RedDestroySound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_Red_Destroy.SFX_Red_Destroy"));
+	ActionRejectedSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/SFX_ActionRejected.SFX_ActionRejected"));
 }
 
 void UJamCinematicSubsystem::BindRunSubsystemDelegates()
@@ -231,7 +252,7 @@ void UJamCinematicSubsystem::HandleRunRoomEntered(int32 RoomIndex, int32 RoomNum
 		: ResolveActiveWorld();
 	ExplicitCinematicWorld = World;
 	const FName MapName = World ? FName(*UGameplayStatics::GetCurrentLevelName(World, true)) : NAME_None;
-	if (MapName == FName(EndingTerraceMapName))
+	if (MapName == FName(EndingTerraceMapName) || MapName == FName(LorePrologueMapName))
 	{
 		return;
 	}
@@ -247,7 +268,7 @@ void UJamCinematicSubsystem::HandleRunRoomEntered(int32 RoomIndex, int32 RoomNum
 		RunSub->SetDeferEntryTutorial(true);
 		ActiveChapterEntry = MatchedChapter;
 		GetChapterCinematicConfig(ResolvedChapterIndex, ActiveChapterConfig);
-		BeginCinematicSession(EJamCinematicKind::Opening, ResolvedChapterIndex, 35.4f);
+		BeginCinematicSession(EJamCinematicKind::Opening, ResolvedChapterIndex, 20.0f);
 		return;
 	}
 
@@ -333,7 +354,36 @@ bool UJamCinematicSubsystem::StartOpeningCinematic()
 	{
 		RunSub->SetDeferEntryTutorial(true);
 	}
-	BeginCinematicSession(EJamCinematicKind::Opening, 0, 35.4f);
+	BeginCinematicSession(EJamCinematicKind::Opening, 0, 20.0f);
+	return true;
+}
+
+bool UJamCinematicSubsystem::StartLorePrologueCinematic(AJamLorePlayerController* LorePC, UObject* WorldContextOverride)
+{
+	if (const UJamPresentationSubsystem* Pres = (GetGameInstance() ? GetGameInstance()->GetSubsystem<UJamPresentationSubsystem>() : nullptr))
+	{
+		Pres->OnMusicSectionRequested.Broadcast(EJamMusicSection::MenuOpening, 1.5f);
+	}
+
+	bLoreMonolithsFracturedRed = false;
+	BeginCinematicSession(EJamCinematicKind::LorePrologue, 0, 25.0f);
+	BoundLoreController = LorePC;
+	if (LorePC && LorePC->GetWorld())
+	{
+		ExplicitCinematicWorld = LorePC->GetWorld();
+	}
+	else if (WorldContextOverride && WorldContextOverride->GetWorld())
+	{
+		ExplicitCinematicWorld = WorldContextOverride->GetWorld();
+	}
+	AttachToCurrentWorldActors();
+	if (const UJamPresentationSubsystem* Pres = (GetGameInstance() ? GetGameInstance()->GetSubsystem<UJamPresentationSubsystem>() : nullptr))
+	{
+		if (!Pres->AreCutscenesEnabled())
+		{
+			SkipActiveCinematic();
+		}
+	}
 	return true;
 }
 
@@ -461,6 +511,120 @@ void UJamCinematicSubsystem::AttachToCurrentWorldActors()
 			}
 		}
 
+		EnsureOverlayCreated(PC);
+		bWorldActorsAttached = (PC != nullptr);
+		return;
+	}
+	else if (ActiveKind == EJamCinematicKind::LorePrologue)
+	{
+		APlayerController* PC = BoundLoreController.Get();
+		if (!PC)
+		{
+			PC = UGameplayStatics::GetPlayerController(World, 0);
+			BoundLoreController = Cast<AJamLorePlayerController>(PC);
+		}
+
+		LoreGoldenActors.Reset();
+		LoreCollapsedActors.Reset();
+		LoreOvergrownActors.Reset();
+		LoreAlcoveActors.Reset();
+		LoreActiveMonoliths.Reset();
+		LoreFallenMonoliths.Reset();
+		LoreMonolithBeams.Reset();
+		LoreMonolithLights.Reset();
+		LoreFractureFXComps.Reset();
+		LoreActiveMonolithBaseLocations.Reset();
+		LoreBeamInitialColors.Reset();
+		LoreLightInitialColors.Reset();
+		LoreDirLightActor.Reset();
+		LoreMoonLightActor.Reset();
+		LoreSkyLightActor.Reset();
+		LoreHeightFogActor.Reset();
+		LoreSkyDomeActor.Reset();
+		LoreBotEmberLightActor.Reset();
+		BoundLoreBot.Reset();
+
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			AActor* Act = *It;
+			if (!IsValid(Act))
+			{
+				continue;
+			}
+			if (AJamCinematicBotActor* Bot = Cast<AJamCinematicBotActor>(Act))
+			{
+				BoundLoreBot = Bot;
+				Bot->SetMeshFacingYaw(34.0f);
+				if (Bot->BotMesh)
+				{
+					if (UJamCapsuleBotAnimInstance* BotAnim = Cast<UJamCapsuleBotAnimInstance>(Bot->BotMesh->GetAnimInstance()))
+					{
+						BotAnim->SetCinematicPoseOverride(EJamCinematicBotPose::Sitting, 0.0f, false, true, 0.45f);
+					}
+				}
+			}
+			if (Act->ActorHasTag(TEXT("LoreDirLight"))) { LoreDirLightActor = Act; }
+			if (Act->ActorHasTag(TEXT("LoreMoonLight"))) { LoreMoonLightActor = Act; }
+			if (Act->ActorHasTag(TEXT("LoreSkyLight"))) { LoreSkyLightActor = Act; }
+			if (Act->ActorHasTag(TEXT("LoreHeightFog"))) { LoreHeightFogActor = Act; }
+			if (Act->ActorHasTag(TEXT("LoreSkyDome"))) { LoreSkyDomeActor = Act; }
+			if (Act->ActorHasTag(TEXT("LoreBotEmberLight"))) { LoreBotEmberLightActor = Act; }
+			if (Act->ActorHasTag(TEXT("LoreGolden"))) { LoreGoldenActors.Add(Act); }
+			if (Act->ActorHasTag(TEXT("LoreCollapsed"))) { LoreCollapsedActors.Add(Act); }
+			if (Act->ActorHasTag(TEXT("LoreOvergrown"))) { LoreOvergrownActors.Add(Act); }
+			if (Act->ActorHasTag(TEXT("LoreAlcove"))) { LoreAlcoveActors.Add(Act); }
+			if (Act->ActorHasTag(TEXT("LoreFallenMonolith"))) { LoreFallenMonoliths.Add(Act); }
+			if (Act->ActorHasTag(TEXT("LoreActiveMonolith")))
+			{
+				LoreActiveMonoliths.Add(Act);
+				LoreActiveMonolithBaseLocations.Add(Act->GetActorLocation());
+			}
+			if (Act->ActorHasTag(TEXT("LoreMonolithBeam")))
+			{
+				LoreMonolithBeams.Add(Act);
+				FLinearColor BeamColor(0.28f, 0.65f, 1.0f, 1.0f);
+				if (UStaticMeshComponent* Mesh = Act->FindComponentByClass<UStaticMeshComponent>())
+				{
+					if (UMaterialInterface* Mat = Mesh->GetMaterial(0))
+					{
+						UMaterialInstanceDynamic* MID = Mesh->CreateDynamicMaterialInstance(0, Mat);
+						if (MID)
+						{
+							MID->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Color")), BeamColor);
+						}
+					}
+				}
+				LoreBeamInitialColors.Add(BeamColor);
+			}
+			if (Act->ActorHasTag(TEXT("LoreMonolithLight")))
+			{
+				LoreMonolithLights.Add(Act);
+				FLinearColor LightColor(0.35f, 0.72f, 1.0f, 1.0f);
+				if (UPointLightComponent* PL = Act->FindComponentByClass<UPointLightComponent>())
+				{
+					LightColor = PL->GetLightColor();
+				}
+				LoreLightInitialColors.Add(LightColor);
+			}
+		}
+
+		if (!ActiveDirector && PC)
+		{
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			Params.ObjectFlags |= RF_Transient;
+			ActiveDirector = World->SpawnActor<AJamCinematicDirectorActor>(
+				AJamCinematicDirectorActor::StaticClass(),
+				FVector(-90.0f, 1380.0f, 360.0f),
+				FRotator::ZeroRotator,
+				Params);
+			if (ActiveDirector)
+			{
+				ActiveDirector->BeginPlayback(PC, nullptr, true);
+			}
+		}
+
+		ApplyLorePrologueAtmosphere(0, 1.0f);
 		EnsureOverlayCreated(PC);
 		bWorldActorsAttached = (PC != nullptr);
 		return;
@@ -628,6 +792,9 @@ void UJamCinematicSubsystem::AdvanceCinematicTimeline(float DeltaSeconds)
 
 	switch (ActiveKind)
 	{
+	case EJamCinematicKind::LorePrologue:
+		UpdateLorePrologueTimeline(TimelineElapsed, ClampedDt);
+		break;
 	case EJamCinematicKind::Opening:
 		UpdateOpeningTimeline(TimelineElapsed, ClampedDt);
 		break;
@@ -647,16 +814,514 @@ void UJamCinematicSubsystem::AdvanceCinematicTimeline(float DeltaSeconds)
 	}
 }
 
+void UJamCinematicSubsystem::UpdateLorePrologueTimeline(float Elapsed, float DeltaSeconds)
+{
+	const auto SetGroupVisible = [](const TArray<TWeakObjectPtr<AActor>>& List, bool bVisible)
+	{
+		for (const TWeakObjectPtr<AActor>& Ptr : List)
+		{
+			if (AActor* Act = Ptr.Get())
+			{
+				Act->SetActorHiddenInGame(!bVisible);
+			}
+		}
+	};
+
+	const auto SetActiveMonolithsRedMode = [this](bool bRedFracture, float PulseAlpha)
+	{
+		for (int32 i = 0; i < LoreActiveMonoliths.Num(); ++i)
+		{
+			if (AActor* Act = LoreActiveMonoliths[i].Get())
+			{
+				if (UStaticMeshComponent* Mesh = Act->FindComponentByClass<UStaticMeshComponent>())
+				{
+					UMaterialInterface* Mat = Mesh->GetMaterial(0);
+					UMaterialInstanceDynamic* MID = Cast<UMaterialInstanceDynamic>(Mat);
+					if (!MID && Mat)
+					{
+						MID = Mesh->CreateDynamicMaterialInstance(0, Mat);
+					}
+					if (MID && bRedFracture)
+					{
+						const float GlowBoost = 5.5f + 2.5f * FMath::Abs(FMath::Sin(PulseAlpha * 7.5f + i * 1.1f));
+						MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.24f, 0.11f, 0.09f, 1.0f));
+						MID->SetVectorParameterValue(TEXT("GlowColor"), FLinearColor(1.0f, 0.16f, 0.08f, 1.0f));
+						MID->SetScalarParameterValue(TEXT("GlowStrength"), GlowBoost);
+					}
+				}
+			}
+		}
+
+		for (int32 i = 0; i < LoreMonolithBeams.Num(); ++i)
+		{
+			if (AActor* Act = LoreMonolithBeams[i].Get())
+			{
+				if (UStaticMeshComponent* Mesh = Act->FindComponentByClass<UStaticMeshComponent>())
+				{
+					UMaterialInterface* Mat = Mesh->GetMaterial(0);
+					UMaterialInstanceDynamic* MID = Cast<UMaterialInstanceDynamic>(Mat);
+					if (!MID && Mat)
+					{
+						MID = Mesh->CreateDynamicMaterialInstance(0, Mat);
+					}
+					if (MID)
+					{
+						const FLinearColor TargetCol = bRedFracture
+							? FLinearColor(1.0f, 0.18f, 0.09f, 1.0f)
+							: (LoreBeamInitialColors.IsValidIndex(i) ? LoreBeamInitialColors[i] : FLinearColor(0.35f, 0.72f, 1.0f, 1.0f));
+						MID->SetVectorParameterValue(TEXT("Color"), TargetCol);
+					}
+				}
+			}
+		}
+
+		for (int32 i = 0; i < LoreMonolithLights.Num(); ++i)
+		{
+			if (AActor* Act = LoreMonolithLights[i].Get())
+			{
+				if (UPointLightComponent* PL = Act->FindComponentByClass<UPointLightComponent>())
+				{
+					const FLinearColor TargetCol = bRedFracture
+						? FLinearColor(1.0f, 0.20f, 0.10f, 1.0f)
+						: (LoreLightInitialColors.IsValidIndex(i) ? LoreLightInitialColors[i] : FLinearColor::White);
+					PL->SetLightColor(TargetCol);
+					PL->SetIntensity(bRedFracture ? 180.0f : 95.0f);
+				}
+			}
+		}
+	};
+
+	// Beat 0 (0.0s - 6.5s): Golden sunlit sanctuary, glowing hovering X / O / Triangle monoliths
+	if ((ExecutedBeatMask & JamCinematicBeatFlags::Beat0) == 0)
+	{
+		ExecutedBeatMask |= JamCinematicBeatFlags::Beat0;
+		SetGroupVisible(LoreGoldenActors, true);
+		SetGroupVisible(LoreActiveMonoliths, true);
+		SetGroupVisible(LoreMonolithBeams, true);
+		SetGroupVisible(LoreMonolithLights, true);
+		SetGroupVisible(LoreCollapsedActors, false);
+		SetGroupVisible(LoreOvergrownActors, false);
+		SetGroupVisible(LoreAlcoveActors, false);
+		SetGroupVisible(LoreFallenMonoliths, false);
+		if (AActor* SkyDome = LoreSkyDomeActor.Get())
+		{
+			SkyDome->SetActorHiddenInGame(true);
+		}
+		if (AActor* Ember = LoreBotEmberLightActor.Get())
+		{
+			Ember->SetActorHiddenInGame(true);
+			if (UPointLightComponent* PL = Ember->FindComponentByClass<UPointLightComponent>())
+			{
+				PL->SetIntensity(0.0f);
+			}
+		}
+		if (AJamCinematicBotActor* Bot = BoundLoreBot.Get())
+		{
+			Bot->SetActorHiddenInGame(true);
+		}
+		SetActiveMonolithsRedMode(false, 0.0f);
+		ApplyLorePrologueAtmosphere(0, 1.0f);
+
+		if (ActiveOverlayWidget)
+		{
+			ActiveOverlayWidget->ShowLiveSequence(true, true);
+			ActiveOverlayWidget->SetScrimOpacityOverride(0.02f);
+			ActiveOverlayWidget->SetSubtitleLine(FText::FromString(TEXT("Before silence took the citadel, stone answered light.")));
+		}
+	}
+
+	// Beat 1 (6.5s - 13.0s): Crimson sky rupture, monoliths turn fractured red, columns collapse
+	if (Elapsed >= 6.5f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat1) == 0)
+	{
+		ExecutedBeatMask |= JamCinematicBeatFlags::Beat1;
+		bLoreMonolithsFracturedRed = true;
+		SetGroupVisible(LoreGoldenActors, false);
+		SetGroupVisible(LoreCollapsedActors, true);
+		PlayCinematicCue2D(RedDestroySound, TEXT("LoreFractureBurst"), 0.80f, 0.95f);
+		PlayCinematicCue2D(ActionRejectedSound, TEXT("LoreFractureLow"), 0.72f, 0.85f);
+		TriggerLoreFractureShatterBurst();
+		if (ActiveOverlayWidget)
+		{
+			ActiveOverlayWidget->SetSubtitleLine(FText::FromString(TEXT("Until a single Resonance fault fractured the sanctuary.")));
+		}
+	}
+	if (Elapsed >= 8.2f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat5) == 0)
+	{
+		ExecutedBeatMask |= JamCinematicBeatFlags::Beat5;
+		TriggerLoreFractureShatterBurst();
+	}
+	if (Elapsed >= 10.1f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat6) == 0)
+	{
+		ExecutedBeatMask |= JamCinematicBeatFlags::Beat6;
+		PlayCinematicCue2D(RedDestroySound, TEXT("LoreFractureBurst2"), 0.74f, 0.85f);
+		TriggerLoreFractureShatterBurst();
+	}
+
+	// Beat 2 (13.0s - 19.0s): Cold moonlit night, overgrown mossy ruins, fallen inert grey monoliths
+	if (Elapsed >= 13.0f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat2) == 0)
+	{
+		ExecutedBeatMask |= JamCinematicBeatFlags::Beat2;
+		bLoreMonolithsFracturedRed = false;
+		for (const TWeakObjectPtr<UFXSystemComponent>& FXPtr : LoreFractureFXComps)
+		{
+			if (UFXSystemComponent* FX = FXPtr.Get())
+			{
+				FX->DeactivateImmediate();
+				FX->DestroyComponent();
+			}
+		}
+		LoreFractureFXComps.Reset();
+		if (AActor* SkyDome = LoreSkyDomeActor.Get())
+		{
+			SkyDome->SetActorHiddenInGame(false);
+		}
+		SetGroupVisible(LoreActiveMonoliths, false);
+		SetGroupVisible(LoreMonolithBeams, false);
+		SetGroupVisible(LoreMonolithLights, false);
+		SetGroupVisible(LoreCollapsedActors, false);
+		SetGroupVisible(LoreOvergrownActors, true);
+		SetGroupVisible(LoreAlcoveActors, false);
+		SetGroupVisible(LoreFallenMonoliths, true);
+		if (AJamCinematicBotActor* Bot = BoundLoreBot.Get())
+		{
+			Bot->SetActorHiddenInGame(true);
+		}
+		PlayCinematicCue2D(LandingSettleSound, TEXT("LoreNightSettle"), 0.75f, 0.55f);
+		if (ActiveOverlayWidget)
+		{
+			ActiveOverlayWidget->SetSubtitleLine(FText::FromString(TEXT("The citadel fell still. Generations drifted into dust.")));
+		}
+	}
+
+	// Beat 3 (19.0s - 25.0s): Camera pushes into shadowed wall alcove; dormant robot awaits spark
+	if (Elapsed >= 19.0f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat3) == 0)
+	{
+		ExecutedBeatMask |= JamCinematicBeatFlags::Beat3;
+		SetGroupVisible(LoreAlcoveActors, true);
+		if (AJamCinematicBotActor* Bot = BoundLoreBot.Get())
+		{
+			Bot->SetActorHiddenInGame(false);
+			Bot->SetMeshFacingYaw(34.0f);
+			if (Bot->BotMesh)
+			{
+				if (UJamCapsuleBotAnimInstance* BotAnim = Cast<UJamCapsuleBotAnimInstance>(Bot->BotMesh->GetAnimInstance()))
+				{
+					BotAnim->SetCinematicPoseOverride(EJamCinematicBotPose::Sitting, 0.0f, false, true, 0.45f);
+				}
+			}
+		}
+		if (ActiveOverlayWidget)
+		{
+			ActiveOverlayWidget->SetSubtitleLine(FText::FromString(TEXT("Deep beneath broken stone... one small spark stirred.")));
+		}
+	}
+	if (Elapsed >= 20.4f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat4) == 0)
+	{
+		ExecutedBeatMask |= JamCinematicBeatFlags::Beat4;
+		PlayCinematicCue2D(AwakeningChimeSound, TEXT("LoreBotSpark"), 1.05f, 0.72f);
+		PlayCinematicCue2D(PowerScanSound, TEXT("LoreBotHum"), 0.94f, 0.30f);
+		if (AActor* SkyDome = LoreSkyDomeActor.Get())
+		{
+			SkyDome->SetActorHiddenInGame(true);
+		}
+		if (AActor* Ember = LoreBotEmberLightActor.Get())
+		{
+			Ember->SetActorHiddenInGame(false);
+		}
+	}
+
+	// Update per-frame lighting/fog transition, monolith floating/shaking, and ember pulse
+	if (Elapsed < 6.5f)
+	{
+		ApplyLorePrologueAtmosphere(0, 1.0f);
+		for (int32 i = 0; i < LoreActiveMonoliths.Num(); ++i)
+		{
+			if (AActor* Act = LoreActiveMonoliths[i].Get())
+			{
+				const FVector BaseLoc = LoreActiveMonolithBaseLocations.IsValidIndex(i) ? LoreActiveMonolithBaseLocations[i] : Act->GetActorLocation();
+				const float Bob = FMath::Sin(Elapsed * 1.45f + i * 1.9f) * 14.0f;
+				Act->SetActorLocation(BaseLoc + FVector(0.0f, 0.0f, Bob));
+				Act->SetActorRotation(FRotator(0.0f, 0.0f, FMath::Sin(Elapsed * 0.9f + i) * 1.2f));
+			}
+		}
+	}
+	else if (Elapsed < 13.0f)
+	{
+		const float Blend = FMath::SmoothStep(6.5f, 7.6f, Elapsed);
+		ApplyLorePrologueAtmosphere(1, Blend);
+		SetActiveMonolithsRedMode(true, Elapsed);
+		for (int32 i = 0; i < LoreActiveMonoliths.Num(); ++i)
+		{
+			if (AActor* Act = LoreActiveMonoliths[i].Get())
+			{
+				const FVector BaseLoc = LoreActiveMonolithBaseLocations.IsValidIndex(i) ? LoreActiveMonolithBaseLocations[i] : Act->GetActorLocation();
+				const float JitterX = FMath::Sin(Elapsed * 27.0f + i * 2.3f) * 8.5f;
+				const float JitterZ = FMath::Cos(Elapsed * 23.0f + i * 1.7f) * 10.5f;
+				Act->SetActorLocation(BaseLoc + FVector(JitterX, 0.0f, JitterZ));
+				Act->SetActorRotation(FRotator(FMath::Sin(Elapsed * 15.0f + i) * 6.0f, 0.0f, FMath::Cos(Elapsed * 12.0f + i) * 7.5f));
+			}
+		}
+	}
+	else if (Elapsed < 19.0f)
+	{
+		const float Blend = FMath::SmoothStep(13.0f, 14.4f, Elapsed);
+		ApplyLorePrologueAtmosphere(2, Blend);
+	}
+	else
+	{
+		ApplyLorePrologueAtmosphere(3, FMath::SmoothStep(19.0f, 20.6f, Elapsed));
+		if (AActor* SkyDome = LoreSkyDomeActor.Get())
+		{
+			SkyDome->SetActorHiddenInGame(true);
+		}
+		if (AActor* Ember = LoreBotEmberLightActor.Get())
+		{
+			if (UPointLightComponent* PL = Ember->FindComponentByClass<UPointLightComponent>())
+			{
+				const float SparkAlpha = FMath::SmoothStep(20.4f, 22.8f, Elapsed);
+				const float Pulse = 1.0f + 0.14f * FMath::Sin(Elapsed * 4.5f);
+				PL->SetIntensity(9.5f * SparkAlpha * Pulse);
+			}
+		}
+	}
+
+	if (ActiveDirector)
+	{
+		const bool bReduced = (GetGameInstance() && GetGameInstance()->GetSubsystem<UJamPresentationSubsystem>())
+			? GetGameInstance()->GetSubsystem<UJamPresentationSubsystem>()->AreReducedCameraEffectsEnabled()
+			: false;
+
+		FVector CamPos;
+		FVector LookAt;
+		float FOV = 46.0f;
+
+		if (Elapsed < 6.5f)
+		{
+			const float T = bReduced ? 0.5f : FMath::SmoothStep(0.0f, 6.5f, Elapsed);
+			CamPos = FMath::Lerp(FVector(-120.0f, 1460.0f, 380.0f), FVector(-50.0f, 1340.0f, 355.0f), T);
+			LookAt = FMath::Lerp(FVector(55.0f, -260.0f, 200.0f), FVector(85.0f, -260.0f, 215.0f), T);
+			FOV = 48.0f;
+		}
+		else if (Elapsed < 13.0f)
+		{
+			const float T = bReduced ? 0.5f : FMath::SmoothStep(6.5f, 13.0f, Elapsed);
+			CamPos = FMath::Lerp(FVector(-50.0f, 1340.0f, 355.0f), FVector(-20.0f, 1400.0f, 345.0f), T);
+			LookAt = FVector(85.0f, -260.0f, 210.0f);
+			if (!bReduced)
+			{
+				const float QuakeAmp = 10.5f * (1.0f - FMath::SmoothStep(7.0f, 12.6f, Elapsed) * 0.5f);
+				CamPos += FVector(FMath::Sin(Elapsed * 31.0f) * QuakeAmp, 0.0f, FMath::Cos(Elapsed * 37.0f) * QuakeAmp * 0.7f);
+			}
+			FOV = FMath::Lerp(48.0f, 50.0f, T);
+		}
+		else if (Elapsed < 19.0f)
+		{
+			const float T = bReduced ? 0.5f : FMath::SmoothStep(13.0f, 19.0f, Elapsed);
+			CamPos = FMath::Lerp(FVector(-95.0f, 1320.0f, 305.0f), FVector(15.0f, 1180.0f, 255.0f), T);
+			LookAt = FMath::Lerp(FVector(55.0f, -240.0f, 170.0f), FVector(90.0f, -200.0f, 150.0f), T);
+			FOV = FMath::Lerp(48.0f, 46.0f, T);
+		}
+		else
+		{
+			const float T = bReduced ? 0.6f : FMath::SmoothStep(19.0f, 25.0f, Elapsed);
+			CamPos = FMath::Lerp(FVector(165.0f, 690.0f, 128.0f), FVector(190.0f, 615.0f, 108.0f), T);
+			LookAt = FMath::Lerp(FVector(245.0f, 90.0f, 68.0f), FVector(272.0f, 110.0f, 58.0f), T);
+			FOV = FMath::Lerp(54.0f, 50.0f, T);
+		}
+
+		ActiveDirector->SetCameraPose(CamPos, UKismetMathLibrary::FindLookAtRotation(CamPos, LookAt), FOV);
+	}
+}
+
+void UJamCinematicSubsystem::ApplyLorePrologueAtmosphere(int32 PhaseIndex, float PhaseAlpha)
+{
+	struct FPhaseAtmos
+	{
+		FLinearColor SunColor;
+		float SunIntensity;
+		FRotator SunRot;
+		FLinearColor SkyColor;
+		float SkyIntensity;
+		FLinearColor FogColor;
+		float FogDensity;
+		float FogFalloff;
+		FLinearColor DomeColor;
+	};
+
+	const FPhaseAtmos Golden{
+		FLinearColor(1.0f, 0.90f, 0.70f, 1.0f), 4.6f, FRotator(-24.0f, -118.0f, 0.0f),
+		FLinearColor(1.0f, 0.93f, 0.80f, 1.0f), 1.9f,
+		FLinearColor(0.96f, 0.86f, 0.65f, 1.0f), 0.0020f, 0.14f,
+		FLinearColor(0.84f, 0.79f, 0.64f, 1.0f)
+	};
+	const FPhaseAtmos Crimson{
+		FLinearColor(0.96f, 0.24f, 0.12f, 1.0f), 4.2f, FRotator(-5.0f, -122.0f, 0.0f),
+		FLinearColor(0.54f, 0.16f, 0.12f, 1.0f), 1.1f,
+		FLinearColor(0.42f, 0.10f, 0.07f, 1.0f), 0.0160f, 0.06f,
+		FLinearColor(0.28f, 0.07f, 0.05f, 1.0f)
+	};
+	const FPhaseAtmos Moonlit{
+		FLinearColor(0.20f, 0.30f, 0.50f, 1.0f), 0.05f, FRotator(14.0f, -72.0f, 0.0f),
+		FLinearColor(0.14f, 0.24f, 0.42f, 1.0f), 0.65f,
+		FLinearColor(0.03f, 0.06f, 0.14f, 1.0f), 0.0024f, 0.14f,
+		FLinearColor(0.010f, 0.020f, 0.048f, 1.0f)
+	};
+	const FPhaseAtmos Alcove{
+		FLinearColor(0.18f, 0.26f, 0.45f, 1.0f), 0.02f, FRotator(16.0f, -72.0f, 0.0f),
+		FLinearColor(0.10f, 0.18f, 0.34f, 1.0f), 0.45f,
+		FLinearColor(0.020f, 0.042f, 0.095f, 1.0f), 0.0028f, 0.14f,
+		FLinearColor(0.006f, 0.012f, 0.035f, 1.0f)
+	};
+
+	const FPhaseAtmos* From = &Golden;
+	const FPhaseAtmos* To = &Golden;
+	if (PhaseIndex == 1) { From = &Golden; To = &Crimson; }
+	else if (PhaseIndex == 2) { From = &Crimson; To = &Moonlit; }
+	else if (PhaseIndex >= 3) { From = &Moonlit; To = &Alcove; }
+
+	const float A = FMath::Clamp(PhaseAlpha, 0.0f, 1.0f);
+	const FLinearColor SunCol = FMath::Lerp(From->SunColor, To->SunColor, A);
+	const float SunInt = FMath::Lerp(From->SunIntensity, To->SunIntensity, A);
+	const FRotator SunRot = FMath::Lerp(From->SunRot, To->SunRot, A);
+	const FLinearColor SkyCol = FMath::Lerp(From->SkyColor, To->SkyColor, A);
+	const float SkyInt = FMath::Lerp(From->SkyIntensity, To->SkyIntensity, A);
+	const FLinearColor FogCol = FMath::Lerp(From->FogColor, To->FogColor, A);
+	const float FogDens = FMath::Lerp(From->FogDensity, To->FogDensity, A);
+	const float FogFall = FMath::Lerp(From->FogFalloff, To->FogFalloff, A);
+	const FLinearColor DomeCol = FMath::Lerp(From->DomeColor, To->DomeColor, A);
+
+	if (AActor* DirAct = LoreDirLightActor.Get())
+	{
+		DirAct->SetActorRotation(SunRot);
+		if (ULightComponent* LC = DirAct->FindComponentByClass<ULightComponent>())
+		{
+			LC->SetLightColor(SunCol);
+			LC->SetIntensity(SunInt);
+		}
+	}
+	if (AActor* MoonAct = LoreMoonLightActor.Get())
+	{
+		const float MoonInt = (PhaseIndex == 2) ? (1.75f * A) : ((PhaseIndex >= 3) ? 1.35f : 0.0f);
+		MoonAct->SetActorHiddenInGame(MoonInt <= 0.02f);
+		if (ULightComponent* MLC = MoonAct->FindComponentByClass<ULightComponent>())
+		{
+			MLC->SetIntensity(MoonInt);
+		}
+	}
+	if (AActor* SkyAct = LoreSkyLightActor.Get())
+	{
+		if (USkyLightComponent* SLC = SkyAct->FindComponentByClass<USkyLightComponent>())
+		{
+			SLC->SetLightColor(SkyCol);
+			SLC->SetIntensity(SkyInt);
+		}
+	}
+	if (AActor* FogAct = LoreHeightFogActor.Get())
+	{
+		if (UExponentialHeightFogComponent* FC = FogAct->FindComponentByClass<UExponentialHeightFogComponent>())
+		{
+			FC->SetFogInscatteringColor(FogCol);
+			FC->SetFogDensity(FogDens);
+			FC->SetFogHeightFalloff(FogFall);
+		}
+	}
+	if (AActor* DomeAct = LoreSkyDomeActor.Get())
+	{
+		if (UStaticMeshComponent* Mesh = DomeAct->FindComponentByClass<UStaticMeshComponent>())
+		{
+			UMaterialInterface* Mat = Mesh->GetMaterial(0);
+			UMaterialInstanceDynamic* MID = Cast<UMaterialInstanceDynamic>(Mat);
+			if (!MID && Mat)
+			{
+				MID = Mesh->CreateDynamicMaterialInstance(0, Mat);
+			}
+			if (MID)
+			{
+				MID->SetVectorParameterValue(TEXT("SkyColor"), DomeCol);
+			}
+		}
+	}
+}
+
+void UJamCinematicSubsystem::TriggerLoreFractureShatterBurst()
+{
+	UWorld* World = GetTickableGameObjectWorld();
+	if (!World || !World->bIsWorldInitialized || !World->Scene || !ActiveDirector || !ActiveDirector->GetRootComponent() || IsRunningCommandlet() || !FApp::CanEverRender())
+	{
+		return;
+	}
+
+	UObject* SystemAsset = StaticLoadObject(UObject::StaticClass(), nullptr, TEXT("/Game/VFX/NS_RedShatter.NS_RedShatter"));
+	UClass* NiagaraCompClass = FindObject<UClass>(nullptr, TEXT("/Script/Niagara.NiagaraComponent"));
+	if (!NiagaraCompClass)
+	{
+		NiagaraCompClass = LoadObject<UClass>(nullptr, TEXT("/Script/Niagara.NiagaraComponent"));
+	}
+	if (!SystemAsset || !NiagaraCompClass || !NiagaraCompClass->IsChildOf(UFXSystemComponent::StaticClass()))
+	{
+		return;
+	}
+
+	for (const TWeakObjectPtr<AActor>& MonPtr : LoreActiveMonoliths)
+	{
+		AActor* Mon = MonPtr.Get();
+		if (!Mon)
+		{
+			continue;
+		}
+		UFXSystemComponent* FXComp = NewObject<UFXSystemComponent>(ActiveDirector, NiagaraCompClass);
+		if (!FXComp)
+		{
+			continue;
+		}
+		FXComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		FXComp->SetGenerateOverlapEvents(false);
+		FXComp->bAutoActivate = false;
+		FXComp->SetupAttachment(ActiveDirector->GetRootComponent());
+		FXComp->SetUsingAbsoluteLocation(true);
+		FXComp->SetUsingAbsoluteRotation(true);
+		FXComp->SetUsingAbsoluteScale(true);
+		FXComp->SetWorldLocationAndRotation(Mon->GetActorLocation(), FRotator::ZeroRotator);
+		FXComp->SetWorldScale3D(FVector(1.0f));
+		if (FBoolProperty* AutoDestroyProp = FindFProperty<FBoolProperty>(NiagaraCompClass, TEXT("bAutoDestroy")))
+		{
+			AutoDestroyProp->SetPropertyValue_InContainer(FXComp, true);
+		}
+		if (UFunction* SetAssetFn = NiagaraCompClass->FindFunctionByName(TEXT("SetAsset")))
+		{
+			FStructOnScope FuncParams(SetAssetFn);
+			if (FObjectProperty* AssetProp = FindFProperty<FObjectProperty>(SetAssetFn, TEXT("InAsset")))
+			{
+				AssetProp->SetObjectPropertyValue_InContainer(FuncParams.GetStructMemory(), SystemAsset);
+			}
+			if (FBoolProperty* ResetProp = FindFProperty<FBoolProperty>(SetAssetFn, TEXT("bResetExistingOverrideParameters")))
+			{
+				ResetProp->SetPropertyValue_InContainer(FuncParams.GetStructMemory(), true);
+			}
+			FXComp->ProcessEvent(SetAssetFn, FuncParams.GetStructMemory());
+		}
+		FXComp->RegisterComponentWithWorld(World);
+		if (FXComp->IsRegistered())
+		{
+			FXComp->SetColorParameter(TEXT("Color"), FLinearColor(1.0f, 0.22f, 0.10f, 1.0f));
+			FXComp->SetColorParameter(TEXT("User.Color"), FLinearColor(1.0f, 0.22f, 0.10f, 1.0f));
+			FXComp->ActivateSystem(true);
+			LoreFractureFXComps.Add(FXComp);
+		}
+	}
+}
+
 void UJamCinematicSubsystem::UpdateOpeningTimeline(float Elapsed, float DeltaSeconds)
 {
 	const FVector Anchor = CachedBotStartLocation;
 
+	// Beat 0 (0.0s): Dormant robot seated cleanly in Chamber 00 entrance alcove
 	if ((ExecutedBeatMask & JamCinematicBeatFlags::Beat0) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat0;
 		if (const UJamPresentationSubsystem* Pres = (GetGameInstance() ? GetGameInstance()->GetSubsystem<UJamPresentationSubsystem>() : nullptr))
 		{
-			Pres->OnMusicSectionRequested.Broadcast(EJamMusicSection::MenuOpening, 1.5f);
+			Pres->OnMusicSectionRequested.Broadcast(EJamMusicSection::MenuOpening, 1.2f);
 		}
 		if (ActiveOverlayWidget)
 		{
@@ -675,8 +1340,8 @@ void UJamCinematicSubsystem::UpdateOpeningTimeline(float Elapsed, float DeltaSec
 		}
 	}
 
-	// Beat 2 (10.0s): Awakening cue + stand up
-	if (Elapsed >= 10.0f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat1) == 0)
+	// Beat 1 (4.2s): Awakening cue + stand up
+	if (Elapsed >= 4.2f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat1) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat1;
 		PlayCinematicCue2D(AwakeningChimeSound, TEXT("OpeningAwaken"), 1.08f, 0.80f);
@@ -686,14 +1351,14 @@ void UJamCinematicSubsystem::UpdateOpeningTimeline(float Elapsed, float DeltaSec
 			{
 				if (UJamCapsuleBotAnimInstance* BotAnim = Cast<UJamCapsuleBotAnimInstance>(SkelMesh->GetAnimInstance()))
 				{
-					BotAnim->SetCinematicPoseOverride(EJamCinematicBotPose::Standing, 0.85f, false, true);
+					BotAnim->SetCinematicPoseOverride(EJamCinematicBotPose::Standing, 0.90f, false, true);
 				}
 			}
 		}
 	}
 
-	// Beat 3 (14.0s): Curiosity / looking around + faint laser scanner pulse
-	if (Elapsed >= 14.0f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat2) == 0)
+	// Beat 2 (6.8s): Curiosity scan wave + scanner hum
+	if (Elapsed >= 6.8f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat2) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat2;
 		PlayCinematicCue2D(PowerScanSound, TEXT("OpeningScan"), 1.0f, 0.38f);
@@ -703,14 +1368,14 @@ void UJamCinematicSubsystem::UpdateOpeningTimeline(float Elapsed, float DeltaSec
 			{
 				if (UJamCapsuleBotAnimInstance* BotAnim = Cast<UJamCapsuleBotAnimInstance>(SkelMesh->GetAnimInstance()))
 				{
-					BotAnim->SetCinematicPoseOverride(EJamCinematicBotPose::Wave, 0.90f, false, true);
+					BotAnim->SetCinematicPoseOverride(EJamCinematicBotPose::Wave, 0.95f, false, true);
 				}
 			}
 		}
 	}
 
-	// Beat 3b (16.8s): Settle smoothly from Wave back into attentive Idle before speaking
-	if (Elapsed >= 16.8f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat7) == 0)
+	// Beat 2b (8.8s): Settle into attentive Idle before speaking
+	if (Elapsed >= 8.8f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat7) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat7;
 		if (AJamPuzzleCharacter* Char = BoundPuzzleCharacter.Get())
@@ -725,44 +1390,34 @@ void UJamCinematicSubsystem::UpdateOpeningTimeline(float Elapsed, float DeltaSec
 		}
 	}
 
-	// Beat 4a (19.0s): Self-dialogue line 1 + multi-syllable robotic speech chirps
-	if (Elapsed >= 19.0f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat3) == 0)
+	// Beat 3 (9.6s): Self-dialogue line 1 + multi-syllable robotic speech chirps
+	if (Elapsed >= 9.6f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat3) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat3;
 		PlayCinematicCue2D(ChirpPrimarySound, TEXT("OpeningChirp1"), 1.24f, 0.70f);
-		if (AJamPuzzleCharacter* Char = BoundPuzzleCharacter.Get())
-		{
-			if (USkeletalMeshComponent* SkelMesh = Char->FindComponentByClass<USkeletalMeshComponent>())
-			{
-				if (UJamCapsuleBotAnimInstance* BotAnim = Cast<UJamCapsuleBotAnimInstance>(SkelMesh->GetAnimInstance()))
-				{
-					BotAnim->SetCinematicPoseOverride(EJamCinematicBotPose::Idle, 1.0f, true, true);
-				}
-			}
-		}
 		if (ActiveOverlayWidget)
 		{
 			ActiveOverlayWidget->SetSubtitleLine(FText::FromString(TEXT("Systems online. No instructions found.")));
 		}
 	}
-	if (Elapsed >= 19.22f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat8) == 0)
+	if (Elapsed >= 9.82f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat8) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat8;
 		PlayCinematicCue2D(ChirpQuestionSound, TEXT("OpeningChirp1_Syl2"), 1.42f, 0.56f);
 	}
-	if (Elapsed >= 19.55f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat9) == 0)
+	if (Elapsed >= 10.12f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat9) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat9;
 		PlayCinematicCue2D(ServoTickSound, TEXT("OpeningChirp1_Syl3"), 1.68f, 0.42f);
 	}
-	if (Elapsed >= 19.86f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat10) == 0)
+	if (Elapsed >= 10.40f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat10) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat10;
 		PlayCinematicCue2D(ChirpPrimarySound, TEXT("OpeningChirp1_Syl4"), 1.12f, 0.62f);
 	}
 
-	// Beat 4b (22.2s): Self-dialogue line 2 + rising questioning robotic chirps
-	if (Elapsed >= 22.2f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat4) == 0)
+	// Beat 4 (12.2s): Self-dialogue line 2 + rising questioning chirps
+	if (Elapsed >= 12.2f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat4) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat4;
 		PlayCinematicCue2D(ChirpQuestionSound, TEXT("OpeningChirp2"), 1.06f, 0.72f);
@@ -781,24 +1436,24 @@ void UJamCinematicSubsystem::UpdateOpeningTimeline(float Elapsed, float DeltaSec
 			ActiveOverlayWidget->SetSubtitleLine(FText::FromString(TEXT("Then... where do I begin?")));
 		}
 	}
-	if (Elapsed >= 22.52f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat11) == 0)
+	if (Elapsed >= 12.48f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat11) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat11;
 		PlayCinematicCue2D(ServoTickSound, TEXT("OpeningChirp2_Syl2"), 1.52f, 0.44f);
 	}
-	if (Elapsed >= 22.78f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat12) == 0)
+	if (Elapsed >= 12.74f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat12) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat12;
 		PlayCinematicCue2D(ChirpPrimarySound, TEXT("OpeningChirp2_Syl3"), 1.28f, 0.64f);
 	}
-	if (Elapsed >= 23.06f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat13) == 0)
+	if (Elapsed >= 13.00f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat13) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat13;
 		PlayCinematicCue2D(ChirpQuestionSound, TEXT("OpeningChirp2_Syl4"), 1.36f, 0.74f);
 	}
 
-	// Beat 5 (25.4s): Subtitle clears, poetic Opening Title reveal over darkened live world
-	if (Elapsed >= 25.4f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat5) == 0)
+	// Beat 5 (14.2s): Subtitle clears, poetic Opening Title reveal over darkened live world
+	if (Elapsed >= 14.2f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat5) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat5;
 		if (AJamPuzzleCharacter* Char = BoundPuzzleCharacter.Get())
@@ -813,26 +1468,26 @@ void UJamCinematicSubsystem::UpdateOpeningTimeline(float Elapsed, float DeltaSec
 		}
 		if (ActiveOverlayWidget)
 		{
-			ActiveOverlayWidget->ShowOpeningTitle(6.2f, true);
+			ActiveOverlayWidget->ShowOpeningTitle(3.6f, true);
 		}
 	}
 
-	// Beat 6 (31.6s): Seamless Chapter 00 card while music bridges to Chambers 00-02
-	if (Elapsed >= 31.6f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat6) == 0)
+	// Beat 6 (17.8s): Seamless Chapter 00 card while music bridges to Chambers 00-02
+	if (Elapsed >= 17.8f && (ExecutedBeatMask & JamCinematicBeatFlags::Beat6) == 0)
 	{
 		ExecutedBeatMask |= JamCinematicBeatFlags::Beat6;
 		if (const UJamPresentationSubsystem* Pres = (GetGameInstance() ? GetGameInstance()->GetSubsystem<UJamPresentationSubsystem>() : nullptr))
 		{
-			Pres->OnMusicSectionRequested.Broadcast(EJamMusicSection::Chambers00_02, 2.2f);
+			Pres->OnMusicSectionRequested.Broadcast(EJamMusicSection::Chambers00_02, 2.0f);
 		}
 		if (ActiveOverlayWidget)
 		{
 			ActiveOverlayWidget->SetScrimOpacityOverride(0.40f);
-			ActiveOverlayWidget->ShowChapterIntro(ActiveChapterEntry, 3.8f, true);
+			ActiveOverlayWidget->ShowChapterIntro(ActiveChapterEntry, 2.2f, true);
 		}
 	}
 
-	// Smooth camera choreography framing rightward into L_Level00's illuminated limestone interior
+	// Smooth 20.0s camera choreography framing rightward into L_Level00's illuminated limestone interior
 	if (ActiveDirector)
 	{
 		if (const UJamPresentationSubsystem* Pres = (GetGameInstance() ? GetGameInstance()->GetSubsystem<UJamPresentationSubsystem>() : nullptr))
@@ -848,44 +1503,44 @@ void UJamCinematicSubsystem::UpdateOpeningTimeline(float Elapsed, float DeltaSec
 		FVector LookAt = Anchor + FVector(120.0f, 0.0f, 35.0f);
 		float FOV = 45.0f;
 
-		if (Elapsed < 5.0f)
+		if (Elapsed < 2.2f)
 		{
-			const float Alpha = FMath::SmoothStep(0.0f, 5.0f, Elapsed);
-			CamPos = FMath::Lerp(Anchor + FVector(860.0f, 1280.0f, 250.0f), Anchor + FVector(560.0f, 1020.0f, 175.0f), Alpha);
-			LookAt = FMath::Lerp(Anchor + FVector(640.0f, 0.0f, 105.0f), Anchor + FVector(340.0f, 0.0f, 65.0f), Alpha);
+			const float Alpha = FMath::SmoothStep(0.0f, 2.2f, Elapsed);
+			CamPos = FMath::Lerp(Anchor + FVector(780.0f, 1180.0f, 225.0f), Anchor + FVector(520.0f, 960.0f, 165.0f), Alpha);
+			LookAt = FMath::Lerp(Anchor + FVector(560.0f, 0.0f, 95.0f), Anchor + FVector(310.0f, 0.0f, 60.0f), Alpha);
 			FOV = FMath::Lerp(45.0f, 43.0f, Alpha);
 		}
-		else if (Elapsed < 10.0f)
+		else if (Elapsed < 4.2f)
 		{
-			const float Alpha = FMath::SmoothStep(5.0f, 10.0f, Elapsed);
-			CamPos = FMath::Lerp(Anchor + FVector(560.0f, 1020.0f, 175.0f), Anchor + FVector(155.0f, 490.0f, 56.0f), Alpha);
-			LookAt = FMath::Lerp(Anchor + FVector(340.0f, 0.0f, 65.0f), Anchor + FVector(70.0f, 0.0f, 20.0f), Alpha);
+			const float Alpha = FMath::SmoothStep(2.2f, 4.2f, Elapsed);
+			CamPos = FMath::Lerp(Anchor + FVector(520.0f, 960.0f, 165.0f), Anchor + FVector(155.0f, 490.0f, 56.0f), Alpha);
+			LookAt = FMath::Lerp(Anchor + FVector(310.0f, 0.0f, 60.0f), Anchor + FVector(70.0f, 0.0f, 20.0f), Alpha);
 			FOV = FMath::Lerp(43.0f, 39.0f, Alpha);
 		}
-		else if (Elapsed < 14.0f)
+		else if (Elapsed < 6.8f)
 		{
-			const float Alpha = FMath::SmoothStep(10.0f, 14.0f, Elapsed);
+			const float Alpha = FMath::SmoothStep(4.2f, 6.8f, Elapsed);
 			CamPos = FMath::Lerp(Anchor + FVector(155.0f, 490.0f, 56.0f), Anchor + FVector(95.0f, 430.0f, 42.0f), Alpha);
 			LookAt = FMath::Lerp(Anchor + FVector(70.0f, 0.0f, 20.0f), Anchor + FVector(45.0f, 0.0f, 42.0f), Alpha);
 			FOV = FMath::Lerp(39.0f, 39.5f, Alpha);
 		}
-		else if (Elapsed < 19.0f)
+		else if (Elapsed < 9.6f)
 		{
-			const float Alpha = FMath::SmoothStep(14.0f, 19.0f, Elapsed);
+			const float Alpha = FMath::SmoothStep(6.8f, 9.6f, Elapsed);
 			CamPos = FMath::Lerp(Anchor + FVector(95.0f, 430.0f, 42.0f), Anchor + FVector(175.0f, 480.0f, 56.0f), Alpha);
 			LookAt = FMath::Lerp(Anchor + FVector(45.0f, 0.0f, 42.0f), Anchor + FVector(105.0f, 0.0f, 46.0f), Alpha);
 			FOV = 39.5f;
 		}
-		else if (Elapsed < 25.4f)
+		else if (Elapsed < 14.2f)
 		{
-			const float Alpha = FMath::SmoothStep(19.0f, 25.4f, Elapsed);
+			const float Alpha = FMath::SmoothStep(9.6f, 14.2f, Elapsed);
 			CamPos = FMath::Lerp(Anchor + FVector(175.0f, 480.0f, 56.0f), Anchor + FVector(240.0f, 620.0f, 80.0f), Alpha);
 			LookAt = FMath::Lerp(Anchor + FVector(105.0f, 0.0f, 46.0f), Anchor + FVector(160.0f, 0.0f, 52.0f), Alpha);
 			FOV = FMath::Lerp(39.5f, 41.5f, Alpha);
 		}
 		else
 		{
-			const float Alpha = FMath::SmoothStep(25.4f, 34.8f, Elapsed);
+			const float Alpha = FMath::SmoothStep(14.2f, 19.6f, Elapsed);
 			CamPos = FMath::Lerp(Anchor + FVector(240.0f, 620.0f, 80.0f), CachedFollowCameraLocation, Alpha);
 			const FRotator StartRot = UKismetMathLibrary::FindLookAtRotation(Anchor + FVector(240.0f, 620.0f, 80.0f), Anchor + FVector(160.0f, 0.0f, 52.0f));
 			const FRotator InterpRot = FMath::Lerp(StartRot, CachedFollowCameraRotation, Alpha);
@@ -1111,6 +1766,39 @@ void UJamCinematicSubsystem::CompleteActiveCinematic(bool bWasSkipped)
 
 	DestroyOverlay();
 
+	if (FinishedKind == EJamCinematicKind::LorePrologue)
+	{
+		if (ActiveDirector)
+		{
+			ActiveDirector->EndPlayback(nullptr, 0.0f, true);
+			if (IsValid(ActiveDirector))
+			{
+				ActiveDirector->Destroy();
+			}
+			ActiveDirector = nullptr;
+		}
+
+		AJamLorePlayerController* LorePC = BoundLoreController.Get();
+		ActiveKind = EJamCinematicKind::None;
+		ActiveChapterIndex = INDEX_NONE;
+		TimelineElapsed = 0.0f;
+		TimelineDuration = 0.0f;
+		bWorldActorsAttached = false;
+		bFinishingSession = false;
+		bLoreMonolithsFracturedRed = false;
+		BoundLoreController = nullptr;
+		BoundLoreBot = nullptr;
+
+		OnCinematicStateChanged.Broadcast(false, FinishedKind, FinishedChapter);
+		OnCinematicFinished.Broadcast(FinishedKind, FinishedChapter, bWasSkipped);
+
+		if (LorePC)
+		{
+			LorePC->AdvanceToOpeningChamber();
+		}
+		return;
+	}
+
 	if (FinishedKind == EJamCinematicKind::Ending)
 	{
 		if (AJamCinematicBotActor* Bot = BoundEndingBot.Get())
@@ -1244,6 +1932,27 @@ void UJamCinematicSubsystem::AbortCinematicForMapExit()
 	BoundRoomCamera = nullptr;
 	BoundEndingController = nullptr;
 	BoundEndingBot = nullptr;
+	BoundLoreController = nullptr;
+	BoundLoreBot = nullptr;
+	LoreDirLightActor.Reset();
+	LoreMoonLightActor.Reset();
+	LoreSkyLightActor.Reset();
+	LoreHeightFogActor.Reset();
+	LoreSkyDomeActor.Reset();
+	LoreBotEmberLightActor.Reset();
+	LoreGoldenActors.Reset();
+	LoreCollapsedActors.Reset();
+	LoreOvergrownActors.Reset();
+	LoreAlcoveActors.Reset();
+	LoreActiveMonoliths.Reset();
+	LoreFallenMonoliths.Reset();
+	LoreMonolithBeams.Reset();
+	LoreMonolithLights.Reset();
+	LoreFractureFXComps.Reset();
+	LoreActiveMonolithBaseLocations.Reset();
+	LoreBeamInitialColors.Reset();
+	LoreLightInitialColors.Reset();
+	bLoreMonolithsFracturedRed = false;
 
 	if (PrevKind != EJamCinematicKind::None)
 	{

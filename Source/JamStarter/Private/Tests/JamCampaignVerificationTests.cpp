@@ -766,10 +766,10 @@ bool FVerifySprint2B2CampaignCommand::Update()
 			return false;
 		}
 
-		// Phase B: Run & Jump over Green Crate at X=300 -> reach X=900 WallStairwell
+		// Phase B: Run & Jump over Green Crate at X=300 (apex ~168cm ahead -> jump near X=110..220) -> reach X=900 WallStairwell
 		if (!bFlagB)
 		{
-			if (Char->GetActorLocation().X >= 20.0f && Char->GetActorLocation().X <= 120.0f && Char->GetCharacterMovement()->IsMovingOnGround())
+			if (Char->GetActorLocation().X >= 110.0f && Char->GetActorLocation().X <= 220.0f && Char->GetCharacterMovement()->IsMovingOnGround())
 			{
 				Char->Jump();
 			}

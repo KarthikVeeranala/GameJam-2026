@@ -57,9 +57,8 @@ void UJamCreditsWidget::PopulateDefaultCredits()
 	{
 		const FString Body = TEXT(
 			"SMALL BEGINNINGS v1.1.0 — Respawn Game Jam Hyderabad 2026 (Unreal Engine 5.7.4)\n\n"
-			"DEVELOPMENT & JAM CREDITS\n"
-			"  Karthik Veeranala — Game Design, Puzzle Campaign, Core Architecture, Integration & v1.1.0 Maintenance\n"
-			"  Developer 2 (Jam Collaborator) — Initial Environment, UI, Audio & Character Asset Curation\n\n"
+			"DEVELOPER\n"
+			"  Karthik Veeranala — Solo Developer (Design, Gameplay Architecture, Level Systems, Asset Curation & Presentation)\n\n"
 			"AI ASSISTANCE DISCLOSURE\n"
 			"  Painted distant vista backdrop texture (T_Bg_SanctuaryVista) generated with Antigravity image-generator (Nano Banana).\n"
 			"  AI coding & research assistants (Antigravity, ChatGPT, OpenCode/Codex) assisted under human direction.\n\n"

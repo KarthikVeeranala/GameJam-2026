@@ -394,6 +394,20 @@ bool UJamPresentationSubsystem::StartNewJourney(bool bPlayOpeningCinematic, bool
 			RunSub->ResetCampaignRoomsToDefault();
 		}
 		RunSub->SetRequireConfirmationToAdvance(true);
+		const bool bCanOpenLorePrologue =
+			bOpenFirstMapIfAvailable &&
+			bEffectiveOpening &&
+			FreshSave->CurrentMapName == FName(TEXT("L_Level00")) &&
+			DoesMapAssetExist(TEXT("L_LorePrologue"));
+		if (bCanOpenLorePrologue)
+		{
+			RunSub->StartNewRun(false);
+			if (UWorld* World = GetWorld())
+			{
+				UGameplayStatics::OpenLevel(World, FName(TEXT("L_LorePrologue")));
+			}
+			return true;
+		}
 		RunSub->StartNewRun(bOpenFirstMapIfAvailable && DoesMapAssetExist(FreshSave->CurrentMapName));
 		return true;
 	}

@@ -1,6 +1,7 @@
 #include "Presentation/JamStonework.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "GameFramework/Actor.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -12,6 +13,12 @@ namespace JamStone
 	{
 		const FString Map = UGameplayStatics::GetCurrentLevelName(Context, true);
 		return Map.Len() == 9 && Map.StartsWith(TEXT("L_Level0")) && Map[8] >= '0' && Map[8] <= '7';
+	}
+
+	bool UseCarvedStoneVisuals(const UObject* Context)
+	{
+		const FString Map = UGameplayStatics::GetCurrentLevelName(Context, true);
+		return IsCampaign(Context) || Map == TEXT("L_ArchitecturePrototype") || Map == TEXT("L_LorePrologue");
 	}
 
 	static UMaterialInterface* Stone()
@@ -116,7 +123,94 @@ namespace JamStone
 
 	bool FArtifact::Build(UStaticMeshComponent* Body, FVector Size, EPuzzleGroup Group, bool bLockable)
 	{
+		if (!Body)
+		{
+			return false;
+		}
 		Dimensions = Size;
+		USceneComponent* Anchor = Body->GetAttachParent() ? Body->GetAttachParent() : Body;
+
+		// Sculpted weathered carved stone block kit (modular NX x NZ un-stretched tiling)
+		UStaticMesh* CarvedMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/PuzzleBlocks/Meshes/SM_CarvedStoneBlock_100.SM_CarvedStoneBlock_100"));
+		UMaterialInterface* CarvedMaster = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/PuzzleBlocks/M_CarvedPuzzleBlock_Master.M_CarvedPuzzleBlock_Master"));
+		const TCHAR* RunePath = (Group == EPuzzleGroup::X)
+			? TEXT("/Game/Art/PuzzleBlocks/Textures/T_CarvedRune_X.T_CarvedRune_X")
+			: (Group == EPuzzleGroup::Triangle
+				? TEXT("/Game/Art/PuzzleBlocks/Textures/T_CarvedRune_Triangle.T_CarvedRune_Triangle")
+				: TEXT("/Game/Art/PuzzleBlocks/Textures/T_CarvedRune_Circle.T_CarvedRune_Circle"));
+		UTexture2D* RuneTex = LoadObject<UTexture2D>(nullptr, RunePath);
+
+		if (CarvedMesh && CarvedMaster && RuneTex)
+		{
+			UMaterialInstanceDynamic* CarvedMID = UMaterialInstanceDynamic::Create(CarvedMaster, Anchor);
+			if (CarvedMID)
+			{
+				CarvedMID->SetTextureParameterValue(TEXT("RuneTex"), RuneTex);
+				CarvedMaterial = CarvedMID;
+
+				auto* Tiles = NewObject<UInstancedStaticMeshComponent>(Anchor->GetOwner(), NAME_None, RF_Transient);
+				if (Tiles)
+				{
+					Tiles->SetupAttachment(Anchor);
+					Tiles->SetUsingAbsoluteScale(true);
+					Tiles->SetMobility(EComponentMobility::Movable);
+					Tiles->SetStaticMesh(CarvedMesh);
+					Tiles->SetMaterial(0, CarvedMID);
+					Tiles->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					Tiles->SetGenerateOverlapEvents(false);
+					Tiles->SetCanEverAffectNavigation(false);
+					Tiles->SetCastShadow(true);
+					Tiles->ComponentTags.Add(TEXT("JamStonework"));
+
+					const int32 NX = FMath::Max(1, FMath::RoundToInt(Size.X / 100.0));
+					const int32 NZ = FMath::Max(1, FMath::RoundToInt(Size.Z / 100.0));
+					const double TileW = Size.X / NX;
+					const double TileH = Size.Z / NZ;
+					const FVector TileScale(TileW / 100.0, Size.Y / 100.0, TileH / 100.0);
+
+					TArray<FTransform> TileTransforms;
+					TileTransforms.Reserve(NX * NZ);
+					for (int32 IX = 0; IX < NX; ++IX)
+					{
+						for (int32 IZ = 0; IZ < NZ; ++IZ)
+						{
+							const double LocalX = (IX - (NX - 1) * 0.5) * TileW;
+							const double LocalZ = (IZ - (NZ - 1) * 0.5) * TileH;
+							TileTransforms.Emplace(FQuat::Identity, FVector(LocalX, 0.0, LocalZ), TileScale);
+						}
+					}
+					Tiles->AddInstances(TileTransforms, false, false, false);
+					Tiles->RegisterComponent();
+					CarvedTiles = Tiles;
+					bUseCarvedTiles = true;
+
+					// Hide raw box proxy so sculpted stone blocks render cleanly without z-fighting.
+					Body->SetHiddenInGame(true, false);
+					Body->SetVisibility(false, false);
+
+					if (bLockable)
+					{
+						const double Y = Size.Y * 0.5;
+						FCarving Gold;
+						Gold.Frame(0, Y + 1.25, 0, Size.X - 2, Size.Z - 2, 5.5);
+						for (int CornerX : {-1, 1})
+						for (int CornerZ : {-1, 1})
+						{
+							Gold.Bar(CornerX * (Size.X * 0.5 - 10.0), Y + 1.45, CornerZ * (Size.Z * 0.5 - 10.0), 14.0, .85, 5.5);
+						}
+						Rim = Layer(Anchor, Glaze(Anchor, FLinearColor(1.0f, .70f, .12f), .78f));
+						Gold.Apply(Rim.Get());
+						if (Rim.IsValid())
+						{
+							Rim->SetVisibility(false);
+						}
+					}
+					return true;
+				}
+			}
+		}
+
+		// Legacy geometric fallback if sculpted carved kit assets are unavailable
 		const double Y = Size.Y * .5;
 		const int N = FMath::Max(1, FMath::RoundToInt(Size.X / 100.0));
 		FCarving Bezel, Insets, GlyphLight, Gold;
@@ -126,16 +220,13 @@ namespace JamStone
 		for (int I = 0; I < N; ++I)
 		{
 			const double X = (I - (N - 1) * .5) * W;
-			// Clean slim outer bevel border without covering the face in a uniform black diamond
 			Bezel.Frame(X, Y + .15, 0, W - 4, Size.Z - 4, 2.8);
 			Insets.Frame(X, Y + .32, 0, W - 12, Size.Z - 12, 1.4);
 
-			// Bold, unmistakable geometric group emblem (X / Triangle / Circle)
 			const bool bPlaceGlyph = (N <= 2) || (I == 0) || (I == N - 1) || (I == N / 2);
 			if (bPlaceGlyph)
 			{
 				const double CenterZ = bLockable ? 8.0 : 0.0;
-				// Dark contrast halo slightly behind the luminous ivory glyph so it reads clearly on all properties
 				Inscribe(Insets, Group, X, Y + .65, CenterZ, GlyphScale, 1.42);
 				Inscribe(GlyphLight, Group, X, Y + 1.15, CenterZ, GlyphScale, 1.0);
 			}
@@ -146,7 +237,6 @@ namespace JamStone
 			}
 		}
 
-		// Clear Antique Gold outer lock frame (only visible once permanently locked)
 		Gold.Frame(0, Y + 1.25, 0, Size.X - 2, Size.Z - 2, 5.5);
 		for (int CornerX : {-1, 1})
 		for (int CornerZ : {-1, 1})
@@ -171,9 +261,64 @@ namespace JamStone
 		return true;
 	}
 
-	void FArtifact::SetProperty(EPuzzleProperty Property, FLinearColor Tint, bool bLocked)
+	void FArtifact::SetVisible(bool bVisible)
+	{
+		if (CarvedTiles.IsValid())
+		{
+			CarvedTiles->SetVisibility(bVisible, true);
+		}
+		if (!bVisible && Rim.IsValid())
+		{
+			Rim->SetVisibility(false, true);
+		}
+	}
+
+	void FArtifact::SetProperty(
+		EPuzzleProperty Property,
+		FLinearColor Tint,
+		bool bLocked,
+		FLinearColor PreviewHighlightColor,
+		float PreviewHighlightStrength)
 	{
 		if (Rim.IsValid()) Rim->SetVisibility(bLocked);
+
+		if (bUseCarvedTiles && CarvedMaterial.IsValid())
+		{
+			FLinearColor StoneColor(0.24f, 0.26f, 0.30f, 1.0f);
+			FLinearColor GlowColor(0.14f, 0.16f, 0.19f, 1.0f);
+			float GlowStrength = 0.0f;
+
+			switch (Property)
+			{
+			case EPuzzleProperty::Blue:
+				StoneColor = FLinearColor(0.13f, 0.36f, 0.72f, 1.0f);
+				GlowColor = FLinearColor(0.80f, 0.96f, 1.00f, 1.0f);
+				GlowStrength = 4.6f;
+				break;
+			case EPuzzleProperty::Red:
+				StoneColor = FLinearColor(0.64f, 0.14f, 0.14f, 1.0f);
+				GlowColor = FLinearColor(1.00f, 0.56f, 0.42f, 1.0f);
+				GlowStrength = 4.6f;
+				break;
+			case EPuzzleProperty::Green:
+				StoneColor = FLinearColor(0.11f, 0.48f, 0.24f, 1.0f);
+				GlowColor = FLinearColor(0.76f, 1.00f, 0.82f, 1.0f);
+				GlowStrength = 4.4f;
+				break;
+			case EPuzzleProperty::Neutral:
+			default:
+				break;
+			}
+
+			CarvedMaterial->SetVectorParameterValue(TEXT("Color"), StoneColor);
+			CarvedMaterial->SetVectorParameterValue(TEXT("GlowColor"), GlowColor);
+			CarvedMaterial->SetScalarParameterValue(TEXT("GlowStrength"), GlowStrength);
+			CarvedMaterial->SetVectorParameterValue(TEXT("HighlightColor"), PreviewHighlightColor);
+			CarvedMaterial->SetScalarParameterValue(TEXT("HighlightStrength"), PreviewHighlightStrength);
+			LastProperty = Property;
+			return;
+		}
+
 		if (LastProperty.IsSet() && LastProperty.GetValue() == Property) return;
 		if (!Channels.IsValid() || !ChannelMaterial.IsValid()) return;
 		LastProperty = Property;

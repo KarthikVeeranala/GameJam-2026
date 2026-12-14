@@ -31,6 +31,7 @@ UENUM(BlueprintType)
 enum class EJamCinematicKind : uint8
 {
 	None UMETA(DisplayName = "None"),
+	LorePrologue UMETA(DisplayName = "Fallen Civilization Lore Prologue"),
 	Opening UMETA(DisplayName = "Opening Sequence"),
 	ChapterIntro UMETA(DisplayName = "Chapter Introduction"),
 	Ending UMETA(DisplayName = "Ending Finale")

@@ -120,12 +120,12 @@ bool FJamCinematicOpeningAndChapterCatalogTest::RunTest(const FString& Parameter
 	TestTrue(TEXT("Entry tutorial deferred while Opening plays"), RunSub->HasDeferredEntryTutorial());
 	TestFalse(TEXT("Tutorial modal NOT visible before Opening finishes"), RunSub->IsTutorialModalActive());
 
-	// Step smoothly to dialogue beat 1 (~19.5s) and verify timeline state
-	for (int32 Step = 0; Step < 400; ++Step)
+	// Step smoothly to dialogue beat 1 (~10.0s in 20s Opening) and verify timeline state
+	for (int32 Step = 0; Step < 200; ++Step)
 	{
 		Cine->AdvanceCinematicTimeline(0.05f);
 	}
-	TestTrue(TEXT("Still active mid-Opening at ~20s"), Cine->IsCinematicActive());
+	TestTrue(TEXT("Still active mid-Opening at ~10s"), Cine->IsCinematicActive());
 
 	// Skip mid-Opening and verify idempotence, tutorial presentation, and no-replay on Retry
 	TestTrue(TEXT("First SkipActiveCinematic succeeds"), Cine->SkipActiveCinematic());
@@ -307,12 +307,12 @@ public:
 			return false;
 		}
 
-		// Stage 1: Capture Beat 1/2 Dormant Robot in Forgotten Architecture (~7s)
+		// Stage 1: Capture Beat 0/1 Dormant Robot in Forgotten Architecture (~2.5s)
 		if (Stage == 1)
 		{
 			if (WaitTicks == 0 && Cine)
 			{
-				for (int32 i = 0; i < 140; ++i) { Cine->AdvanceCinematicTimeline(0.05f); }
+				for (int32 i = 0; i < 50; ++i) { Cine->AdvanceCinematicTimeline(0.05f); }
 			}
 			if (!CaptureFrame(World, TEXT("01_Opening_DormantBot.png")))
 			{
@@ -322,12 +322,12 @@ public:
 			return false;
 		}
 
-		// Stage 2: Advance to Awakening + Self-Dialogue Subtitle (~19.5s) and capture
+		// Stage 2: Advance to Awakening + Self-Dialogue Subtitle (~10.5s) and capture
 		if (Stage == 2)
 		{
 			if (WaitTicks == 0 && Cine)
 			{
-				for (int32 i = 0; i < 250; ++i) { Cine->AdvanceCinematicTimeline(0.05f); }
+				for (int32 i = 0; i < 160; ++i) { Cine->AdvanceCinematicTimeline(0.05f); }
 				if (Test)
 				{
 					Test->TestTrue(TEXT("Self dialogue subtitle active"), !Cine->GetActiveSubtitleText().IsEmpty());
@@ -341,15 +341,15 @@ public:
 			return false;
 		}
 
-		// Stage 3: Advance to Title Reveal ("Nothing begins as something great." -> SMALL BEGINNINGS, ~29.5s) and capture
+		// Stage 3: Advance to Title Reveal ("Nothing begins as something great." -> SMALL BEGINNINGS, ~15.75s) and capture
 		if (Stage == 3)
 		{
 			if (WaitTicks == 0 && Cine)
 			{
-				for (int32 i = 0; i < 200; ++i) { Cine->AdvanceCinematicTimeline(0.05f); }
+				for (int32 i = 0; i < 105; ++i) { Cine->AdvanceCinematicTimeline(0.05f); }
 				if (UJamCinematicOverlayWidget* Ov = Cine->GetActiveOverlayWidget())
 				{
-					Ov->AdvanceOverlayPresentation(3.8f);
+					Ov->AdvanceOverlayPresentation(2.5f);
 				}
 			}
 			if (!CaptureFrame(World, TEXT("03_Opening_TitleReveal.png")))
@@ -360,12 +360,12 @@ public:
 			return false;
 		}
 
-		// Stage 4: Advance to Chapter 00 Card (~32.6s) and capture
+		// Stage 4: Advance to Chapter 00 Card (~18.3s) and capture
 		if (Stage == 4)
 		{
 			if (WaitTicks == 0 && Cine)
 			{
-				while (Cine->IsCinematicActive() && Cine->GetActiveTimelineElapsed() < 32.5f)
+				while (Cine->IsCinematicActive() && Cine->GetActiveTimelineElapsed() < 18.3f)
 				{
 					Cine->AdvanceCinematicTimeline(0.05f);
 				}
@@ -493,6 +493,213 @@ private:
 	int32 WaitTicks = 0;
 	int32 SubWait = 0;
 };
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamCinematicLorePrologueTimelineTest,
+	"JamStarter.Cinematics.C3_LorePrologueFourBeatAndSkip",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamCinematicLorePrologueTimelineTest::RunTest(const FString& Parameters)
+{
+	UWorld* TestWorld = UWorld::CreateWorld(EWorldType::Game, false);
+	if (!TestNotNull(TEXT("Created transient test world"), TestWorld))
+	{
+		return false;
+	}
+
+	UGameInstance* GI = NewObject<UGameInstance>(GEngine);
+	TestWorld->SetGameInstance(GI);
+	GI->Init();
+
+	UJamPresentationSubsystem* Pres = GI->GetSubsystem<UJamPresentationSubsystem>();
+	UJamCinematicSubsystem* Cine = GI->GetSubsystem<UJamCinematicSubsystem>();
+	if (!TestNotNull(TEXT("Presentation subsystem available"), Pres) ||
+		!TestNotNull(TEXT("Cinematic subsystem available"), Cine))
+	{
+		GI->Shutdown();
+		TestWorld->DestroyWorld(false);
+		return false;
+	}
+
+	Pres->ApplyAndSaveSettings(0.8f, 0.8f, 0.8f, 0.8f, true, false, 2, 1920, 1080, 1, false, true);
+	Cine->StartLorePrologueCinematic(nullptr, TestWorld);
+	TestTrue(TEXT("LorePrologue active immediately"), Cine->IsCinematicActive());
+	TestEqual(TEXT("Active kind is LorePrologue"), Cine->GetActiveCinematicKind(), EJamCinematicKind::LorePrologue);
+
+	for (int32 i = 0; i < 140; ++i) { Cine->AdvanceCinematicTimeline(0.05f); } // 7.0s -> Beat 2 Crimson Fracture
+	TestTrue(TEXT("Still active in Beat 2 (7.0s)"), Cine->IsCinematicActive());
+
+	for (int32 i = 0; i < 140; ++i) { Cine->AdvanceCinematicTimeline(0.05f); } // 14.0s -> Beat 3 Long Night
+	TestTrue(TEXT("Still active in Beat 3 (14.0s)"), Cine->IsCinematicActive());
+
+	for (int32 i = 0; i < 130; ++i) { Cine->AdvanceCinematicTimeline(0.05f); } // 20.5s -> Beat 4 Spark
+	TestTrue(TEXT("Still active in Beat 4 (20.5s)"), Cine->IsCinematicActive());
+
+	TestTrue(TEXT("Skip finishes LorePrologue cleanly"), Cine->SkipActiveCinematic());
+	TestFalse(TEXT("LorePrologue inactive after skip"), Cine->IsCinematicActive());
+	TestFalse(TEXT("Second skip returns false"), Cine->SkipActiveCinematic());
+
+	// Auto-completion at 25.0s
+	Cine->StartLorePrologueCinematic(nullptr, TestWorld);
+	for (int32 i = 0; i < 505; ++i) { Cine->AdvanceCinematicTimeline(0.05f); }
+	TestFalse(TEXT("LorePrologue completes cleanly by 25.25s"), Cine->IsCinematicActive());
+
+	Cine->AbortCinematicForMapExit();
+	Pres->ResetSettingsToDefaults(false);
+	GI->Shutdown();
+	TestWorld->DestroyWorld(false);
+	return true;
+}
+
+class FLorePrologueVisualCaptureLatentCommand : public IAutomationLatentCommand
+{
+public:
+	FLorePrologueVisualCaptureLatentCommand(FAutomationTestBase* InTest)
+		: Test(InTest)
+	{
+	}
+
+	bool CaptureFrame(UWorld* World, const FString& FileName, int32 TriggerTick = 6, int32 DoneTick = 12)
+	{
+		const FString ShotDir = FPlatformMisc::GetEnvironmentVariable(TEXT("JAM_CINE_SHOT_DIR"));
+		if (ShotDir.IsEmpty())
+		{
+			return true;
+		}
+		if (GEngine && WaitTicks == 0)
+		{
+			GEngine->Exec(World, TEXT("DisableAllScreenMessages"));
+			GEngine->Exec(World, TEXT("r.MotionBlurQuality 0"));
+		}
+		++WaitTicks;
+		if (WaitTicks == TriggerTick)
+		{
+			FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotDir, FileName), true, false);
+		}
+		if (WaitTicks >= DoneTick)
+		{
+			WaitTicks = 0;
+			return true;
+		}
+		return false;
+	}
+
+	virtual bool Update() override
+	{
+		UWorld* World = JamCinematicTestHelpers::FindActivePIEOrGameWorld();
+		if (!World)
+		{
+			return false;
+		}
+
+		UJamCinematicSubsystem* Cine = UJamCinematicSubsystem::Get(World);
+		if (!Cine)
+		{
+			return false;
+		}
+
+		// Stage 0: Wait for L_LorePrologue controller & advance to Golden Age framing (~1.5s)
+		if (Stage == 0)
+		{
+			++SubWait;
+			if (SubWait < 10)
+			{
+				return false;
+			}
+			if (!Cine->IsCinematicActive())
+			{
+				return false;
+			}
+			for (int32 i = 0; i < 30; ++i) { Cine->AdvanceCinematicTimeline(0.05f); }
+			Stage = 1;
+			SubWait = 0;
+			return false;
+		}
+
+		// Stage 1: Capture Beat 1 Golden Citadel
+		if (Stage == 1)
+		{
+			if (!CaptureFrame(World, TEXT("00_Lore_Beat1_Golden.png")))
+			{
+				return false;
+			}
+			for (int32 i = 0; i < 140; ++i) { Cine->AdvanceCinematicTimeline(0.05f); } // 1.5s -> 8.5s (Beat 2 Crimson Fracture)
+			Stage = 2;
+			return false;
+		}
+
+		// Stage 2: Capture Beat 2 Crimson Fracture + NS_RedShatter
+		if (Stage == 2)
+		{
+			if (!CaptureFrame(World, TEXT("00_Lore_Beat2_Fracture.png")))
+			{
+				return false;
+			}
+			for (int32 i = 0; i < 130; ++i) { Cine->AdvanceCinematicTimeline(0.05f); } // 8.5s -> 15.0s (Beat 3 Long Night)
+			Stage = 3;
+			return false;
+		}
+
+		// Stage 3: Capture Beat 3 Moonlit Long Night Ruins & Fallen Grey Monoliths
+		if (Stage == 3)
+		{
+			if (!CaptureFrame(World, TEXT("00_Lore_Beat3_LongNight.png")))
+			{
+				return false;
+			}
+			for (int32 i = 0; i < 140; ++i) { Cine->AdvanceCinematicTimeline(0.05f); } // 15.0s -> 22.0s (Beat 4 Alcove Spark)
+			Stage = 4;
+			return false;
+		}
+
+		// Stage 4: Capture Beat 4 Dormant Robot Spark in Shadowed Alcove
+		if (Stage == 4)
+		{
+			if (!CaptureFrame(World, TEXT("00_Lore_Beat4_Spark.png")))
+			{
+				return false;
+			}
+			Cine->AbortCinematicForMapExit();
+			if (Test)
+			{
+				Test->TestFalse(TEXT("LorePrologue aborted cleanly after beat captures"), Cine->IsCinematicActive());
+			}
+			if (GEngine)
+			{
+				GEngine->Exec(World, TEXT("r.MotionBlurQuality 3"));
+			}
+			return true;
+		}
+
+		return true;
+	}
+
+private:
+	FAutomationTestBase* Test = nullptr;
+	int32 Stage = 0;
+	int32 WaitTicks = 0;
+	int32 SubWait = 0;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamCinematicLorePrologueVisualTest,
+	"JamStarter.Z_Cinematics.RealMapLorePrologueShowcase",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamCinematicLorePrologueVisualTest::RunTest(const FString& Parameters)
+{
+	if (!FPackageName::DoesPackageExist(TEXT("/Game/Maps/L_LorePrologue")) ||
+		!FPackageName::DoesPackageExist(TEXT("/Game/Cinematics/Sequences/LS_LorePrologue")))
+	{
+		AddError(TEXT("Required Lore Prologue map or LevelSequence missing."));
+		return false;
+	}
+
+	AutomationOpenMap(TEXT("/Game/Maps/L_LorePrologue"));
+	ADD_LATENT_AUTOMATION_COMMAND(FLorePrologueVisualCaptureLatentCommand(this));
+	ADD_LATENT_AUTOMATION_COMMAND(FExitGameCommand());
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FJamCinematicPIEAndVisualShowcaseTest,
