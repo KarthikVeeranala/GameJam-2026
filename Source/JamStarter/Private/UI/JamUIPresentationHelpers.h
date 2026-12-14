@@ -161,7 +161,45 @@ namespace JamUIPresentationHelpers
 		}
 	}
 
-	inline FString GetFriendlyRejectionMessage(EManipulationRejectionReason Reason)
+	inline FString GetFriendlyBlockLabel(EPuzzleGroup Group)
+	{
+		switch (Group)
+		{
+		case EPuzzleGroup::X:
+			return TEXT("X CUBE");
+		case EPuzzleGroup::Triangle:
+			return TEXT("\u25B3 CUBE");
+		case EPuzzleGroup::Circle:
+			return TEXT("\u25CB CUBE");
+		default:
+			return TEXT("CUBE");
+		}
+	}
+
+	inline FString GetFriendlyPlateLabel(FName PlateId, EPressurePlateMode Mode)
+	{
+		const FString Raw = PlateId.ToString();
+		if (Raw.Contains(TEXT("HOLDA"), ESearchCase::IgnoreCase))
+		{
+			return TEXT("HOLD PLATE A");
+		}
+		if (Raw.Contains(TEXT("HOLDB"), ESearchCase::IgnoreCase))
+		{
+			return TEXT("HOLD PLATE B");
+		}
+		switch (Mode)
+		{
+		case EPressurePlateMode::Timed:
+			return TEXT("TIMED MECHANISM");
+		case EPressurePlateMode::Latch:
+			return TEXT("LATCH MECHANISM");
+		case EPressurePlateMode::Hold:
+		default:
+			return TEXT("HOLD MECHANISM");
+		}
+	}
+
+	inline FString GetFriendlyRejectionMessage(EManipulationRejectionReason Reason, int32 RemainingPoints = -1)
 	{
 		switch (Reason)
 		{
@@ -177,8 +215,12 @@ namespace JamUIPresentationHelpers
 			return TEXT("Group already uses this property.");
 		case EManipulationRejectionReason::NonSelectableProperty:
 			return TEXT("Neutral cannot be selected.");
+		case EManipulationRejectionReason::PropertyUnavailable:
+			return TEXT("Property locked — unlock by progressing further.");
 		case EManipulationRejectionReason::InsufficientPoints:
-			return TEXT("Not enough manipulation points.");
+			return (RemainingPoints == 0)
+				? TEXT("Out of Resonance Energy — move/break existing blocks, [R] Retry, or Pause -> Previous Chamber.")
+				: TEXT("Not enough Resonance Energy — press [R] to retry.");
 		case EManipulationRejectionReason::InvalidForAction:
 			return TEXT("Cannot perform this action right now.");
 		case EManipulationRejectionReason::AlreadyHolding:

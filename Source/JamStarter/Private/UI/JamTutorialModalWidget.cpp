@@ -286,12 +286,9 @@ void UJamTutorialModalWidget::ShowTutorialDefinition(const FTutorialDefinition& 
 
 			if (!bShowingCustomMedia && Txt_MediaPlaceholder && Border_MediaFrame)
 			{
-				// Graceful fallback when an abstract MediaSource/Asset is referenced without a Blueprint player yet.
-				Txt_MediaPlaceholder->SetText(FText::FromString(FString::Printf(TEXT("[Media clip queued: %s]"), *MediaObj->GetName())));
-				Txt_MediaPlaceholder->SetVisibility(ESlateVisibility::HitTestInvisible);
-				Border_MediaFrame->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-				bHasMediaPreview = true;
-				bShowingCustomMedia = true;
+				// Gracefully hide missing media preview rather than showing internal asset/debug names.
+				Txt_MediaPlaceholder->SetVisibility(ESlateVisibility::Collapsed);
+				Border_MediaFrame->SetVisibility(ESlateVisibility::Collapsed);
 			}
 			else if (bShowingCustomMedia && Border_MediaFrame)
 			{

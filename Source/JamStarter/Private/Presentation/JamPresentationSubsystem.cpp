@@ -56,6 +56,10 @@ void UJamPresentationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	LoadCampaignSaveFromDisk();
 	BindRunSubsystemDelegates();
 	ApplyVolumeSettingsToAudioSubsystem();
+	if (!IsRunningCommandlet() && !GIsAutomationTesting)
+	{
+		ApplyDisplaySettingsToEngine();
+	}
 }
 
 void UJamPresentationSubsystem::Deinitialize()
@@ -228,7 +232,7 @@ void UJamPresentationSubsystem::LoadCampaignSaveFromDisk()
 	if (UGameplayStatics::DoesSaveGameExist(CampaignSaveSlotName, SaveUserIndex))
 	{
 		UJamCampaignSaveGame* Loaded = Cast<UJamCampaignSaveGame>(UGameplayStatics::LoadGameFromSlot(CampaignSaveSlotName, SaveUserIndex));
-		if (Loaded && Loaded->SaveVersion == 1 && Loaded->bHasActiveCampaign)
+		if (Loaded && (Loaded->SaveVersion == 1 || Loaded->SaveVersion == 2) && Loaded->bHasActiveCampaign)
 		{
 			CachedCampaignSave = Loaded;
 		}
@@ -308,13 +312,30 @@ bool UJamPresentationSubsystem::StartNewJourney(bool bPlayOpeningCinematic, bool
 	bPendingChapterIntro = !bEffectiveOpening && bPlayCutscenes;
 	JourneyStartPlatformSeconds = FPlatformTime::Seconds();
 
+	TMap<FName, int32> PreservedBestSpend;
+	if (CachedCampaignSave)
+	{
+		PreservedBestSpend = CachedCampaignSave->BestSpendPerRoom;
+	}
+	else if (UGameplayStatics::DoesSaveGameExist(CampaignSaveSlotName, SaveUserIndex))
+	{
+		if (const UJamCampaignSaveGame* DiskSave = Cast<UJamCampaignSaveGame>(UGameplayStatics::LoadGameFromSlot(CampaignSaveSlotName, SaveUserIndex)))
+		{
+			if (DiskSave->SaveVersion == 1 || DiskSave->SaveVersion == 2)
+			{
+				PreservedBestSpend = DiskSave->BestSpendPerRoom;
+			}
+		}
+	}
+
 	UJamCampaignSaveGame* FreshSave = Cast<UJamCampaignSaveGame>(UGameplayStatics::CreateSaveGameObject(UJamCampaignSaveGame::StaticClass()));
 	if (!FreshSave)
 	{
 		return false;
 	}
 
-	FreshSave->SaveVersion = 1;
+	FreshSave->SaveVersion = 2;
+	FreshSave->BestSpendPerRoom = MoveTemp(PreservedBestSpend);
 	FreshSave->bHasActiveCampaign = true;
 	FreshSave->bHasCompletedCampaign = false;
 	FreshSave->bHasWatchedOpeningCinematic = !bPlayOpeningCinematic;
@@ -857,7 +878,31 @@ void UJamPresentationSubsystem::ApplyAndSaveSettings(
 
 void UJamPresentationSubsystem::ResetSettingsToDefaults(bool bApplyDisplaySettings)
 {
+	if (CachedSettingsSave)
+	{
+		CachedSettingsSave->MaxFPS = 60;
+	}
 	ApplyAndSaveSettings(0.65f, 0.85f, 0.70f, 0.45f, true, false, 1, 1920, 1080, 2, bApplyDisplaySettings, true);
+}
+
+void UJamPresentationSubsystem::SetMaxFPSLimit(int32 NewMaxFPS, bool bApplyDisplaySettings)
+{
+	if (!CachedSettingsSave)
+	{
+		CachedSettingsSave = Cast<UJamSettingsSaveGame>(UGameplayStatics::CreateSaveGameObject(UJamSettingsSaveGame::StaticClass()));
+	}
+	if (!CachedSettingsSave)
+	{
+		return;
+	}
+	const int32 SanitizedFPS = (NewMaxFPS == 30 || NewMaxFPS == 60 || NewMaxFPS == 120 || NewMaxFPS == 0) ? NewMaxFPS : 60;
+	CachedSettingsSave->MaxFPS = SanitizedFPS;
+	UGameplayStatics::SaveGameToSlot(CachedSettingsSave, SettingsSaveSlotName, SaveUserIndex);
+	OnSettingsApplied.Broadcast(CachedSettingsSave);
+	if (bApplyDisplaySettings)
+	{
+		ApplyDisplaySettingsToEngine();
+	}
 }
 
 void UJamPresentationSubsystem::ApplyVolumeSettingsToAudioSubsystem()
@@ -874,6 +919,11 @@ void UJamPresentationSubsystem::ApplyDisplaySettingsToEngine()
 	{
 		return;
 	}
+	const float DesiredLimit = (CachedSettingsSave->MaxFPS > 0) ? static_cast<float>(CachedSettingsSave->MaxFPS) : 0.0f;
+	if (GEngine)
+	{
+		GEngine->SetMaxFPS(DesiredLimit);
+	}
 	if (UGameUserSettings* UserSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr)
 	{
 		EWindowMode::Type Mode = EWindowMode::WindowedFullscreen;
@@ -888,6 +938,7 @@ void UJamPresentationSubsystem::ApplyDisplaySettingsToEngine()
 		UserSettings->SetFullscreenMode(Mode);
 		UserSettings->SetScreenResolution(FIntPoint(CachedSettingsSave->ResolutionX, CachedSettingsSave->ResolutionY));
 		UserSettings->SetOverallScalabilityLevel(CachedSettingsSave->QualityPreset);
+		UserSettings->SetFrameRateLimit(DesiredLimit);
 		UserSettings->ApplySettings(false);
 	}
 }

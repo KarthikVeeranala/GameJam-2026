@@ -445,10 +445,13 @@ void UJamMainMenuWidget::TriggerPlayAction()
 				RunSub->SetMainMenuMapName(TEXT("L_MainMenu"));
 				if (UJamPresentationSubsystem* Pres = GI->GetSubsystem<UJamPresentationSubsystem>())
 				{
-					// StartNewRun preserves active CampaignRooms configured by tests/campaign.
-					Pres->StartNewJourney(true, false);
+					// Single authoritative flow start; StartNewJourney calls StartNewRun cleanly once.
+					Pres->StartNewJourney(true, true);
 				}
-				RunSub->StartNewRun(true);
+				else
+				{
+					RunSub->StartNewRun(true);
+				}
 			}
 		}
 	}

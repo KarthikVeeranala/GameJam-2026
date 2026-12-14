@@ -261,7 +261,8 @@ FText UJamFallbackHUDWidget::GetTargetAndPromptText() const
 
 	if (Manip->IsHoldingBlock())
 	{
-		Line += FString::Printf(TEXT("  |  HOLDING: %s ([A/D] Slide, [E] Release)"), *Manip->GetHeldBlock()->GetBlockId().ToString());
+		const APropertyBlock* Held = Manip->GetHeldBlock();
+		Line += FString::Printf(TEXT("  |  HOLDING: %s CUBE ([A/D] Slide, [E] Release)"), Held ? *JamPuzzleUtils::GetGroupSymbolText(Held->GetGroup()) : TEXT("GREEN"));
 	}
 	else if (!Manip->GetLastFeedbackMessage().IsEmpty())
 	{

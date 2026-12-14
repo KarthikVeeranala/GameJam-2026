@@ -65,6 +65,9 @@ def make_font(font_asset, size, typeface="Regular"):
 
 
 def import_ui_pngs(asset_sub, asset_tools):
+    if not os.path.isdir(REDESIGNED_PNG_ROOT):
+        unreal.log("[STAGE_D] External PNG source dir not present; reusing already-imported UI textures cleanly.")
+        return
     for sub, pkg in (
         ("Icons", "/Game/UI/Assets/Icons"),
         ("KeyPrompts", "/Game/UI/Assets/KeyPrompts"),
@@ -428,20 +431,26 @@ def rebuild_all_menus(asset_sub, asset_tools, styles, fonts, icons, sfx):
     v3.set_vbox_slot(h_c, padding=(0, 0, 0, 4))
     add_gold_divider(ctrl_wbp, "Img_ControlsRule", "VBox_Controls", icons, 360.0, 12.0, (0, 2, 0, 14))
 
+    sb_cscroll = v3.add_w(ctrl_wbp, unreal.SizeBox, "SizeBox_ControlsScroll", "VBox_Controls")
+    sb_cscroll.set_max_desired_height(450.0)
+    v3.set_vbox_slot(sb_cscroll, padding=(0, 0, 0, 8))
+    sc_ctrl = v3.add_w(ctrl_wbp, unreal.ScrollBox, "ScrollBox_Controls", "SizeBox_ControlsScroll")
+    vb_cs = v3.add_w(ctrl_wbp, unreal.VerticalBox, "VBox_ControlsBody", "ScrollBox_Controls")
+
     for sec_title, body_name in (
         ("MOVEMENT & TRAVERSAL", "Txt_MovementBody"),
         ("RESONANCE MANIPULATION", "Txt_ManipulationBody"),
         ("CHAMBER UTILITIES", "Txt_UtilityBody"),
         ("LINKED BLOCK RULES", "Txt_RulesBody"),
     ):
-        sh = v3.add_w(ctrl_wbp, unreal.TextBlock, f"Sec_{body_name}", "VBox_Controls")
+        sh = v3.add_w(ctrl_wbp, unreal.TextBlock, f"Sec_{body_name}", "VBox_ControlsBody")
         style_tb(sh, sec_title, fonts["SpaceGrotesk"], 12, "SemiBold", PAL_GOLD)
         v3.set_vbox_slot(sh, padding=(0, 6, 0, 2), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT)
-        bt = v3.add_w(ctrl_wbp, unreal.TextBlock, body_name, "VBox_Controls")
+        bt = v3.add_w(ctrl_wbp, unreal.TextBlock, body_name, "VBox_ControlsBody")
         style_tb(bt, "...", fonts["Inter"], 13, "Regular", PAL_MUTED_IVORY, wrap=True)
         v3.set_vbox_slot(bt, padding=(0, 0, 0, 6), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT)
 
-    m_icon = v3.add_w(ctrl_wbp, unreal.Image, "Img_MousePromptIcon", "VBox_Controls")
+    m_icon = v3.add_w(ctrl_wbp, unreal.Image, "Img_MousePromptIcon", "VBox_ControlsBody")
     m_icon.set_desired_size_override(unreal.Vector2D(28.0, 28.0))
     m_icon.set_color_and_opacity(PAL_IVORY)
     v3.set_vbox_slot(m_icon, padding=(0, 6, 0, 8), h_align=unreal.HorizontalAlignment.H_ALIGN_CENTER)
@@ -552,7 +561,13 @@ def rebuild_all_menus(asset_sub, asset_tools, styles, fonts, icons, sfx):
     ht = v3.add_w(set_wbp, unreal.TextBlock, "Txt_Heading", "VBox_Root")
     style_tb(ht, "SETTINGS", fonts["Cormorant"], 28, "SemiBold", PAL_IVORY, justify=unreal.TextJustify.CENTER)
     v3.set_vbox_slot(ht, padding=(0, 0, 0, 4))
-    add_gold_divider(set_wbp, "Img_SettingsRule", "VBox_Root", icons, 340.0, 10.0, (0, 2, 0, 14))
+    add_gold_divider(set_wbp, "Img_SettingsRule", "VBox_Root", icons, 340.0, 10.0, (0, 2, 0, 12))
+
+    sb_sscroll = v3.add_w(set_wbp, unreal.SizeBox, "SizeBox_SettingsScroll", "VBox_Root")
+    sb_sscroll.set_max_desired_height(430.0)
+    v3.set_vbox_slot(sb_sscroll, padding=(0, 0, 0, 8))
+    sc_set = v3.add_w(set_wbp, unreal.ScrollBox, "ScrollBox_Settings", "SizeBox_SettingsScroll")
+    vb_ss = v3.add_w(set_wbp, unreal.VerticalBox, "VBox_SettingsBody", "ScrollBox_Settings")
 
     for title, sname, vname in (
         ("Music", "Slider_Music", "Txt_MusicValue"),
@@ -560,7 +575,7 @@ def rebuild_all_menus(asset_sub, asset_tools, styles, fonts, icons, sfx):
         ("Ambience", "Slider_Ambience", "Txt_AmbienceValue"),
         ("Interface", "Slider_UI", "Txt_UIValue"),
     ):
-        row = v3.add_w(set_wbp, unreal.HorizontalBox, f"Row_{sname}", "VBox_Root")
+        row = v3.add_w(set_wbp, unreal.HorizontalBox, f"Row_{sname}", "VBox_SettingsBody")
         v3.set_vbox_slot(row, padding=(0, 4, 0, 8))
         sb_lbl = v3.add_w(set_wbp, unreal.SizeBox, f"SB_Lbl_{sname}", f"Row_{sname}")
         sb_lbl.set_width_override(155.0)
@@ -596,17 +611,20 @@ def rebuild_all_menus(asset_sub, asset_tools, styles, fonts, icons, sfx):
         val = v3.add_w(set_wbp, unreal.TextBlock, vname, f"Row_{sname}")
         style_tb(val, "65%", fonts["SpaceGrotesk"], 14, "Medium", PAL_GOLD)
 
-    add_gold_divider(set_wbp, "Img_SettingsMidRule", "VBox_Root", icons, 340.0, 10.0, (0, 10, 0, 10))
+    add_gold_divider(set_wbp, "Img_SettingsMidRule", "VBox_SettingsBody", icons, 340.0, 10.0, (0, 8, 0, 8))
     for bname, lname, text in (
         ("Btn_DisplayMode", "Txt_DisplayModeLabel", "Display Mode: Borderless"),
         ("Btn_Resolution", "Txt_ResolutionLabel", "Resolution: 1920x1080"),
         ("Btn_Quality", "Txt_QualityLabel", "Graphics Quality: High"),
+        ("Btn_MaxFPS", "Txt_MaxFPSLabel", "Frame Rate Limit: 60 FPS"),
         ("Btn_Tutorials", "Txt_TutorialsLabel", "Tutorial Guides: On"),
         ("Btn_ReducedEffects", "Txt_ReducedEffectsLabel", "Reduced Camera Effects: Off"),
-        ("Btn_ResetDefaults", "Txt_ResetLabel", "RESET DEFAULTS"),
-        ("Btn_Back", "Txt_BackLabel", "RETURN"),
+        ("Btn_Cutscenes", "Txt_CutscenesLabel", "Play Cutscenes: On"),
     ):
-        add_unboxed_button(set_wbp, bname, lname, text, "VBox_Root", styles, fonts, 14, padding=(0, 2, 0, 2))
+        add_unboxed_button(set_wbp, bname, lname, text, "VBox_SettingsBody", styles, fonts, 14, padding=(0, 2, 0, 2))
+
+    add_unboxed_button(set_wbp, "Btn_ResetDefaults", "Txt_ResetLabel", "RESET DEFAULTS", "VBox_Root", styles, fonts, 14, padding=(0, 2, 0, 2))
+    add_unboxed_button(set_wbp, "Btn_Back", "Txt_BackLabel", "RETURN", "VBox_Root", styles, fonts, 14, padding=(0, 2, 0, 0))
 
     v3.finalize_wbp(asset_sub, set_wbp, f"{pkg}/WBP_Settings")
     v3.apply_cdo(set_wbp, {
@@ -636,9 +654,13 @@ def rebuild_all_menus(asset_sub, asset_tools, styles, fonts, icons, sfx):
     v3.set_vbox_slot(hcr, padding=(0, 0, 0, 4), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT)
     add_gold_divider(crd_wbp, "Img_CreditsRule", "VBox_Root", icons, 420.0, 10.0, (0, 2, 0, 14), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT, left_rule=True)
 
-    bcr = v3.add_w(crd_wbp, unreal.TextBlock, "Txt_CreditsBody", "VBox_Root")
+    sb_crscroll = v3.add_w(crd_wbp, unreal.SizeBox, "SizeBox_CreditsScroll", "VBox_Root")
+    sb_crscroll.set_max_desired_height(430.0)
+    v3.set_vbox_slot(sb_crscroll, padding=(0, 0, 0, 14))
+    sc_crd = v3.add_w(crd_wbp, unreal.ScrollBox, "ScrollBox_Credits", "SizeBox_CreditsScroll")
+
+    bcr = v3.add_w(crd_wbp, unreal.TextBlock, "Txt_CreditsBody", "ScrollBox_Credits")
     style_tb(bcr, "Credits", fonts["Inter"], 13, "Regular", PAL_MUTED_IVORY, wrap=True)
-    v3.set_vbox_slot(bcr, padding=(0, 0, 0, 18), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT)
 
     add_unboxed_button(crd_wbp, "Btn_Back", "Txt_BackLabel", "RETURN", "VBox_Root", styles, fonts, 14, padding=(0, 4, 0, 0), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT, justify=unreal.TextJustify.LEFT)
     v3.finalize_wbp(asset_sub, crd_wbp, f"{pkg}/WBP_Credits")
@@ -678,11 +700,17 @@ def rebuild_all_menus(asset_sub, asset_tools, styles, fonts, icons, sfx):
     style_tb(t_ttl, "Mechanic Guide", fonts["Cormorant"], 26, "SemiBold", PAL_IVORY, wrap=True)
     add_gold_divider(tmod_wbp, "Img_TutRule", "VBox_Tutorial", icons, 420.0, 10.0, (0, 2, 0, 10), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT, left_rule=True)
 
-    t_bdy = v3.add_w(tmod_wbp, unreal.TextBlock, "Txt_TutorialBody", "VBox_Tutorial")
+    sb_tmscroll = v3.add_w(tmod_wbp, unreal.SizeBox, "SizeBox_TutorialScroll", "VBox_Tutorial")
+    sb_tmscroll.set_max_desired_height(430.0)
+    v3.set_vbox_slot(sb_tmscroll, padding=(0, 0, 0, 10))
+    sc_tm = v3.add_w(tmod_wbp, unreal.ScrollBox, "ScrollBox_Tutorial", "SizeBox_TutorialScroll")
+    vb_tms = v3.add_w(tmod_wbp, unreal.VerticalBox, "VBox_TutorialBody", "ScrollBox_Tutorial")
+
+    t_bdy = v3.add_w(tmod_wbp, unreal.TextBlock, "Txt_TutorialBody", "VBox_TutorialBody")
     style_tb(t_bdy, "Mechanic explanation.", fonts["Inter"], 14, "Regular", PAL_MUTED_IVORY, wrap=True)
     v3.set_vbox_slot(t_bdy, padding=(0, 2, 0, 12), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT)
 
-    m_frame = v3.add_w(tmod_wbp, unreal.Border, "Border_MediaFrame", "VBox_Tutorial")
+    m_frame = v3.add_w(tmod_wbp, unreal.Border, "Border_MediaFrame", "VBox_TutorialBody")
     v3.style_border(m_frame, styles["PanelInner"], (6, 6, 6, 6))
     m_frame.set_editor_property("visibility", unreal.SlateVisibility.COLLAPSED)
     v3.set_vbox_slot(m_frame, padding=(0, 0, 0, 12))
@@ -695,9 +723,9 @@ def rebuild_all_menus(asset_sub, asset_tools, styles, fonts, icons, sfx):
     style_tb(t_mph, "", fonts["Inter"], 13, "Regular", PAL_MUTED_IVORY, wrap=True, justify=unreal.TextJustify.CENTER)
     t_mph.set_editor_property("visibility", unreal.SlateVisibility.COLLAPSED)
 
-    t_inp = v3.add_w(tmod_wbp, unreal.TextBlock, "Txt_TutorialInputs", "VBox_Tutorial")
+    t_inp = v3.add_w(tmod_wbp, unreal.TextBlock, "Txt_TutorialInputs", "VBox_TutorialBody")
     style_tb(t_inp, "[1/2/3] Select  |  [LMB] Confirm", fonts["SpaceGrotesk"], 13, "Medium", PAL_GOLD, wrap=True)
-    v3.set_vbox_slot(t_inp, padding=(0, 0, 0, 14), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT)
+    v3.set_vbox_slot(t_inp, padding=(0, 0, 0, 6), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT)
 
     add_unboxed_button(tmod_wbp, "Btn_GotIt", "Txt_GotItLabel", "UNDERSTOOD (ESC)", "VBox_Tutorial", styles, fonts, 14, padding=(0, 4, 0, 0), h_align=unreal.HorizontalAlignment.H_ALIGN_LEFT, justify=unreal.TextJustify.LEFT)
     v3.finalize_wbp(asset_sub, tmod_wbp, "/Game/UI/Widgets/HUD/WBP_TutorialModal")
@@ -738,10 +766,16 @@ def rebuild_all_menus(asset_sub, asset_tools, styles, fonts, icons, sfx):
     slb = v3.add_w(tlib_wbp, unreal.TextBlock, "Txt_LibrarySubtitle", "VBox_Lib")
     style_tb(slb, "Select an introduced mechanic to review.", fonts["Inter"], 13, "Regular", PAL_MUTED_IVORY, wrap=True, justify=unreal.TextJustify.CENTER)
     v3.set_vbox_slot(slb, padding=(0, 0, 0, 10))
-    emp = v3.add_w(tlib_wbp, unreal.TextBlock, "Txt_EmptyLibraryNotice", "VBox_Lib")
+    sb_lscroll = v3.add_w(tlib_wbp, unreal.SizeBox, "SizeBox_LibScroll", "VBox_Lib")
+    sb_lscroll.set_max_desired_height(410.0)
+    v3.set_vbox_slot(sb_lscroll, padding=(0, 0, 0, 10))
+    sc_lib = v3.add_w(tlib_wbp, unreal.ScrollBox, "ScrollBox_LibEntries", "SizeBox_LibScroll")
+    vb_ls = v3.add_w(tlib_wbp, unreal.VerticalBox, "VBox_LibBody", "ScrollBox_LibEntries")
+
+    emp = v3.add_w(tlib_wbp, unreal.TextBlock, "Txt_EmptyLibraryNotice", "VBox_LibBody")
     style_tb(emp, "No mechanics introduced yet in this chamber.", fonts["Inter"], 13, "Regular", PAL_MUTED_IVORY, wrap=True, justify=unreal.TextJustify.CENTER)
     v3.set_vbox_slot(emp, padding=(0, 4, 0, 10))
-    ent = v3.add_w(tlib_wbp, unreal.VerticalBox, "Box_TutorialEntries", "VBox_Lib")
+    ent = v3.add_w(tlib_wbp, unreal.VerticalBox, "Box_TutorialEntries", "VBox_LibBody")
     v3.set_vbox_slot(ent, padding=(0, 0, 0, 12))
     add_unboxed_button(tlib_wbp, "Btn_Back", "Txt_BackLabel", "RETURN (ESC)", "VBox_Lib", styles, fonts, 14, padding=(0, 6, 0, 0), h_align=unreal.HorizontalAlignment.H_ALIGN_CENTER)
     v3.finalize_wbp(asset_sub, tlib_wbp, f"{pkg}/WBP_TutorialLibrary")
@@ -782,8 +816,11 @@ def rebuild_all_menus(asset_sub, asset_tools, styles, fonts, icons, sfx):
 
     add_unboxed_button(pm_wbp, "Btn_Resume", "Txt_ResumeLabel", "RESUME JOURNEY", "VBox_Pause", styles, fonts, 15, padding=(0, 3, 0, 3))
     add_unboxed_button(pm_wbp, "Btn_RetryRoom", "Txt_RetryLabel", "RETRY CHAMBER", "VBox_Pause", styles, fonts, 15, padding=(0, 3, 0, 3))
+    add_unboxed_button(pm_wbp, "Btn_PreviousRoom", "Txt_PreviousRoomLabel", "PLAY PREVIOUS CHAMBER", "VBox_Pause", styles, fonts, 15, padding=(0, 3, 0, 3))
     add_unboxed_button(pm_wbp, "Btn_Controls", "Txt_ControlsLabel", "CONTROLS", "VBox_Pause", styles, fonts, 15, padding=(0, 3, 0, 3))
     add_unboxed_button(pm_wbp, "Btn_Tutorials", "Txt_TutorialsLabel", "TUTORIALS", "VBox_Pause", styles, fonts, 15, padding=(0, 3, 0, 3))
+    add_unboxed_button(pm_wbp, "Btn_Hint", "Txt_HintLabel", "HINT (0/3)", "VBox_Pause", styles, fonts, 15, padding=(0, 3, 0, 3))
+    add_unboxed_button(pm_wbp, "Btn_Settings", "Txt_SettingsLabel", "SETTINGS", "VBox_Pause", styles, fonts, 15, padding=(0, 3, 0, 3))
     add_unboxed_button(pm_wbp, "Btn_ReturnMainMenu", "Txt_MainMenuLabel", "RETURN TO MAIN MENU", "VBox_Pause", styles, fonts, 15, padding=(0, 10, 0, 2), is_danger=True)
 
     conf = v3.add_w(pm_wbp, unreal.Border, "Border_ConfirmAbandon", "VBox_Pause")
@@ -803,6 +840,33 @@ def rebuild_all_menus(asset_sub, asset_tools, styles, fonts, icons, sfx):
     p_tlib = v3.add_w(pm_wbp, tlib_wbp.generated_class(), "TutorialLibraryHost", "Overlay_PauseRoot")
     p_tlib.set_editor_property("visibility", unreal.SlateVisibility.COLLAPSED)
     v3.set_overlay_slot(p_tlib)
+    p_set = v3.add_w(pm_wbp, set_wbp.generated_class(), "SettingsHost", "Overlay_PauseRoot")
+    p_set.set_editor_property("visibility", unreal.SlateVisibility.COLLAPSED)
+    v3.set_overlay_slot(p_set)
+
+    hb_p = v3.add_w(pm_wbp, unreal.Border, "Border_HintPanel", "Overlay_PauseRoot")
+    v3.style_border(hb_p, styles["PanelOuter"], (34, 26, 34, 26))
+    hb_p.set_editor_property("visibility", unreal.SlateVisibility.COLLAPSED)
+    v3.set_overlay_slot(hb_p)
+    sb_hp = v3.add_w(pm_wbp, unreal.SizeBox, "SizeBox_Hint", "Border_HintPanel")
+    sb_hp.set_min_desired_width(520.0)
+    sb_hp.set_max_desired_width(600.0)
+    vb_hp = v3.add_w(pm_wbp, unreal.VerticalBox, "VBox_HintPanel", "SizeBox_Hint")
+    hh = v3.add_w(pm_wbp, unreal.TextBlock, "Txt_HintHeading", "VBox_HintPanel")
+    style_tb(hh, "PROGRESSIVE CHAMBER HINT", fonts["Cormorant"], 26, "SemiBold", PAL_IVORY, justify=unreal.TextJustify.CENTER)
+    v3.set_vbox_slot(hh, padding=(0, 0, 0, 4))
+    hsb = v3.add_w(pm_wbp, unreal.TextBlock, "Txt_HintStageBadge", "VBox_HintPanel")
+    style_tb(hsb, "REVEALED: 0 / 3  (0 ENERGY COST)", fonts["SpaceGrotesk"], 12, "SemiBold", PAL_GOLD, justify=unreal.TextJustify.CENTER)
+    v3.set_vbox_slot(hsb, padding=(0, 0, 0, 8))
+    add_gold_divider(pm_wbp, "Img_HintRule", "VBox_HintPanel", icons, 360.0, 10.0, (0, 2, 0, 10))
+    sb_hscroll = v3.add_w(pm_wbp, unreal.SizeBox, "SizeBox_HintScroll", "VBox_HintPanel")
+    sb_hscroll.set_max_desired_height(340.0)
+    v3.set_vbox_slot(sb_hscroll, padding=(0, 0, 0, 12))
+    sc_hp = v3.add_w(pm_wbp, unreal.ScrollBox, "ScrollBox_HintBody", "SizeBox_HintScroll")
+    hbody = v3.add_w(pm_wbp, unreal.TextBlock, "Txt_HintBody", "ScrollBox_HintBody")
+    style_tb(hbody, "Hint text.", fonts["Inter"], 14, "Regular", PAL_MUTED_IVORY, wrap=True)
+    add_unboxed_button(pm_wbp, "Btn_NextHint", "Txt_NextHintLabel", "REVEAL HINT (1/3)", "VBox_HintPanel", styles, fonts, 14, padding=(0, 4, 0, 4))
+    add_unboxed_button(pm_wbp, "Btn_HintClose", "Txt_HintCloseLabel", "RETURN (ESC)", "VBox_HintPanel", styles, fonts, 14, padding=(0, 2, 0, 0))
 
     v3.finalize_wbp(asset_sub, pm_wbp, f"{pkg}/WBP_PauseMenu")
     v3.apply_cdo(pm_wbp, {
@@ -908,6 +972,7 @@ def rebuild_all_menus(asset_sub, asset_tools, styles, fonts, icons, sfx):
 
     add_gold_divider(rc_wbp, "Img_RCBotRule", "VBox_RoomComplete", icons, 320.0, 10.0, (0, 8, 0, 12))
     add_unboxed_button(rc_wbp, "Btn_Continue", "Txt_ContinueLabel", "CONTINUE JOURNEY", "VBox_RoomComplete", styles, fonts, 15, padding=(0, 3, 0, 3))
+    add_unboxed_button(rc_wbp, "Btn_RetryPractice", "Txt_RetryPracticeLabel", "RETRY PRACTICE", "VBox_RoomComplete", styles, fonts, 15, padding=(0, 3, 0, 3))
     add_unboxed_button(rc_wbp, "Btn_ReturnMainMenu", "Txt_MainMenuLabel", "RETURN TO MAIN MENU", "VBox_RoomComplete", styles, fonts, 14, padding=(0, 3, 0, 0))
     v3.finalize_wbp(asset_sub, rc_wbp, f"{pkg}/WBP_RoomCompleteScreen")
     v3.apply_cdo(rc_wbp, {

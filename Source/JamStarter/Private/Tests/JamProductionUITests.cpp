@@ -25,6 +25,7 @@
 #include "Input/Events.h"
 #include "InputCoreTypes.h"
 #include "UnrealClient.h"
+#include "Presentation/JamPresentationSubsystem.h"
 #include "UI/JamCampaignCompleteScreenWidget.h"
 #include "UI/JamControlsScreenWidget.h"
 #include "UI/JamFailureScreenWidget.h"
@@ -36,9 +37,11 @@
 #include "UI/JamPauseMenuWidget.h"
 #include "UI/JamPropertySlotWidget.h"
 #include "UI/JamRoomCompleteScreenWidget.h"
+#include "UI/JamSettingsWidget.h"
 #include "UI/JamTutorialHintWidget.h"
 #include "UI/JamTutorialLibraryWidget.h"
 #include "UI/JamTutorialModalWidget.h"
+#include "UI/JamUIPresentationHelpers.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "World/MechanicalGateActor.h"
 #include "World/PuzzlePressurePlate.h"
@@ -1522,6 +1525,138 @@ bool FJamUI5AAudioLifecycleAndDeduplicationTest::RunTest(const FString& Paramete
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitForSpecifiedMapToLoadCommand(TEXT("L_PersistenceTest")));
 	ADD_LATENT_AUTOMATION_COMMAND(FUI5AAudioLifecycleCommand(this, 2));
 	ADD_LATENT_AUTOMATION_COMMAND(FExitGameCommand());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamReleaseV110PhaseBUXSettingsHintsPracticeTest,
+	"JamStarter.ReleaseV110.PhaseB_UXSettingsHintsPracticeAndSaves",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamReleaseV110PhaseBUXSettingsHintsPracticeTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper WorldWrapper;
+	if (!TestTrue(TEXT("CreateTestWorld"), WorldWrapper.CreateTestWorld(EWorldType::Game)))
+	{
+		return false;
+	}
+	UWorld* TestWorld = WorldWrapper.GetTestWorld();
+	UGameInstance* GI = TestWorld ? TestWorld->GetGameInstance() : nullptr;
+	if (!TestNotNull(TEXT("TestWorld"), TestWorld) || !TestNotNull(TEXT("GameInstance"), GI))
+	{
+		WorldWrapper.DestroyTestWorld(true);
+		return false;
+	}
+
+	ARoomExitActor* ExitActor = TestWorld->SpawnActor<ARoomExitActor>(ARoomExitActor::StaticClass());
+	WorldWrapper.BeginPlayInTestWorld();
+
+	UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>();
+	UJamPresentationSubsystem* Pres = GI->GetSubsystem<UJamPresentationSubsystem>();
+	if (!TestNotNull(TEXT("RunSub"), RunSub) || !TestNotNull(TEXT("Pres"), Pres) || !TestNotNull(TEXT("ExitActor"), ExitActor))
+	{
+		WorldWrapper.EndPlayInTestWorld();
+		WorldWrapper.DestroyTestWorld(true);
+		return false;
+	}
+
+	Pres->ClearCampaignSave();
+
+	// 1. Tutorials Off skips automatic popup without pausing/blocking, while explicit replay still works
+	Pres->ApplyAndSaveSettings(0.65f, 0.85f, 0.70f, 0.45f, false, true, 1, 1920, 1080, 2, false, true);
+	TestFalse(TEXT("Tutorials Off reflected in PresentationSubsystem"), Pres->AreTutorialsEnabled());
+	TestTrue(TEXT("ReducedCameraEffects reflected in PresentationSubsystem"), Pres->AreReducedCameraEffectsEnabled());
+	RunSub->SetTutorialPresentationReady(true);
+	TestFalse(TEXT("Auto-tutorial skipped when Tutorials Off"), RunSub->TriggerTutorial(TEXT("Tut_BlueSupport"), false));
+	TestFalse(TEXT("Modal NOT activated when Tutorials Off"), RunSub->IsTutorialModalActive());
+	TestTrue(TEXT("Suppressed tutorial still unlocked in library"), RunSub->HasTutorialBeenIntroduced(TEXT("Tut_BlueSupport")));
+	TestTrue(TEXT("Manual ReplayTutorial STILL opens tutorial even when Tutorials Off"), RunSub->ReplayTutorial(TEXT("Tut_BlueSupport")));
+	TestTrue(TEXT("Tutorial modal opened via manual replay"), RunSub->IsTutorialModalActive());
+	TestTrue(TEXT("Dismiss replayed tutorial"), RunSub->DismissActiveTutorial());
+
+	// 2. MaxFPS setting persistence + friendly label helpers (no raw L04_P_TIMED)
+	Pres->SetMaxFPSLimit(30, false);
+	TestEqual(TEXT("MaxFPS persisted at 30"), Pres->GetMaxFPSLimit(), 30);
+	TestEqual(TEXT("Friendly timed plate label strips dev ID"), JamUIPresentationHelpers::GetFriendlyPlateLabel(TEXT("L04_P_TIMED"), EPressurePlateMode::Timed), FString(TEXT("TIMED MECHANISM")));
+	TestEqual(TEXT("Friendly block label X"), JamUIPresentationHelpers::GetFriendlyBlockLabel(EPuzzleGroup::X), FString(TEXT("X CUBE")));
+	TestTrue(TEXT("InsufficientPoints 0 energy mentions Retry"), JamUIPresentationHelpers::GetFriendlyRejectionMessage(EManipulationRejectionReason::InsufficientPoints, 0).Contains(TEXT("Retry")));
+	TestTrue(TEXT("PropertyUnavailable handled cleanly"), JamUIPresentationHelpers::GetFriendlyRejectionMessage(EManipulationRejectionReason::PropertyUnavailable).Contains(TEXT("locked")));
+
+	// 3. Progressive 3-Tier Chamber Hints advance without costing ManipulationPoints
+	RunSub->SetCurrentRoomIndex(4);
+	const int32 PtsBeforeHints = RunSub->GetManipulationPoints();
+	TestEqual(TEXT("Chamber 04 has 3 progressive hints"), RunSub->GetTotalHintCountForCurrentRoom(), 3);
+	TestEqual(TEXT("Initially 0 hints revealed"), RunSub->GetRevealedHintCountForCurrentRoom(), 0);
+	TestTrue(TEXT("Reveal hint 1"), RunSub->RevealNextHintForCurrentRoom());
+	TestTrue(TEXT("Reveal hint 2"), RunSub->RevealNextHintForCurrentRoom());
+	TestTrue(TEXT("Reveal hint 3"), RunSub->RevealNextHintForCurrentRoom());
+	TestFalse(TEXT("4th hint request returns false"), RunSub->RevealNextHintForCurrentRoom());
+	TestEqual(TEXT("Revealed count stays 3"), RunSub->GetRevealedHintCountForCurrentRoom(), 3);
+	TestEqual(TEXT("Hints cost zero ManipulationPoints"), RunSub->GetManipulationPoints(), PtsBeforeHints);
+
+	// 4. Pause Menu Settings + Hint subpanel preserve Pause state when loaded from WBP_PauseMenu
+	if (UClass* PauseCls = LoadClass<UJamPauseMenuWidget>(nullptr, TEXT("/Game/UI/Widgets/Menus/WBP_PauseMenu.WBP_PauseMenu_C")))
+	{
+		if (UJamPauseMenuWidget* PauseW = CreateWidget<UJamPauseMenuWidget>(TestWorld, PauseCls))
+		{
+			PauseW->SetPauseData(5, 8, FText::FromString(TEXT("THE TEST")), 8, 2, true);
+			PauseW->ShowSettingsSubScreen(true);
+			TestTrue(TEXT("Pause Settings subscreen opens"), PauseW->IsSettingsSubScreenOpen());
+			PauseW->ShowSettingsSubScreen(false);
+			TestFalse(TEXT("Pause Settings subscreen closes cleanly"), PauseW->IsSettingsSubScreenOpen());
+			PauseW->ShowHintPanel(true);
+			TestTrue(TEXT("Pause Hint subpanel opens"), PauseW->IsHintPanelOpen());
+			PauseW->ShowHintPanel(false);
+		}
+	}
+
+	// 5. Practice/Replay completion never triggers CampaignCompleted AND BestSpendPerRoom survives StartNewJourney
+	Pres->StartNewJourney(false, false);
+	RunSub->SetCurrentRoomIndex(7);
+	RunSub->DebugSetManipulationPoints(9);
+	const TArray<FRoomCampaignEntry> Rooms = RunSub->GetCampaignRooms();
+	if (Rooms.IsValidIndex(7))
+	{
+		RunSub->NotifyRoomEntered(nullptr, Rooms[7].MapName, Rooms[7].RoomId, Rooms[7].RoomDisplayName, Rooms[7].RoomObjective);
+	}
+	TestTrue(TEXT("Complete L07 in normal campaign to record BestSpend"), RunSub->TriggerRoomCompletion(ExitActor, NAME_None, 0));
+	bool bU = false, bC = false, bS = false, bM = false;
+	int32 BestSpendBefore = INDEX_NONE;
+	Pres->GetChapterProgressInfo(7, bU, bC, bS, BestSpendBefore, bM);
+	TestTrue(TEXT("BestSpend >= 0 recorded"), BestSpendBefore >= 0);
+
+	// Starting a new journey without ClearCampaignSave must retain BestSpendPerRoom
+	Pres->StartNewJourney(false, false);
+	int32 BestSpendAfterNewJourney = INDEX_NONE;
+	Pres->GetChapterProgressInfo(7, bU, bC, bS, BestSpendAfterNewJourney, bM);
+	TestEqual(TEXT("BestSpendPerRoom survives StartNewJourney"), BestSpendAfterNewJourney, BestSpendBefore);
+
+	// Completing Chamber 07 while ReplaySessionActive stays in Completed (not CampaignCompleted)
+	if (Rooms.IsValidIndex(7))
+	{
+		Pres->LaunchChamberReplay(7);
+		RunSub->SetCurrentRoomIndex(7);
+		RunSub->NotifyRoomEntered(nullptr, Rooms[7].MapName, Rooms[7].RoomId, Rooms[7].RoomDisplayName, Rooms[7].RoomObjective);
+		TestTrue(TEXT("Complete Chamber 07 in Practice Replay"), RunSub->TriggerRoomCompletion(ExitActor, NAME_None, 0));
+		TestEqual(TEXT("Practice completion stays Completed, never CampaignCompleted"), RunSub->GetRoomLifecycleState(), ERoomLifecycleState::Completed);
+
+		if (UClass* RCCls = LoadClass<UJamRoomCompleteScreenWidget>(nullptr, TEXT("/Game/UI/Widgets/Menus/WBP_RoomCompleteScreen.WBP_RoomCompleteScreen_C")))
+		{
+			if (UJamRoomCompleteScreenWidget* RCW = CreateWidget<UJamRoomCompleteScreenWidget>(TestWorld, RCCls))
+			{
+				RCW->SetRoomCompleteData(8, 8, FText::FromString(TEXT("THE IRREVERSIBLE")), 0, 10, 0, true, true);
+				TestTrue(TEXT("Practice room complete shows PRACTICE CHAMBER COMPLETE"), RCW->Txt_RoomCompleteHeading && RCW->Txt_RoomCompleteHeading->GetText().ToString().Contains(TEXT("PRACTICE")));
+				TestTrue(TEXT("Practice retry button visible"), RCW->Btn_RetryPractice && RCW->Btn_RetryPractice->GetVisibility() == ESlateVisibility::Visible);
+			}
+		}
+		Pres->EndReplaySession();
+	}
+
+	Pres->ResetSettingsToDefaults(false);
+	Pres->ClearCampaignSave();
+
+	WorldWrapper.EndPlayInTestWorld();
+	WorldWrapper.DestroyTestWorld(true);
 	return true;
 }
 

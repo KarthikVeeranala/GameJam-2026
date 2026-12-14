@@ -75,6 +75,11 @@ public:
 	TObjectPtr<UTextBlock> Txt_QualityLabel;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets")
+	TObjectPtr<UButton> Btn_MaxFPS;
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets")
+	TObjectPtr<UTextBlock> Txt_MaxFPSLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets")
 	TObjectPtr<UButton> Btn_Tutorials;
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Widgets")
 	TObjectPtr<UTextBlock> Txt_TutorialsLabel;
@@ -148,6 +153,7 @@ private:
 	UFUNCTION() void HandleCycleDisplayMode();
 	UFUNCTION() void HandleCycleResolution();
 	UFUNCTION() void HandleCycleQuality();
+	UFUNCTION() void HandleCycleMaxFPS();
 	UFUNCTION() void HandleToggleTutorials();
 	UFUNCTION() void HandleToggleReducedEffects();
 	UFUNCTION() void HandleToggleCutscenes();
@@ -164,4 +170,5 @@ private:
 	int32 WindowModeIndex = 1;
 	int32 ResolutionIndex = 2; // 1920x1080
 	int32 QualityPreset = 2;
+	int32 MaxFPSLimit = 60;
 };

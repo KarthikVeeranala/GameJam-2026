@@ -375,6 +375,19 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Puzzle|Tutorial")
 	TArray<FTutorialDefinition> GetTutorialCatalog() const { return TutorialCatalog; }
 
+	// --- Progressive 3-Tier Chamber Hints (0 Energy Cost) ---
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Hints")
+	TArray<FText> GetCurrentRoomHints() const;
+
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Hints")
+	int32 GetRevealedHintCountForCurrentRoom() const { return RevealedHintCount; }
+
+	UFUNCTION(BlueprintPure, Category = "Puzzle|Hints")
+	int32 GetTotalHintCountForCurrentRoom() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Puzzle|Hints")
+	bool RevealNextHintForCurrentRoom();
+
 	/** Authoritative room completion handler called by ARoomExitActor / ARoomManager (guarded once per room). */
 	bool TriggerRoomCompletion(ARoomExitActor* ExitActor = nullptr, FName ExplicitNextMapName = NAME_None, int32 ExplicitBonusPoints = 0);
 
@@ -430,6 +443,7 @@ private:
 	FText CurrentRoomObjective;
 	FName PendingNextMapName = NAME_None;
 	int32 PointsSpentInCurrentRoom = 0;
+	int32 RevealedHintCount = 0;
 	bool bRequireConfirmationToAdvance = false;
 
 	bool bHasActiveTutorialMessage = false;

@@ -105,7 +105,7 @@ void UJamSelectChamberWidget::RefreshChapterList()
 	}
 	if (Txt_Subtitle)
 	{
-		Txt_Subtitle->SetText(FText::FromString(TEXT("All 8 chambers are open. Select any chamber to play or replay cleanly from its entry state.")));
+		Txt_Subtitle->SetText(FText::FromString(TEXT("Practice Mode: Replay any chamber from its entry state without altering campaign progress.")));
 	}
 
 	const TArray<FJamChapterPresentationEntry> Catalog = Pres->GetChapterCatalog();
@@ -235,7 +235,7 @@ void UJamSelectChamberWidget::SelectChapterIndex(int32 ChapterIndex)
 	}
 	if (Txt_LaunchLabel)
 	{
-		Txt_LaunchLabel->SetText(FText::FromString((bUnlocked && bMapAvailable) ? (bCompleted ? TEXT("REPLAY CHAMBER") : TEXT("PLAY CHAMBER")) : TEXT("UNAVAILABLE")));
+		Txt_LaunchLabel->SetText(FText::FromString((bUnlocked && bMapAvailable) ? (bCompleted ? TEXT("PRACTICE CHAMBER") : TEXT("PLAY PRACTICE")) : TEXT("UNAVAILABLE")));
 	}
 }
 

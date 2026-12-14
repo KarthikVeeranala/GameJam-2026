@@ -835,6 +835,15 @@ void UJamCinematicSubsystem::UpdateOpeningTimeline(float Elapsed, float DeltaSec
 	// Smooth camera choreography framing rightward into L_Level00's illuminated limestone interior
 	if (ActiveDirector)
 	{
+		if (const UJamPresentationSubsystem* Pres = (GetGameInstance() ? GetGameInstance()->GetSubsystem<UJamPresentationSubsystem>() : nullptr))
+		{
+			if (Pres->AreReducedCameraEffectsEnabled())
+			{
+				ActiveDirector->SetCameraPose(CachedFollowCameraLocation, CachedFollowCameraRotation, CachedFollowCameraFOV);
+				return;
+			}
+		}
+
 		FVector CamPos = CachedFollowCameraLocation;
 		FVector LookAt = Anchor + FVector(120.0f, 0.0f, 35.0f);
 		float FOV = 45.0f;
@@ -903,6 +912,15 @@ void UJamCinematicSubsystem::UpdateChapterIntroTimeline(float Elapsed, float Del
 
 	if (ActiveDirector)
 	{
+		if (const UJamPresentationSubsystem* Pres = (GetGameInstance() ? GetGameInstance()->GetSubsystem<UJamPresentationSubsystem>() : nullptr))
+		{
+			if (Pres->AreReducedCameraEffectsEnabled())
+			{
+				ActiveDirector->SetCameraPose(CachedFollowCameraLocation, CachedFollowCameraRotation, CachedFollowCameraFOV);
+				return;
+			}
+		}
+
 		const float NormT = FMath::Clamp(Elapsed / FMath::Max(0.2f, TimelineDuration), 0.0f, 1.0f);
 		const float SmoothT = FMath::SmoothStep(0.0f, 1.0f, NormT);
 		const FVector StartLoc = CachedFollowCameraLocation + ActiveChapterConfig.StartCameraOffset;
@@ -985,6 +1003,17 @@ void UJamCinematicSubsystem::UpdateEndingTimeline(float Elapsed, float DeltaSeco
 
 	if (ActiveDirector)
 	{
+		if (const UJamPresentationSubsystem* Pres = (GetGameInstance() ? GetGameInstance()->GetSubsystem<UJamPresentationSubsystem>() : nullptr))
+		{
+			if (Pres->AreReducedCameraEffectsEnabled())
+			{
+				const FVector SteadyPos = CachedBotEndLocation + FVector(-360.0f, 125.0f, 125.0f);
+				const FVector SteadyLook = CachedBotEndLocation + FVector(3600.0f, -60.0f, 380.0f);
+				ActiveDirector->SetCameraPose(SteadyPos, UKismetMathLibrary::FindLookAtRotation(SteadyPos, SteadyLook), 52.0f);
+				return;
+			}
+		}
+
 		const FVector CurrentBot = BoundEndingBot.IsValid() ? BoundEndingBot->GetActorLocation() : CachedBotEndLocation;
 		if (Elapsed < 7.5f)
 		{

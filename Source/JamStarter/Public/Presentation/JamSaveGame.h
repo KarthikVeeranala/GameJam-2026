@@ -16,7 +16,7 @@ class JAMSTARTER_API UJamCampaignSaveGame : public USaveGame
 
 public:
 	UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Save")
-	int32 SaveVersion = 1;
+	int32 SaveVersion = 2;
 
 	UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Save|Campaign")
 	bool bHasActiveCampaign = false;
@@ -112,4 +112,7 @@ public:
 
 	UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Settings|Display")
 	int32 QualityPreset = 2; // 0=Low, 1=Medium, 2=High, 3=Epic
+
+	UPROPERTY(SaveGame, BlueprintReadWrite, Category = "Settings|Display")
+	int32 MaxFPS = 60; // 0=Unlimited, 30, 60, 120
 };

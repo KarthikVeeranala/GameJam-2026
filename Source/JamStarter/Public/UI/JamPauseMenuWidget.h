@@ -7,6 +7,7 @@
 class UBorder;
 class UButton;
 class UJamControlsScreenWidget;
+class UJamSettingsWidget;
 class UJamTutorialLibraryWidget;
 class USlateBrushAsset;
 class USoundBase;
@@ -88,6 +89,18 @@ public:
 	TObjectPtr<UTextBlock> Txt_TutorialsLabel;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UButton> Btn_Settings;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UTextBlock> Txt_SettingsLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UButton> Btn_Hint;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UTextBlock> Txt_HintLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
 	TObjectPtr<UButton> Btn_ReturnMainMenu;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
@@ -116,6 +129,33 @@ public:
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
 	TObjectPtr<UJamTutorialLibraryWidget> TutorialLibraryHost;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UJamSettingsWidget> SettingsHost;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UBorder> Border_HintPanel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UTextBlock> Txt_HintHeading;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UTextBlock> Txt_HintStageBadge;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UTextBlock> Txt_HintBody;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UButton> Btn_NextHint;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UTextBlock> Txt_NextHintLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UButton> Btn_HintClose;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|Pause")
+	TObjectPtr<UTextBlock> Txt_HintCloseLabel;
 
 	// --- Configurable Presentation Properties ---
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation|Fonts")
@@ -194,6 +234,12 @@ public:
 	void ShowTutorialLibraryScreen(bool bShow);
 
 	UFUNCTION(BlueprintCallable, Category = "UI|Pause")
+	void ShowSettingsSubScreen(bool bShow);
+
+	UFUNCTION(BlueprintCallable, Category = "UI|Pause")
+	void ShowHintPanel(bool bShow);
+
+	UFUNCTION(BlueprintCallable, Category = "UI|Pause")
 	void ShowConfirmAbandonDialog(bool bShow);
 
 	UFUNCTION(BlueprintCallable, Category = "UI|Pause")
@@ -206,7 +252,16 @@ public:
 	bool IsTutorialLibraryOpen() const;
 
 	UFUNCTION(BlueprintPure, Category = "UI|Pause")
+	bool IsSettingsSubScreenOpen() const;
+
+	UFUNCTION(BlueprintPure, Category = "UI|Pause")
+	bool IsHintPanelOpen() const;
+
+	UFUNCTION(BlueprintPure, Category = "UI|Pause")
 	bool IsConfirmAbandonOpen() const;
+
+	UFUNCTION(BlueprintCallable, Category = "UI|Pause")
+	void RefreshHintPanelContent();
 
 	UFUNCTION(BlueprintCallable, Category = "UI|Pause")
 	void RefreshTutorialAvailability();
@@ -235,6 +290,21 @@ private:
 
 	UFUNCTION()
 	void HandleTutorialsClicked();
+
+	UFUNCTION()
+	void HandleSettingsClicked();
+
+	UFUNCTION()
+	void HandleHintClicked();
+
+	UFUNCTION()
+	void HandleNextHintClicked();
+
+	UFUNCTION()
+	void HandleHintCloseClicked();
+
+	UFUNCTION()
+	void HandleSettingsClosed();
 
 	UFUNCTION()
 	void HandleReturnMainMenuClicked();

@@ -21,6 +21,7 @@
 #include "Core/JamAudioSubsystem.h"
 #include "Core/JamRunSubsystem.h"
 #include "Cinematics/JamCinematicSubsystem.h"
+#include "Presentation/JamPresentationSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -127,6 +128,7 @@ void UJamGameHUDWidget::NativeConstruct()
 	if (RoomCompleteScreenWidget)
 	{
 		RoomCompleteScreenWidget->OnContinueRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalContinueClicked);
+		RoomCompleteScreenWidget->OnRetryRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalRetryClicked);
 		RoomCompleteScreenWidget->OnMainMenuRequested.AddUniqueDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
 	}
 	if (CampaignCompleteScreenWidget)
@@ -232,6 +234,7 @@ void UJamGameHUDWidget::NativeDestruct()
 	if (RoomCompleteScreenWidget)
 	{
 		RoomCompleteScreenWidget->OnContinueRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalContinueClicked);
+		RoomCompleteScreenWidget->OnRetryRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalRetryClicked);
 		RoomCompleteScreenWidget->OnMainMenuRequested.RemoveDynamic(this, &UJamGameHUDWidget::HandleModalMainMenuClicked);
 	}
 	if (CampaignCompleteScreenWidget)
@@ -297,6 +300,16 @@ FReply UJamGameHUDWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKe
 			if (PauseMenuWidget->IsTutorialLibraryOpen())
 			{
 				PauseMenuWidget->ShowTutorialLibraryScreen(false);
+				return FReply::Handled();
+			}
+			if (PauseMenuWidget->IsSettingsSubScreenOpen())
+			{
+				PauseMenuWidget->ShowSettingsSubScreen(false);
+				return FReply::Handled();
+			}
+			if (PauseMenuWidget->IsHintPanelOpen())
+			{
+				PauseMenuWidget->ShowHintPanel(false);
 				return FReply::Handled();
 			}
 			if (PauseMenuWidget->IsConfirmAbandonOpen())
@@ -999,7 +1012,9 @@ void UJamGameHUDWidget::RefreshPreviewPanel()
 		if (Txt_PreviewDetails)
 		{
 			Txt_PreviewDetails->SetText(FText::FromString(
-				JamUIPresentationHelpers::GetFriendlyRejectionMessage(CachedPreviewState.RejectionReason)));
+				JamUIPresentationHelpers::GetFriendlyRejectionMessage(
+					CachedPreviewState.RejectionReason,
+					RunSub ? RunSub->GetManipulationPoints() : -1)));
 		}
 	}
 }
@@ -1162,7 +1177,7 @@ void UJamGameHUDWidget::RefreshTimedPlatesPanel()
 		const FPressurePlateStateInfo Info = Plate->GetPlateStateInfo();
 		if (Info.Mode == EPressurePlateMode::Timed && Info.bIsActive)
 		{
-			const FString PlateLabel = Info.PlateId.IsNone() ? TEXT("TIMED PLATE") : Info.PlateId.ToString();
+			const FString PlateLabel = JamUIPresentationHelpers::GetFriendlyPlateLabel(Info.PlateId, Info.Mode);
 			ActiveTimerLines.Add(FString::Printf(TEXT("%s: %.1fs / %.0fs"), *PlateLabel, Info.RemainingTime, Info.Duration));
 		}
 	}
@@ -2107,6 +2122,13 @@ void UJamGameHUDWidget::HandleModalPreviousRoomClicked()
 
 void UJamGameHUDWidget::HandleModalReplayClicked()
 {
+	if (UJamPresentationSubsystem* Pres = UJamPresentationSubsystem::Get(this))
+	{
+		if (Pres->StartNewJourney(false, true))
+		{
+			return;
+		}
+	}
 	if (UJamRunSubsystem* RunSub = BoundRunSubsystem.Get())
 	{
 		RunSub->ReplayCampaign();

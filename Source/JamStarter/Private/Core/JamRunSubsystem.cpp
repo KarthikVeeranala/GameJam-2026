@@ -754,6 +754,7 @@ void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapNam
 
 	const int32 OldSpentInRoom = PointsSpentInCurrentRoom;
 	PointsSpentInCurrentRoom = 0;
+	RevealedHintCount = 0;
 	ClearTutorialMessage(NAME_None);
 	ClearActiveTutorialModalInternal(true, false);
 	DeferredEntryTutorialId = NAME_None;
@@ -899,6 +900,19 @@ bool UJamRunSubsystem::TriggerRoomCompletion(ARoomExitActor* ExitActor, FName Ex
 
 	const int32 CompletedIndex = CurrentRoomIndex;
 	const int32 CompletedNumber = GetCurrentRoomNumber();
+
+	const UJamPresentationSubsystem* Pres = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJamPresentationSubsystem>() : nullptr;
+	if (Pres && Pres->IsReplaySessionActive())
+	{
+		PendingNextMapName = NAME_None;
+		if (AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(UGameplayStatics::GetPlayerController(World, 0)))
+		{
+			PC->RefreshGameplayInputMode();
+		}
+		SetLifecycleState(ERoomLifecycleState::Completed);
+		OnRoomCompleted.Broadcast(CompletedIndex, CompletedNumber, NAME_None, ManipulationPoints);
+		return true;
+	}
 
 	if (ResolvedNextMap.IsNone())
 	{
@@ -1145,6 +1159,20 @@ bool UJamRunSubsystem::TriggerTutorial(FName TutorialId, bool bForceReplay)
 	{
 		return false;
 	}
+	if (!bForceReplay)
+	{
+		const UJamPresentationSubsystem* Pres = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJamPresentationSubsystem>() : nullptr;
+		if (Pres && !Pres->AreTutorialsEnabled())
+		{
+			const bool bNewlyUnlocked = !IntroducedTutorialIds.Contains(TutorialId);
+			IntroducedTutorialIds.Add(TutorialId);
+			if (bNewlyUnlocked)
+			{
+				OnTutorialReplayAvailabilityChanged.Broadcast(TutorialId);
+			}
+			return false;
+		}
+	}
 	if (bForceReplay && !FoundDef->bAllowReplay)
 	{
 		return false;
@@ -1333,6 +1361,92 @@ int32 UJamRunSubsystem::FindCampaignRoomIndexByMapName(FName MapName) const
 		}
 	}
 	return INDEX_NONE;
+}
+
+TArray<FText> UJamRunSubsystem::GetCurrentRoomHints() const
+{
+	TArray<FText> Hints;
+	const FString RoomStr = CurrentRoomId.ToString();
+	const FString MapStr = CampaignRooms.IsValidIndex(CurrentRoomIndex)
+		? CampaignRooms[CurrentRoomIndex].MapName.ToString()
+		: UGameplayStatics::GetCurrentLevelName(this, true);
+
+	auto MatchesChamber = [&](const TCHAR* Prefix, int32 Index) -> bool
+	{
+		return RoomStr.StartsWith(Prefix) || MapStr.Contains(FString::Printf(TEXT("Level%02d"), Index)) || CurrentRoomIndex == Index;
+	};
+
+	if (MatchesChamber(TEXT("L00_"), 0))
+	{
+		Hints.Add(FText::FromString(TEXT("Nudge: Walk toward the chasm edge, aim your scanner at any X bridge block, and select a solid property.")));
+		Hints.Add(FText::FromString(TEXT("Mechanism: Press [2] for BLUE (Standable), then click [LMB] within 300 cm to solidify the whole X group.")));
+		Hints.Add(FText::FromString(TEXT("Solution: Transform Group X to BLUE (-1 Energy), walk across the solidified bridge, and enter the exit doorway.")));
+	}
+	else if (MatchesChamber(TEXT("L01_"), 1))
+	{
+		Hints.Add(FText::FromString(TEXT("Nudge: Group Triangle seals both levels, while X already forms an upper bridge. Inspect the wall doorway.")));
+		Hints.Add(FText::FromString(TEXT("Mechanism: Switch Triangle to RED ([1] + [LMB]), press [E] to shatter each RED barrier, and use [W] at the wall stairwell.")));
+		Hints.Add(FText::FromString(TEXT("Solution: Turn Triangle RED (-1 Energy), break the lower barrier [E], climb the stairwell [W], break the upper barrier [E], and cross the BLUE X bridge.")));
+	}
+	else if (MatchesChamber(TEXT("L02_"), 2))
+	{
+		Hints.Add(FText::FromString(TEXT("Nudge: Hold plates need constant weight, whereas Latch plates stay open once stepped on.")));
+		Hints.Add(FText::FromString(TEXT("Mechanism: Make Circle GREEN ([3] + [LMB]), stand beside the cube, press [E] to grab, and push it onto the lower Hold plate.")));
+		Hints.Add(FText::FromString(TEXT("Solution: Push the GREEN Circle cube onto the lower Hold plate, jump over it, climb the stairwell [W], cross the upper Latch plate to open the gate, and exit.")));
+	}
+	else if (MatchesChamber(TEXT("L03_"), 3))
+	{
+		Hints.Add(FText::FromString(TEXT("Nudge: The lower Hold plate unlocks Stairwell A, and Group Triangle serves two opposite roles up and down.")));
+		Hints.Add(FText::FromString(TEXT("Mechanism: Weight the lower Hold plate with Circle, ascend [W], turn Triangle BLUE to cross the upper chasm, then turn Triangle RED before descending [S].")));
+		Hints.Add(FText::FromString(TEXT("Solution: Put GREEN Circle on the Hold plate -> climb [W] -> Triangle RED->BLUE (-1) -> cross bridge -> Triangle->RED (-1) -> descend [S] -> break RED barrier [E] -> cross BLUE X bridge.")));
+	}
+	else if (MatchesChamber(TEXT("L04_"), 4))
+	{
+		Hints.Add(FText::FromString(TEXT("Nudge: Gold-bordered blocks lock permanently on change, keeping their property even when other Triangle blocks change later.")));
+		Hints.Add(FText::FromString(TEXT("Mechanism: Lock the central bridge BLUE first by setting Triangle BLUE, then switch Triangle RED to clear the lower barrier before bringing the crate to the Timed plate.")));
+		Hints.Add(FText::FromString(TEXT("Solution: Ascend Stairwell A [W] -> Triangle->BLUE (bridge locks BLUE) -> cross right -> Triangle->RED -> descend [S] -> break barrier [E] -> bring GREEN cube down stairs onto 12s TIMED plate -> sprint up and left through the gate.")));
+	}
+	else if (MatchesChamber(TEXT("L05_"), 5))
+	{
+		Hints.Add(FText::FromString(TEXT("Nudge: The upper gate checks BOTH Hold plates simultaneously. Look at which group stands above the lower plate.")));
+		Hints.Add(FText::FromString(TEXT("Mechanism: Push GREEN Circle across to the mid terrace, transform X to GREEN ([3] + [LMB]), and push the X cube off the ledge onto the lower Hold plate.")));
+		Hints.Add(FText::FromString(TEXT("Solution: Push Circle onto mid Hold plate, convert X->GREEN (-1) and drop X onto lower Hold plate -> ascend [W] -> convert Triangle->BLUE (-1) and cross to exit.")));
+	}
+	else if (MatchesChamber(TEXT("L06_"), 6))
+	{
+		Hints.Add(FText::FromString(TEXT("Nudge: You can build a 2-cube GREEN staircase beside the central stone step at zero energy, OR break through the east route.")));
+		Hints.Add(FText::FromString(TEXT("Mechanism: Carry one GREEN cube through the workshop onto the other GREEN cube to stack them, then pull the stack next to the stone step—or use RED+GREEN on Triangle east.")));
+		Hints.Add(FText::FromString(TEXT("Solution: (0-Cost Route) Ascend workshop [W], drop Circle onto X cube, descend [W], pull 2-cube stack beside the step at X=-480, climb up to the exit terrace. Or go east: Triangle->RED to break barrier -> Triangle->GREEN on Hold plate -> East Stairwell.")));
+	}
+	else if (MatchesChamber(TEXT("L07_"), 7))
+	{
+		Hints.Add(FText::FromString(TEXT("Nudge: Inherited group properties carry in from Chamber 06. Watch for gold-bordered lockable blocks in X and Circle.")));
+		Hints.Add(FText::FromString(TEXT("Mechanism: Turn X -> RED to clear the entry barrier; you can convert X -> BLUE before entering if you lock it cleanly, or use Circle on the eastern Hold plate.")));
+		Hints.Add(FText::FromString(TEXT("Solution: Lock X_01 BLUE or turn X RED and shatter it [E], then either climb Stairwell A across a locked BLUE X bridge, OR turn Circle RED to break C_01 [E]—if C_02 remains GREEN, push it onto the east Hold plate for Stairwell B.")));
+	}
+	else
+	{
+		Hints.Add(FText::FromString(TEXT("Nudge: Linked symbols (X, Triangle, Circle) change together unless a block has locked permanently.")));
+		Hints.Add(FText::FromString(TEXT("Mechanism: Press [Tab] to inspect mechanisms and doorways across the room, and [R] anytime to restore entry state.")));
+		Hints.Add(FText::FromString(TEXT("Solution: Combine BLUE support bridges, RED barrier breaks [E], and GREEN cubes [E] on plates to reach the exit.")));
+	}
+	return Hints;
+}
+
+int32 UJamRunSubsystem::GetTotalHintCountForCurrentRoom() const
+{
+	return GetCurrentRoomHints().Num();
+}
+
+bool UJamRunSubsystem::RevealNextHintForCurrentRoom()
+{
+	const int32 Total = GetTotalHintCountForCurrentRoom();
+	if (RevealedHintCount >= Total)
+	{
+		return false;
+	}
+	++RevealedHintCount;
+	return true;
 }
 
 #if !UE_BUILD_SHIPPING

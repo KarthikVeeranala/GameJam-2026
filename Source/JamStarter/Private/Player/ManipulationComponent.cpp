@@ -618,9 +618,9 @@ bool UManipulationComponent::Interact()
 	APropertyBlock* Target = CurrentTargetBlock.Get();
 	if (IsValid(Target) && Target->IsAlive() && bHasValidDirectTarget && Target->GetCurrentProperty() == EPuzzleProperty::Red)
 	{
-		const FName BrokenId = Target->GetBlockId();
+		const FString CubeGroupName = JamPuzzleUtils::GetGroupSymbolText(Target->GetGroup());
 		Target->DestroyInstance();
-		LastFeedbackMessage = FString::Printf(TEXT("Destroyed %s (0 pt)"), *BrokenId.ToString());
+		LastFeedbackMessage = FString::Printf(TEXT("Destroyed %s Cube (0 pt)"), *CubeGroupName);
 		OnManipulationFeedback.Broadcast(true, EManipulationRejectionReason::None, LastFeedbackMessage);
 		ClearTargetingState(true);
 		UpdateTargetingFromPlayerCursor();
@@ -891,7 +891,7 @@ bool UManipulationComponent::TryGrabBlock(APropertyBlock* Block)
 		}
 	}
 
-	LastFeedbackMessage = FString::Printf(TEXT("Holding %s — [A/D] Push/Pull (Stairs & Ledges) | [W/S] Wall Stairs | [E] Drop"), *Block->GetBlockId().ToString());
+	LastFeedbackMessage = FString::Printf(TEXT("Holding %s Cube — [A/D] Push/Pull (Stairs & Ledges) | [W/S] Wall Stairs | [E] Drop"), *JamPuzzleUtils::GetGroupSymbolText(Block->GetGroup()));
 	OnHeldBlockChanged.Broadcast(Block);
 	OnManipulationFeedback.Broadcast(true, EManipulationRejectionReason::None, LastFeedbackMessage);
 	RefreshPreviewState(true);
@@ -922,7 +922,7 @@ void UManipulationComponent::ReleaseHeldBlock()
 		PrevHeld->OnBlockDestroyed.RemoveDynamic(this, &UManipulationComponent::HandleHeldBlockDestroyed);
 		PrevHeld->SetCarriedInWallStairwell(false);
 		PrevHeld->SetHeldByPlayer(false);
-		LastFeedbackMessage = FString::Printf(TEXT("Released %s"), *PrevHeld->GetBlockId().ToString());
+		LastFeedbackMessage = FString::Printf(TEXT("Released %s Cube"), *JamPuzzleUtils::GetGroupSymbolText(PrevHeld->GetGroup()));
 	}
 	else
 	{

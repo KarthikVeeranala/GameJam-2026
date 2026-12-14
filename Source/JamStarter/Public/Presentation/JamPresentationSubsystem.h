@@ -115,6 +115,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Presentation|Settings")
 	bool AreCutscenesEnabled() const { return !CachedSettingsSave || CachedSettingsSave->bCutscenesEnabled; }
 
+	UFUNCTION(BlueprintPure, Category = "Presentation|Settings")
+	bool AreTutorialsEnabled() const { return !CachedSettingsSave || CachedSettingsSave->bTutorialsEnabled; }
+
+	UFUNCTION(BlueprintPure, Category = "Presentation|Settings")
+	bool AreReducedCameraEffectsEnabled() const { return CachedSettingsSave && CachedSettingsSave->bReducedCameraEffects; }
+
+	UFUNCTION(BlueprintPure, Category = "Presentation|Settings")
+	int32 GetMaxFPSLimit() const { return CachedSettingsSave ? CachedSettingsSave->MaxFPS : 60; }
+
+	UFUNCTION(BlueprintCallable, Category = "Presentation|Settings")
+	void SetMaxFPSLimit(int32 NewMaxFPS, bool bApplyDisplaySettings = true);
+
 	UFUNCTION(BlueprintCallable, Category = "Presentation|Settings")
 	void ApplyAndSaveSettings(
 		float MusicVol,

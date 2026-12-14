@@ -31,6 +31,28 @@ void UJamRoomCompleteScreenWidget::NativeConstruct()
 	{
 		Btn_Continue->OnClicked.AddUniqueDynamic(this, &UJamRoomCompleteScreenWidget::HandleContinueClicked);
 	}
+	if (!Btn_RetryPractice && Btn_Continue)
+	{
+		JamUIPresentationHelpers::InsertSiblingButtonAfter(
+			this,
+			Btn_Continue,
+			Btn_RetryPractice,
+			Txt_RetryPracticeLabel,
+			TEXT("Btn_RetryPractice"),
+			TEXT("Txt_RetryPracticeLabel"),
+			FText::FromString(TEXT("RETRY PRACTICE")),
+			HeadingFont,
+			PrimaryTextColor,
+			ButtonDefaultBrushAsset,
+			ButtonHoverBrushAsset,
+			ButtonPressedBrushAsset,
+			CustomButtonTexture,
+			ButtonNineSliceMargin);
+	}
+	if (Btn_RetryPractice)
+	{
+		Btn_RetryPractice->OnClicked.AddUniqueDynamic(this, &UJamRoomCompleteScreenWidget::HandleRetryClicked);
+	}
 	if (Btn_ReturnMainMenu)
 	{
 		Btn_ReturnMainMenu->OnClicked.AddUniqueDynamic(this, &UJamRoomCompleteScreenWidget::HandleMainMenuClicked);
@@ -76,6 +98,11 @@ void UJamRoomCompleteScreenWidget::ApplyPresentationDefaults()
 		CustomButtonTexture, ButtonNineSliceMargin);
 
 	JamUIPresentationHelpers::ApplyButtonPresentation(
+		Btn_RetryPractice, Txt_RetryPracticeLabel, HeadingFont, PrimaryTextColor,
+		ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
+		CustomButtonTexture, ButtonNineSliceMargin);
+
+	JamUIPresentationHelpers::ApplyButtonPresentation(
 		Btn_ReturnMainMenu, Txt_MainMenuLabel, HeadingFont, SecondaryTextColor,
 		ButtonDefaultBrushAsset, ButtonHoverBrushAsset, ButtonPressedBrushAsset,
 		CustomButtonTexture, ButtonNineSliceMargin);
@@ -104,7 +131,7 @@ void UJamRoomCompleteScreenWidget::SetRoomCompleteData(int32 RoomNumber, int32 T
 	if (Txt_RoomCompleteHeading)
 	{
 		Txt_RoomCompleteHeading->SetText(bIsReplay
-			? FText::FromString(TEXT("CHAMBER REPLAY COMPLETE"))
+			? FText::FromString(TEXT("PRACTICE CHAMBER COMPLETE"))
 			: RoomCompleteHeadingText);
 	}
 	if (Txt_CompletedRoomInfo)
@@ -130,7 +157,12 @@ void UJamRoomCompleteScreenWidget::SetRoomCompleteData(int32 RoomNumber, int32 T
 	}
 	if (Txt_RewardEarned)
 	{
-		if (RewardPoints > 0 && !bIsReplay)
+		if (bIsReplay)
+		{
+			Txt_RewardEarned->SetText(FText::FromString(TEXT("Practice Mode — Active campaign progress preserved.")));
+			Txt_RewardEarned->SetVisibility(ESlateVisibility::HitTestInvisible);
+		}
+		else if (RewardPoints > 0)
 		{
 			Txt_RewardEarned->SetText(FText::FromString(FString::Printf(TEXT("Energy Recovered: +%d"), RewardPoints)));
 			Txt_RewardEarned->SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -143,6 +175,10 @@ void UJamRoomCompleteScreenWidget::SetRoomCompleteData(int32 RoomNumber, int32 T
 	if (Btn_Continue)
 	{
 		Btn_Continue->SetVisibility(bShowContinueButton && !bIsReplay ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	}
+	if (Btn_RetryPractice)
+	{
+		Btn_RetryPractice->SetVisibility(bIsReplay ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	}
 	if (Txt_ContinueLabel && bShowContinueButton && !bIsReplay)
 	{
@@ -159,6 +195,12 @@ void UJamRoomCompleteScreenWidget::FocusInitialButton()
 	if (Btn_Continue && Btn_Continue->GetVisibility() == ESlateVisibility::Visible)
 	{
 		Btn_Continue->SetKeyboardFocus();
+		return;
+	}
+	if (Btn_RetryPractice && Btn_RetryPractice->GetVisibility() == ESlateVisibility::Visible)
+	{
+		Btn_RetryPractice->SetKeyboardFocus();
+		return;
 	}
 }
 
@@ -166,6 +208,12 @@ void UJamRoomCompleteScreenWidget::HandleContinueClicked()
 {
 	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
 	OnContinueRequested.Broadcast();
+}
+
+void UJamRoomCompleteScreenWidget::HandleRetryClicked()
+{
+	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
+	OnRetryRequested.Broadcast();
 }
 
 void UJamRoomCompleteScreenWidget::HandleMainMenuClicked()

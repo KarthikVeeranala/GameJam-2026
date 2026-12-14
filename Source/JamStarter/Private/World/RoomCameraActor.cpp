@@ -2,6 +2,7 @@
 #include "Camera/CameraComponent.h"
 #include "Core/JamPuzzleTypes.h"
 #include "Core/JamRunSubsystem.h"
+#include "Presentation/JamPresentationSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -121,7 +122,13 @@ void ARoomCameraActor::Tick(float DeltaSeconds)
 	}
 
 	const FVector DesiredLoc = ComputeDesiredCameraLocation();
-	const float InterpSpeed = (CameraMode == ERoomCameraMode::RoomOverview) ? OverviewInterpSpeed : CameraFollowInterpSpeed;
+	bool bReducedEffects = false;
+	if (const UJamPresentationSubsystem* Pres = UJamPresentationSubsystem::Get(this))
+	{
+		bReducedEffects = Pres->AreReducedCameraEffectsEnabled();
+	}
+	const float BaseInterpSpeed = (CameraMode == ERoomCameraMode::RoomOverview) ? OverviewInterpSpeed : CameraFollowInterpSpeed;
+	const float InterpSpeed = bReducedEffects ? FMath::Max(BaseInterpSpeed * 3.0f, 18.0f) : BaseInterpSpeed;
 	const FVector NextLoc = FMath::VInterpTo(GetActorLocation(), DesiredLoc, DeltaSeconds, InterpSpeed);
 	SetActorLocation(NextLoc);
 
@@ -310,7 +317,14 @@ FVector ARoomCameraActor::ComputeFollowDesiredLocation() const
 
 void ARoomCameraActor::BeginMechanismFocusReveal(const FVector& FocusWorldLocation, float HoldSeconds)
 {
-	const float DesiredHold = (HoldSeconds > 0.0f) ? HoldSeconds : RevealHoldSeconds;
+	float DesiredHold = (HoldSeconds > 0.0f) ? HoldSeconds : RevealHoldSeconds;
+	if (const UJamPresentationSubsystem* Pres = UJamPresentationSubsystem::Get(this))
+	{
+		if (Pres->AreReducedCameraEffectsEnabled())
+		{
+			DesiredHold = FMath::Min(DesiredHold, 0.35f);
+		}
+	}
 
 	if (IsMechanismRevealActive())
 	{

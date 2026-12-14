@@ -298,7 +298,8 @@ void AJamPuzzlePlayerController::DrawDebugManipulationHUD() const
 			}
 			if (Manip->IsHoldingBlock())
 			{
-				PreviewLine += FString::Printf(TEXT("  |  HOLDING: %s ([A/D] Slide, [E] Release)"), *Manip->GetHeldBlock()->GetBlockId().ToString());
+				const APropertyBlock* Held = Manip->GetHeldBlock();
+				PreviewLine += FString::Printf(TEXT("  |  HOLDING: %s CUBE ([A/D] Slide, [E] Release)"), Held ? *JamPuzzleUtils::GetGroupSymbolText(Held->GetGroup()) : TEXT("GREEN"));
 			}
 			else if (!Manip->GetLastFeedbackMessage().IsEmpty())
 			{

@@ -31,6 +31,9 @@ public:
 	FOnRoomCompleteActionRequested OnContinueRequested;
 
 	UPROPERTY(BlueprintAssignable, Category = "UI|RoomComplete")
+	FOnRoomCompleteActionRequested OnRetryRequested;
+
+	UPROPERTY(BlueprintAssignable, Category = "UI|RoomComplete")
 	FOnRoomCompleteActionRequested OnMainMenuRequested;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|RoomComplete")
@@ -65,6 +68,12 @@ public:
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|RoomComplete")
 	TObjectPtr<UTextBlock> Txt_ContinueLabel;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|RoomComplete")
+	TObjectPtr<UButton> Btn_RetryPractice;
+
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|RoomComplete")
+	TObjectPtr<UTextBlock> Txt_RetryPracticeLabel;
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "UI|RoomComplete")
 	TObjectPtr<UButton> Btn_ReturnMainMenu;
@@ -152,6 +161,9 @@ protected:
 private:
 	UFUNCTION()
 	void HandleContinueClicked();
+
+	UFUNCTION()
+	void HandleRetryClicked();
 
 	UFUNCTION()
 	void HandleMainMenuClicked();

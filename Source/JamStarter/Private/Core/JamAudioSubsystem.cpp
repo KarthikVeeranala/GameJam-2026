@@ -147,9 +147,11 @@ void UJamAudioSubsystem::Play2DSound(const UObject* WorldContext, USoundBase* So
 	if (CanEmitAudioInWorld(World))
 	{
 		// Configure before Play so a pause in the same frame cannot swallow a result.
-		const bool bModal = EventTag == TEXT("RoomClear") || EventTag == TEXT("RoomFail")
+		const bool bUIEvent = EventTag == TEXT("UI_Click") || EventTag == TEXT("UI_Hover")
+			|| EventTag == TEXT("RoomClear") || EventTag == TEXT("RoomFail")
 			|| EventTag == TEXT("CampaignClear") || EventTag == TEXT("TutorialOpen")
-			|| EventTag == TEXT("TutorialDismiss") || EventTag == TEXT("SelectProperty");
+			|| EventTag == TEXT("TutorialDismiss") || EventTag == TEXT("SelectProperty")
+			|| EventTag.ToString().StartsWith(TEXT("UI"));
 		if (EventTag == TEXT("CampaignClear")) PitchMultiplier *= 0.81f;
 		if (EventTag == TEXT("TutorialDismiss")) PitchMultiplier *= 0.78f;
 		if (EventTag == TEXT("PropertyUnlock")) PitchMultiplier *= 1.24f;
@@ -157,7 +159,7 @@ void UJamAudioSubsystem::Play2DSound(const UObject* WorldContext, USoundBase* So
 			0.0f, nullptr, bPersistAcrossLevelTransition, true))
 		{
 			Cue->bIsUISound = true;
-			if (bModal && UIClass) Cue->SoundClassOverride = UIClass;
+			if (bUIEvent && UIClass) Cue->SoundClassOverride = UIClass;
 			Cue->Play();
 			bStarted = Cue->IsPlaying();
 		}

@@ -17,6 +17,8 @@ namespace
 		FIntPoint(1920, 1080),
 		FIntPoint(2560, 1440)
 	};
+
+	static const int32 GSupportedMaxFPS[] = { 60, 30, 120, 0 };
 }
 
 UJamSettingsWidget::UJamSettingsWidget(const FObjectInitializer& ObjectInitializer)
@@ -43,6 +45,26 @@ void UJamSettingsWidget::NativeConstruct()
 	if (Btn_DisplayMode) { Btn_DisplayMode->OnClicked.AddUniqueDynamic(this, &UJamSettingsWidget::HandleCycleDisplayMode); }
 	if (Btn_Resolution) { Btn_Resolution->OnClicked.AddUniqueDynamic(this, &UJamSettingsWidget::HandleCycleResolution); }
 	if (Btn_Quality) { Btn_Quality->OnClicked.AddUniqueDynamic(this, &UJamSettingsWidget::HandleCycleQuality); }
+	if (!Btn_MaxFPS && Btn_Quality)
+	{
+		JamUIPresentationHelpers::InsertSiblingButtonAfter(
+			this,
+			Btn_Quality,
+			Btn_MaxFPS,
+			Txt_MaxFPSLabel,
+			TEXT("Btn_MaxFPS"),
+			TEXT("Txt_MaxFPSLabel"),
+			FText::FromString(TEXT("Frame Rate Limit: 60 FPS")),
+			BodyFont,
+			JamPresentationPalette::Ivory(),
+			ButtonDefaultBrushAsset,
+			ButtonHoverBrushAsset,
+			ButtonPressedBrushAsset,
+			nullptr,
+			FMargin(0.25f),
+			FMargin(16.0f, 9.0f, 16.0f, 9.0f));
+	}
+	if (Btn_MaxFPS) { Btn_MaxFPS->OnClicked.AddUniqueDynamic(this, &UJamSettingsWidget::HandleCycleMaxFPS); }
 	if (Btn_Tutorials) { Btn_Tutorials->OnClicked.AddUniqueDynamic(this, &UJamSettingsWidget::HandleToggleTutorials); }
 	if (Btn_ReducedEffects) { Btn_ReducedEffects->OnClicked.AddUniqueDynamic(this, &UJamSettingsWidget::HandleToggleReducedEffects); }
 	if (!Btn_Cutscenes && Btn_ReducedEffects)
@@ -89,6 +111,7 @@ void UJamSettingsWidget::ApplyPresentationDefaults()
 		TPair<UButton*, UTextBlock*>(Btn_DisplayMode, Txt_DisplayModeLabel),
 		TPair<UButton*, UTextBlock*>(Btn_Resolution, Txt_ResolutionLabel),
 		TPair<UButton*, UTextBlock*>(Btn_Quality, Txt_QualityLabel),
+		TPair<UButton*, UTextBlock*>(Btn_MaxFPS, Txt_MaxFPSLabel),
 		TPair<UButton*, UTextBlock*>(Btn_Tutorials, Txt_TutorialsLabel),
 		TPair<UButton*, UTextBlock*>(Btn_ReducedEffects, Txt_ReducedEffectsLabel),
 		TPair<UButton*, UTextBlock*>(Btn_Cutscenes, Txt_CutscenesLabel),
@@ -118,6 +141,7 @@ void UJamSettingsWidget::LoadFromSubsystem()
 			bReducedEffects = S->bReducedCameraEffects;
 			WindowModeIndex = S->WindowModeIndex;
 			QualityPreset = S->QualityPreset;
+			MaxFPSLimit = S->MaxFPS;
 
 			ResolutionIndex = 2;
 			for (int32 i = 0; i < UE_ARRAY_COUNT(GSupportedResolutions); ++i)
@@ -161,6 +185,11 @@ void UJamSettingsWidget::RefreshLabels()
 	{
 		static const TCHAR* QualNames[] = { TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Epic") };
 		Txt_QualityLabel->SetText(FText::FromString(FString::Printf(TEXT("Graphics Quality: %s"), QualNames[FMath::Clamp(QualityPreset, 0, 3)])));
+	}
+	if (Txt_MaxFPSLabel)
+	{
+		const FString FpsText = (MaxFPSLimit > 0) ? FString::Printf(TEXT("%d FPS"), MaxFPSLimit) : TEXT("Unlimited");
+		Txt_MaxFPSLabel->SetText(FText::FromString(FString::Printf(TEXT("Frame Rate Limit: %s"), *FpsText)));
 	}
 	if (Txt_TutorialsLabel)
 	{
@@ -213,6 +242,26 @@ void UJamSettingsWidget::HandleCycleQuality()
 	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
 	QualityPreset = (QualityPreset + 1) % 4;
 	CommitCurrentValues(true);
+}
+
+void UJamSettingsWidget::HandleCycleMaxFPS()
+{
+	JamUIPresentationHelpers::PlayWidgetUISound(this, UIClickSound);
+	int32 FoundIdx = 0;
+	for (int32 i = 0; i < UE_ARRAY_COUNT(GSupportedMaxFPS); ++i)
+	{
+		if (GSupportedMaxFPS[i] == MaxFPSLimit)
+		{
+			FoundIdx = i;
+			break;
+		}
+	}
+	MaxFPSLimit = GSupportedMaxFPS[(FoundIdx + 1) % UE_ARRAY_COUNT(GSupportedMaxFPS)];
+	RefreshLabels();
+	if (UJamPresentationSubsystem* Pres = UJamPresentationSubsystem::Get(this))
+	{
+		Pres->SetMaxFPSLimit(MaxFPSLimit, true);
+	}
 }
 
 void UJamSettingsWidget::HandleToggleTutorials()
