@@ -19,11 +19,12 @@ Verified from local Git timestamps (`git log --reverse`):
 
 ## 2. Human-Led Creative & Engineering Ownership
 
-- **Karthik Veeranala (Solo Developer — Design, Gameplay Architecture, Asset Curation & Integration):**
+- **Karthik Veeranala (Lead Developer — Design, Gameplay Architecture, Campaign, Integration & v1.1.0 Release Maintenance):**
   - Original game concept, theme interpretation (*"One small action changes an entire linked group and echoes across chambers"*), systemic property rules (`Neutral`, `Red`, `Blue`, `Green`), Resonance Energy economy, and permanent Property Locking rules.
-  - Authored and approved all 8 campaign chamber concepts, direct/optimized puzzle routes, architectural composition (sunlit cut-limestone sanctuaries, cutaway `W`/`S` wall stairwells, border framing), and narrative opening/ending structure (`Nothing begins as something great. And still, we begin.`).
-  - Selected and vetted external CC0 / CC BY 4.0 / SIL OFL 1.1 packs (`SK_CapsuleBot`, ambientCG limestone PBR textures, Kenney SFX & Input Prompts, beveled blocks, fonts, and `MayanTemple` monument).
-  - Reviewed architectural plans before implementation, enforced strict separation between design intent and engine bugs, ran interactive PIE & visual playtesting after every sprint, and directed polish revisions.
+  - Authored and approved all 8 campaign chamber concepts (`L_Level00`–`L_Level07`), direct/optimized puzzle routes, architectural composition (sunlit cut-limestone sanctuaries, cutaway `W`/`S` wall stairwells, border framing), and narrative opening/ending structure (`Nothing begins as something great. And still, we begin.`).
+  - Reviewed architectural plans before implementation, enforced strict separation between design intent and engine bugs, ran interactive PIE & visual playtesting, and led the post-jam v1.1.0 stability, UX, performance, and release engineering pass.
+- **Developer 2 (Game Jam Collaborator — Initial Asset Curation & Presentation Kit):**
+  - During the 48-hour jam window (`dev2/asset-gathering` commit `6c2ad71`), sourced and imported the initial vetted CC0 / CC BY 4.0 / SIL OFL 1.1 presentation pack (`SK_CapsuleBot` & animations, ambientCG limestone PBR textures, Kenney SFX & Input Prompts, beveled puzzle block mesh, `Space Grotesk`/`Inter` fonts, and initial architectural mesh kit).
 
 ---
 

@@ -15,7 +15,11 @@
 
 # Unreal Engine generated / local folders
 /Binaries/
-/Build/
+!/Build/
+/Build/*
+!/Build/Windows/
+/Build/Windows/*
+!/Build/Windows/Application.ico
 /DerivedDataCache/
 /Intermediate/
 /Saved/

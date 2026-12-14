@@ -84,8 +84,8 @@ Deep within the sunlit limestone ruins of a forgotten sanctuary, a small experim
 
 ### Playing the Windows Shipping Build
 - **Platform:** Windows 10/11 (64-bit), offline single-player (no internet required).
-- **Package Location (local release build):** `SmallBeginnings_Final_Submission/Windows/`
-- **Launch:** Extract the packaged release archive cleanly and double-click **`JamStarter.exe`** (`Windows/JamStarter.exe`). *(If launching on a fresh PC, the required VC++ Redistributable is bundled under `Engine/Extras/Redist/en-us/vc_redist.x64.exe`.)*
+- **Release Package (`v1.1.0` RC1):** `SmallBeginnings-v1.1.0-Win64.zip` -> extract to any folder and launch **`JamStarter.exe`** (`-dx11` supported for GPUs with limited DirectX 12 SM6 drivers).
+- **Pre-Release Fallback Archive (v1.0.1):** Preserved at `SmallBeginnings_Final_Submission/Windows/`.
 
 ### Building from Source (`UE 5.7.4` + Git LFS)
 1. Install **Unreal Engine 5.7.4**, **Visual Studio 2022** (*Game development with C++*, MSVC `v143`, Windows SDK `10.0.22621.0`+), and **Git LFS**.
@@ -112,16 +112,17 @@ Deep within the sunlit limestone ruins of a forgotten sanctuary, a small experim
 - **Mathematical Validation & Level Construction (`Scripts/` & `Campaign/`):**
   - `Scripts/validate_campaign.py` runs state-space search over `Campaign/L_Level00.json`–`L_Level07.json` (`0` errors across all 8 chambers).
   - `Scripts/build_campaign_levels.py` deterministically constructs geometry and actors in Unreal Editor from validated recipes.
-  - `48 / 48` Unreal automation tests pass under `-NullRHI` (`JamStarter.*`).
+  - `38 / 38` runnable Unreal automation tests pass under `-NullRHI` (`52` total registered, `0` failures) and `27 / 27` runnable tests pass rendered (`0` failures).
 
 **Detailed Docs:** [`Docs/Technical_Overview.md`](Docs/Technical_Overview.md) · [`Docs/Technical_Architecture.md`](Docs/Technical_Architecture.md) · [`Docs/Game_Design.md`](Docs/Game_Design.md) · [`Docs/Level_Design.md`](Docs/Level_Design.md) · [`Docs/Submission_Facts.md`](Docs/Submission_Facts.md) · [`Docs/Project_Status.md`](Docs/Project_Status.md)
 
 ---
 
-## Developer, AI Assistance & Credits
+## Developers, AI Assistance & Credits
 
-- **Karthik Veeranala (Solo Developer):** Game design, theme concept, core mechanics, puzzle/campaign design (`L_Level00`–`L_Level07`), technical architecture, external asset curation, Unreal integration, manual playtesting, and Windows packaging.
-- **AI Assistance Disclosure:** Built with human-led game design and creative ownership assisted by **Antigravity** (primary UE C++/UMG implementation, BFS validator, UE Python builders/cinematics, testing, and `T_Bg_SanctuaryVista` skyline texture), **ChatGPT** (puzzle design structuring & prose), and **OpenCode/Codex** (code review & intermediate stonework groundwork). See [`Docs/AI_Assistance.md`](Docs/AI_Assistance.md).
+- **Karthik Veeranala (Lead Developer):** Game design, theme concept, core mechanics, puzzle/campaign design (`L_Level00`–`L_Level07`), technical architecture, Unreal integration, manual playtesting, and post-jam `v1.1.0` engineering & Windows packaging.
+- **Developer 2 (Game Jam Collaborator):** Initial environment/UI/audio/character asset curation (`dev2/asset-gathering`) during Respawn Game Jam 2026.
+- **AI Assistance Disclosure:** Built with human-led game design and creative ownership assisted by **Antigravity** (UE C++/UMG implementation, BFS validator, UE Python builders/cinematics, testing, and `T_Bg_SanctuaryVista` skyline texture via `image-generator` / Nano Banana), **ChatGPT** (puzzle design structuring & prose), and **OpenCode/Codex** (code review & intermediate stonework groundwork). See [`Docs/AI_Assistance.md`](Docs/AI_Assistance.md).
 - **Third-Party Credits & Licenses:**
   - *Moonlight*, *Reverie*, *Solace* — Scott Buckley (**CC BY 4.0**)
   - *River Flute* — Kevin MacLeod (**CC BY 4.0**, trimmed seamless loop)
@@ -134,6 +135,5 @@ Deep within the sunlit limestone ruins of a forgotten sanctuary, a small experim
 
 ## Known Limitations
 
-- Internal UE project/module target remains named `JamStarter` to avoid breaking serialized `.uasset` and `.umap` references, while all runtime UI and executable window titles present **Small Beginnings**.
-- Automated `-RenderOffscreen` software-rate frame hiccups can affect tight frame-count physics tolerances on 4 automated tests; running `-NullRHI` executes all `48 / 48` automated tests cleanly.
-- Playtest verification of the final 8-chamber post-polish package rests on `48 / 48` automated verification, mathematical validation (`0` errors), and live Shipping menu/chamber launch checks alongside earlier sprint PIE playtests.
+- Internal UE project/module target remains named `JamStarter` to preserve serialized `.uasset` and `.umap` references, while all runtime UI, window titles, and Windows application metadata present **Small Beginnings (`v1.1.0`)**.
+- Automated visual/capture tests only run in rendered Unreal contexts (`27 / 27` pass rendered; `-NullRHI` executes `38 / 38` non-render tests out of `52` total registered, `0` failures).

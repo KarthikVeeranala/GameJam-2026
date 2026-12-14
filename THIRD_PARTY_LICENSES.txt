@@ -1,0 +1,195 @@
+SMALL BEGINNINGS (v1.1.0) — THIRD-PARTY LICENSES, ATTRIBUTIONS & DISCLOSURES
+================================================================================
+
+This notice accompanies the Windows release of Small Beginnings (built on Unreal
+Engine 5.7.4 by Karthik Veeranala, originally created during Respawn Game Jam
+Hyderabad 2026 with Developer 2's jam asset curation).
+
+--------------------------------------------------------------------------------
+1. CREATIVE COMMONS ATTRIBUTION 4.0 INTERNATIONAL (CC BY 4.0)
+--------------------------------------------------------------------------------
+Full License Text: https://creativecommons.org/licenses/by/4.0/legalcode
+
+Music Tracks:
+- "Moonlight" by Scott Buckley
+  Source: https://www.scottbuckley.com.au/library/moonlight/
+  Credit: 'Moonlight' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+  Changes: Imported at 48 kHz 16-bit PCM WAV for seamless in-game looping.
+
+- "River Flute" by Kevin MacLeod (incompetech.com)
+  Source: https://incompetech.com/music/royalty-free/index.php?isrc=USUAN1900005
+  Credit: "River Flute" Kevin MacLeod (incompetech.com)
+  Licensed under Creative Commons: By Attribution 4.0 License
+  http://creativecommons.org/licenses/by/4.0/
+  Changes: Trimmed from 20:28 to a ~3:30 seamless crossfade loop (48 kHz WAV)
+  to maintain the 4 GB VRAM memory target.
+
+- "Reverie" by Scott Buckley
+  Source: https://www.scottbuckley.com.au/library/reverie/
+  Credit: 'Reverie' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+  Changes: Imported at 48 kHz 16-bit PCM WAV for seamless in-game looping.
+
+- "Solace" by Scott Buckley
+  Source: https://www.scottbuckley.com.au/library/solace/
+  Credit: 'Solace' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+  Changes: Imported at 48 kHz 16-bit PCM WAV for ending & credits playback.
+
+3D Environment & Monument Models (CC BY 4.0):
+- "Temple of Prophecy: Ruined" by Duncan Anderson
+  Source: https://poly.pizza/m/7LV6QMkGBNo
+  License: Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
+  Changes: Restyled stone material slots with CC0 ambientCG limestone PBR
+  materials and staged as non-colliding distant background architecture.
+
+- "Greek Temple" by Alexandre Thomas (Ashtom)
+  Source: https://poly.pizza/m/cdMQnl19MB9
+  License: Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
+  Changes: Restyled stone material slots with CC0 ambientCG limestone PBR
+  materials and staged as non-colliding distant background architecture.
+
+- "Mayan Temple" by Steve Atkins
+  Source: https://poly.pizza/m/cf3QwX0JqGN
+  License: Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
+  Changes: Restyled stone material slots with CC0 limestone PBR instances
+  (MI_Stone_LimestoneTrim, MI_Stone_AshlarWall, MI_Stone_FloorSlab) and staged
+  as the monumental non-colliding citadel silhouette in L_EndingTerrace.
+
+--------------------------------------------------------------------------------
+2. CC0 1.0 UNIVERSAL (PUBLIC DOMAIN DEDICATION)
+--------------------------------------------------------------------------------
+Full Text: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+- RobotExpressive (SK_CapsuleBot & 14 animations) — Tomas Laulhe / Quaternius
+  Source: https://quaternius.com/
+- Modular Ruins Pack & Ruins Arch — Quaternius
+  Source: https://poly.pizza/m/F2LAK03B0r , https://poly.pizza/m/n8ZvVFcJhl
+- PBR Texture Sets (Bricks008, Travertine001, Tiles144 1K) — ambientCG
+  Source: https://ambientcg.com/
+- Input Prompts 1.5A & SFX (Interface, Impact, Sci-Fi, RPG Audio) — Kenney
+  Source: https://kenney.nl/assets
+
+--------------------------------------------------------------------------------
+3. ISC LICENSE (LUCIDE ICONS)
+--------------------------------------------------------------------------------
+Source: https://lucide.dev/ (https://github.com/lucide-icons/lucide)
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part
+of Feather (MIT). All other copyright (c) for Lucide are held by Lucide
+Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+--------------------------------------------------------------------------------
+4. SIL OPEN FONT LICENSE VERSION 1.1
+--------------------------------------------------------------------------------
+Applies to:
+- Cormorant Garamond — Christian Thalmann / Catharsis Fonts
+  (https://github.com/CatharsisFonts/Cormorant)
+- Space Grotesk — Florian Karsten (https://fonts.google.com/)
+- Inter — Rasmus Andersson (https://fonts.google.com/)
+
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the fonts.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR PERFORMANCE OF THE
+FONT SOFTWARE.
+
+--------------------------------------------------------------------------------
+5. UNREAL ENGINE 5 & GENERATIVE AI DISCLOSURE
+--------------------------------------------------------------------------------
+- Built with Unreal Engine 5.7.4 (Epic Games, Inc.) under the Unreal Engine
+  EULA. Runtime particle VFX assets (`Content/VFX/*`) derive from Unreal Engine
+  Niagara lightweight templates permitted under the Unreal Engine EULA.
+- Generative AI Disclosure: Only `T_Bg_SanctuaryVista` (the painted distant sky
+  and valley silhouette horizon backdrop outside the stone chambers) was generated
+  using Antigravity's `image-generator` (Nano Banana). AI coding/research tools
+  (Antigravity, ChatGPT, OpenCode/Codex) assisted with implementation, scripting,
+  and validation under human creative and architectural ownership.
