@@ -109,7 +109,8 @@ def build_stage():
         asset_sub.delete_asset(map_path)
     level_sub.new_level(map_path)
     world = level_sub.get_current_level().get_outer()
-    world.get_world_settings().set_editor_property("default_game_mode", unreal.JamLoreGameMode)
+    # Keep neutral GameModeBase so JamLoreGameMode never overrides studio bot poses/cameras.
+    world.get_world_settings().set_editor_property("default_game_mode", unreal.GameModeBase)
 
     # Shared golden sunlit atmosphere & lighting
     dlight = actor_sub.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(200.0, 500.0, 1100.0), make_rotator(-26.0, -112.0, 0.0))
@@ -171,10 +172,10 @@ def build_stage():
     icon_bot = actor_sub.spawn_actor_from_class(unreal.JamCinematicBotActor, unreal.Vector(ox - 78.0, 16.0, 0.0), make_rotator(0.0, 0.0, 0.0))
     if icon_bot:
         icon_bot.set_actor_label("Icon_CapsuleBot")
-        set_bot_pose_safe(icon_bot, -62.0)
+        set_bot_pose_safe(icon_bot, -68.0)
 
     spawn_carved("Icon_BlueTriangleBlock", (ox + 76.0, 8.0, 72.0), (4.0, -24.0, -5.0), (0.86, 0.86, 0.86), mi_blue, 2.5)
-    spawn_laser_ray(actor_sub, asset_sub, (ox - 46.0, 28.0, 44.0), (ox + 40.0, 26.0, 72.0))
+    spawn_laser_ray(actor_sub, asset_sub, (ox - 48.0, 52.0, 44.0), (ox + 38.0, 26.0, 72.0))
 
     cyan_pt1 = actor_sub.spawn_actor_from_class(unreal.PointLight, unreal.Vector(ox + 18.0, 52.0, 72.0), make_rotator(0.0, 0.0, 0.0))
     cp1 = cyan_pt1.get_editor_property("point_light_component")
@@ -214,13 +215,13 @@ def build_stage():
     cover_bot = actor_sub.spawn_actor_from_class(unreal.JamCinematicBotActor, unreal.Vector(-115.0, 45.0, 0.0), make_rotator(0.0, 0.0, 0.0))
     if cover_bot:
         cover_bot.set_actor_label("Cover_CapsuleBot")
-        set_bot_pose_safe(cover_bot, -64.0)
+        set_bot_pose_safe(cover_bot, -70.0)
 
     spawn_carved("Cover_BlueTriangle", (105.0, -25.0, 122.0), (6.0, -22.0, -8.0), (0.92, 0.92, 0.92), mi_blue, 2.8)
     spawn_carved("Cover_RedX", (5.0, -125.0, 38.0), (0.0, 16.0, 0.0), (0.76, 0.76, 0.76), mi_red, 2.5)
     spawn_carved("Cover_GreenCircle", (195.0, 42.0, 40.0), (0.0, -22.0, 0.0), (0.80, 0.80, 0.80), mi_green, 2.5)
 
-    spawn_laser_ray(actor_sub, asset_sub, (-82.0, 56.0, 45.0), (66.0, -4.0, 118.0))
+    spawn_laser_ray(actor_sub, asset_sub, (-84.0, 78.0, 45.0), (66.0, -4.0, 118.0))
 
     cyan_pt2 = actor_sub.spawn_actor_from_class(unreal.PointLight, unreal.Vector(62.0, 22.0, 122.0), make_rotator(0.0, 0.0, 0.0))
     cp2 = cyan_pt2.get_editor_property("point_light_component")

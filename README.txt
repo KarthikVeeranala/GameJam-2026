@@ -9,11 +9,11 @@ QUICK START & LAUNCH OPTIONS
 --------------------------------------------------------------------------------
 1. Extract the full ZIP archive into any folder before running. Do NOT launch
    directly from inside the compressed ZIP preview.
-2. Double-click `JamStarter.exe` to start in DirectX 12 (default).
+2. Double-click `SmallBeginnings.exe` to start in DirectX 12 (default).
 3. DirectX 11 / Lower-VRAM Fallback:
    If you experience GPU driver issues or run on older GPUs (4 GB VRAM or less),
    open Command Prompt / create a shortcut with `-dx11`:
-     JamStarter.exe -dx11
+     SmallBeginnings.exe -dx11
 4. Recommended in-game performance tuning:
    Open Settings -> Graphics Quality (`Low` or `Medium` disables Lumen GI &
    Reflections for cooler laptop thermals and lower VRAM usage; `Max FPS` defaults

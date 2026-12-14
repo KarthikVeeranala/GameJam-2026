@@ -1326,12 +1326,11 @@ bool FUI4BAdvancedHUDCommand::Update()
 			PauseW->ShowTutorialLibraryScreen(false);
 			Test->TestTrue(TEXT("Replay Tut_BlueSupport from Pause"), RunSub->ReplayTutorial(TEXT("Tut_BlueSupport")));
 			Test->TestTrue(TEXT("Replay tutorial active"), RunSub->IsTutorialModalActive());
-			const FKeyEvent EscEvent(EKeys::Escape, FModifierKeysState(), 0, false, 0, 0);
 			if (TutModal)
 			{
-				TutModal->TakeWidget()->OnKeyDown(FGeometry(), EscEvent);
+				TutModal->DismissFromClick();
 			}
-			Test->TestFalse(TEXT("Replay tutorial dismissed"), RunSub->IsTutorialModalActive());
+			Test->TestFalse(TEXT("Replay tutorial dismissed via click"), RunSub->IsTutorialModalActive());
 			Test->TestTrue(TEXT("Game STAYS PAUSED after Pause replay dismissal"), PC->IsGamePausedState());
 			Test->TestEqual(TEXT("PauseMenuWidget restored after replay"), PauseW->GetVisibility(), ESlateVisibility::Visible);
 			PauseW->ShowTutorialLibraryScreen(false);

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
+#include "Camera/CameraActor.h"
 #include "Cinematics/JamCinematicDirectorActor.h"
 #include "Cinematics/JamCinematicSubsystem.h"
 #include "Cinematics/JamEndingGameMode.h"
@@ -719,6 +720,124 @@ bool FJamCinematicPIEAndVisualShowcaseTest::RunTest(const FString& Parameters)
 
 	AutomationOpenMap(TEXT("/Game/Maps/L_Level00"));
 	ADD_LATENT_AUTOMATION_COMMAND(FCinematicVisualCaptureLatentCommand(this));
+	ADD_LATENT_AUTOMATION_COMMAND(FExitGameCommand());
+	return true;
+}
+
+class FBrandCaptureLatentCommand : public IAutomationLatentCommand
+{
+public:
+	virtual bool Update() override
+	{
+		const FString ShotDir = FPlatformMisc::GetEnvironmentVariable(TEXT("JAM_BRAND_SHOT_DIR"));
+		if (ShotDir.IsEmpty())
+		{
+			return true;
+		}
+		UWorld* World = JamCinematicTestHelpers::FindActivePIEOrGameWorld();
+		if (!World)
+		{
+			return false;
+		}
+		APlayerController* PC = UGameplayStatics::GetPlayerController(World, 0);
+		if (!PC)
+		{
+			return false;
+		}
+		if (Stage == 0)
+		{
+			for (TActorIterator<ACameraActor> It(World); It; ++It)
+			{
+				if (It->ActorHasTag(TEXT("Cam_Icon"))) { CamIcon = *It; }
+				else if (It->ActorHasTag(TEXT("Cam_Cover"))) { CamCover = *It; }
+				else if (It->ActorHasTag(TEXT("Cam_Banner"))) { CamBanner = *It; }
+			}
+			if (!CamIcon.IsValid() || !CamCover.IsValid() || !CamBanner.IsValid())
+			{
+				return false;
+			}
+			for (TActorIterator<APawn> PawnIt(World); PawnIt; ++PawnIt)
+			{
+				PawnIt->SetActorHiddenInGame(true);
+				PawnIt->SetActorEnableCollision(false);
+			}
+			if (GEngine)
+			{
+				GEngine->Exec(World, TEXT("DisableAllScreenMessages"));
+				GEngine->Exec(World, TEXT("r.MotionBlurQuality 0"));
+			}
+			PC->SetViewTarget(CamIcon.Get());
+			Stage = 1;
+			WaitTicks = 0;
+			return false;
+		}
+		++WaitTicks;
+		if (Stage == 1)
+		{
+			if (WaitTicks == 8)
+			{
+				FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotDir, TEXT("icon_scene_raw.png")), false, false);
+			}
+			if (WaitTicks >= 14)
+			{
+				PC->SetViewTarget(CamCover.Get());
+				Stage = 2;
+				WaitTicks = 0;
+			}
+			return false;
+		}
+		if (Stage == 2)
+		{
+			if (WaitTicks == 8)
+			{
+				FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotDir, TEXT("cover_scene_raw.png")), false, false);
+			}
+			if (WaitTicks >= 14)
+			{
+				PC->SetViewTarget(CamBanner.Get());
+				Stage = 3;
+				WaitTicks = 0;
+			}
+			return false;
+		}
+		if (Stage == 3)
+		{
+			if (WaitTicks == 8)
+			{
+				FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotDir, TEXT("banner_scene_raw.png")), false, false);
+			}
+			if (WaitTicks >= 14)
+			{
+				return true;
+			}
+			return false;
+		}
+		return true;
+	}
+
+private:
+	int32 Stage = 0;
+	int32 WaitTicks = 0;
+	TWeakObjectPtr<ACameraActor> CamIcon;
+	TWeakObjectPtr<ACameraActor> CamCover;
+	TWeakObjectPtr<ACameraActor> CamBanner;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamBrandCaptureSingleMapTest,
+	"JamStarter.Z_Brand.CaptureSingleMap",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamBrandCaptureSingleMapTest::RunTest(const FString& Parameters)
+{
+	const FString ShotDir = FPlatformMisc::GetEnvironmentVariable(TEXT("JAM_BRAND_SHOT_DIR"));
+	if (ShotDir.IsEmpty() || !FPackageName::DoesPackageExist(TEXT("/Game/Cinematics/_TempBrandStage")))
+	{
+		return true;
+	}
+
+	AutomationOpenMap(TEXT("/Game/Cinematics/_TempBrandStage"));
+	ADD_LATENT_AUTOMATION_COMMAND(FBrandCaptureLatentCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FExitGameCommand());
 	return true;
 }

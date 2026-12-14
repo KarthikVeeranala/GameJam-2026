@@ -156,6 +156,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "UI|Tutorial")
 	void FocusInitialButton();
 
+	/** Dismisses the tutorial card cleanly when the user clicks anywhere on the card or backdrop. */
+	UFUNCTION(BlueprintCallable, Category = "UI|Tutorial")
+	void DismissFromClick();
+
 	UFUNCTION(BlueprintPure, Category = "UI|Tutorial")
 	FName GetCurrentTutorialId() const { return CurrentDefinition.TutorialId; }
 
@@ -175,6 +179,7 @@ protected:
 	virtual void NativeDestruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
+	virtual FReply NativeOnPreviewMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 private:
 	UFUNCTION()
@@ -199,6 +204,7 @@ private:
 	bool bCurrentIsReplay = false;
 	bool bHasMediaPreview = false;
 	bool bIsPlayingFlipbook = false;
+	bool bDismissInFlight = false;
 	float FlipbookElapsedSeconds = 0.0f;
 	float FlipbookFrameDuration = 0.72f;
 	int32 FlipbookFrameCount = 6;

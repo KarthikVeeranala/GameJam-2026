@@ -61,6 +61,17 @@ FReply UJamTutorialModalWidget::NativeOnKeyDown(const FGeometry& InGeometry, con
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
 }
 
+FReply UJamTutorialModalWidget::NativeOnPreviewMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	const FKey Button = InMouseEvent.GetEffectingButton();
+	if (IsVisible() && (Button == EKeys::LeftMouseButton || Button == EKeys::RightMouseButton))
+	{
+		DismissFromClick();
+		return FReply::Handled();
+	}
+	return Super::NativeOnPreviewMouseButtonDown(InGeometry, InMouseEvent);
+}
+
 void UJamTutorialModalWidget::ApplyPresentationDefaults()
 {
 	JamUIPresentationHelpers::ApplyBorderPresentation(
@@ -117,6 +128,7 @@ void UJamTutorialModalWidget::ClearDisplayedMedia()
 
 void UJamTutorialModalWidget::ShowTutorialDefinition(const FTutorialDefinition& Definition, bool bIsReplay, bool bPlayOpenAudio)
 {
+	bDismissInFlight = false;
 	CurrentDefinition = Definition;
 	bCurrentIsReplay = bIsReplay;
 
@@ -142,7 +154,7 @@ void UJamTutorialModalWidget::ShowTutorialDefinition(const FTutorialDefinition& 
 	}
 	if (Txt_GotItLabel)
 	{
-		Txt_GotItLabel->SetText(FText::FromString(bIsReplay ? TEXT("Back to Pause (Esc)") : TEXT("Got It (Esc)")));
+		Txt_GotItLabel->SetText(FText::FromString(bIsReplay ? TEXT("Click Anywhere or Esc — Back") : TEXT("Click Anywhere or Esc to Continue")));
 	}
 
 	ClearDisplayedMedia();
@@ -331,8 +343,18 @@ void UJamTutorialModalWidget::FocusInitialButton()
 	}
 }
 
+void UJamTutorialModalWidget::DismissFromClick()
+{
+	HandleGotItClicked();
+}
+
 void UJamTutorialModalWidget::HandleGotItClicked()
 {
+	if (bDismissInFlight)
+	{
+		return;
+	}
+	bDismissInFlight = true;
 	USoundBase* DismissSfx = TutorialDismissSound ? TutorialDismissSound.Get() : UIClickSound.Get();
 	JamUIPresentationHelpers::PlayWidgetUISound(this, DismissSfx, TEXT("TutorialDismiss"));
 	OnDismissRequested.Broadcast();

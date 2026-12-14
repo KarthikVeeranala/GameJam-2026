@@ -1,6 +1,6 @@
 [[actions]]
 name = "play"
-path = "JamStarter.exe"
+path = "SmallBeginnings.exe"
 
 [[prereqs]]
 name = "vcredist-2015-x64"

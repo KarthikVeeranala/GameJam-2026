@@ -143,7 +143,7 @@ private:
 	void UpdateOpeningTimeline(float Elapsed, float DeltaSeconds);
 	void UpdateChapterIntroTimeline(float Elapsed, float DeltaSeconds);
 	void UpdateEndingTimeline(float Elapsed, float DeltaSeconds);
-	void ApplyLorePrologueAtmosphere(int32 PhaseIndex, float PhaseAlpha);
+	void ApplyLorePrologueAtmosphere(float ElapsedSeconds);
 	void TriggerLoreFractureShatterBurst();
 	void CompleteActiveCinematic(bool bWasSkipped);
 	void SetPuzzleWorldCinematicLocks(AJamPuzzlePlayerController* PC, bool bLocked);
@@ -226,6 +226,10 @@ private:
 	TArray<TWeakObjectPtr<AActor>> LoreMonolithBeams;
 	TArray<TWeakObjectPtr<AActor>> LoreMonolithLights;
 	TArray<FVector> LoreActiveMonolithBaseLocations;
+	TArray<FTransform> LoreGoldenInitialTransforms;
+	TArray<FTransform> LoreCollapsedInitialTransforms;
+	TArray<FTransform> LoreOvergrownInitialTransforms;
+	TArray<FTransform> LoreFallenMonolithInitialTransforms;
 	TArray<FLinearColor> LoreBeamInitialColors;
 	TArray<FLinearColor> LoreLightInitialColors;
 	TArray<TWeakObjectPtr<class UFXSystemComponent>> LoreFractureFXComps;

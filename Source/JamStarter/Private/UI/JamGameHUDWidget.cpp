@@ -330,7 +330,15 @@ FReply UJamGameHUDWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, c
 	{
 		if (TutorialModalWidget && TutorialModalWidget->GetVisibility() == ESlateVisibility::Visible)
 		{
-			TutorialModalWidget->FocusInitialButton();
+			const FKey ClickedButton = InMouseEvent.GetEffectingButton();
+			if (ClickedButton == EKeys::LeftMouseButton || ClickedButton == EKeys::RightMouseButton)
+			{
+				TutorialModalWidget->DismissFromClick();
+			}
+			else
+			{
+				TutorialModalWidget->FocusInitialButton();
+			}
 		}
 		else if (PauseMenuWidget && PauseMenuWidget->GetVisibility() == ESlateVisibility::Visible)
 		{
