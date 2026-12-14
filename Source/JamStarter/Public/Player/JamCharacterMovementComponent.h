@@ -72,6 +72,7 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void TickComponent(float DeltaTime, enum ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void PhysFalling(float deltaTime, int32 Iterations) override;
 	virtual void HandleImpact(const FHitResult& Hit, float TimeSlice = 0.0f, const FVector& MoveDelta = FVector::ZeroVector) override;
 
 private:
@@ -88,6 +89,7 @@ private:
 	bool bFloorSlideTriedOpposite = false;
 
 	bool CanPassThroughVertically(UPrimitiveComponent* BodyCollider) const;
+	void PreparePassThroughNonBlueBlocks(float DeltaTime);
 	void AddIgnoredBodyCollider(UPrimitiveComponent* BodyCollider);
 	void UpdateIgnoredBodyCleanup();
 

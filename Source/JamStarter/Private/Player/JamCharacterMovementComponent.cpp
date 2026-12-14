@@ -1,8 +1,10 @@
 #include "Player/JamCharacterMovementComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Core/JamPuzzleTypes.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "Player/JamPuzzleCharacter.h"
 #include "World/PropertyBlock.h"
@@ -191,6 +193,69 @@ void UJamCharacterMovementComponent::TickComponent(float DeltaTime, ELevelTick T
 		{
 			Loc.Y = FixedPlaneY;
 			UpdatedComponent->SetWorldLocation(Loc, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+	}
+}
+
+void UJamCharacterMovementComponent::PhysFalling(float deltaTime, int32 Iterations)
+{
+	PreparePassThroughNonBlueBlocks(deltaTime);
+	Super::PhysFalling(deltaTime, Iterations);
+}
+
+void UJamCharacterMovementComponent::PreparePassThroughNonBlueBlocks(float DeltaTime)
+{
+	UWorld* World = GetWorld();
+	if (!World || !CharacterOwner || Velocity.Z > 15.0f)
+	{
+		return;
+	}
+
+	UCapsuleComponent* Capsule = CharacterOwner->GetCapsuleComponent();
+	if (!Capsule)
+	{
+		return;
+	}
+
+	float PawnRadius = 0.0f;
+	float PawnHalfHeight = 0.0f;
+	Capsule->GetScaledCapsuleSize(PawnRadius, PawnHalfHeight);
+
+	const FVector CapLoc = Capsule->GetComponentLocation();
+	const float CapBottomZ = CapLoc.Z - PawnHalfHeight;
+	const float HorizontalReach = PawnRadius + FMath::Abs(Velocity.X) * FMath::Max(DeltaTime, 0.0f) + 12.0f;
+	const float VerticalReach = FMath::Max(48.0f, (-Velocity.Z * FMath::Max(DeltaTime, 0.0f)) + 32.0f);
+
+	for (TActorIterator<APropertyBlock> It(World); It; ++It)
+	{
+		const APropertyBlock* Block = *It;
+		if (!IsValid(Block) || !Block->IsAlive())
+		{
+			continue;
+		}
+
+		const EPuzzleProperty Prop = Block->GetCurrentProperty();
+		if (Prop != EPuzzleProperty::Neutral && Prop != EPuzzleProperty::Red)
+		{
+			continue;
+		}
+
+		UPrimitiveComponent* Body = Block->GetBodyCollider();
+		if (!Body || !Body->IsCollisionEnabled())
+		{
+			continue;
+		}
+
+		const FBox CompBox = Body->Bounds.GetBox();
+		if (CapLoc.X + HorizontalReach < CompBox.Min.X || CapLoc.X - HorizontalReach > CompBox.Max.X)
+		{
+			continue;
+		}
+
+		// Proactively ignore open-air Neutral/Red blocks before falling into their top face so PhysFalling does not zero Velocity.Z for one frame.
+		if (CapBottomZ >= CompBox.Max.Z - 6.0f && CapBottomZ <= CompBox.Max.Z + VerticalReach && CanPassThroughVertically(Body))
+		{
+			AddIgnoredBodyCollider(Body);
 		}
 	}
 }

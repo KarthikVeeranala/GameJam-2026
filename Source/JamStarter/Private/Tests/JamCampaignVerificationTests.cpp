@@ -25,6 +25,16 @@
 
 namespace JamCampaignTestHelpers
 {
+	static bool HasElapsedSeconds(double& InOutStartSec, double LimitSec)
+	{
+		const double Now = FPlatformTime::Seconds();
+		if (InOutStartSec < 0.0)
+		{
+			InOutStartSec = Now;
+		}
+		return (Now - InOutStartSec) >= LimitSec;
+	}
+
 	static UWorld* FindActiveGameWorld()
 	{
 		if (GEngine)
@@ -431,7 +441,7 @@ class FVerifySprint2B2CampaignCommand : public IAutomationLatentCommand
 {
 public:
 	FVerifySprint2B2CampaignCommand(FAutomationTestBase* InTest, int32 InStepAction)
-		: Test(InTest), StepAction(InStepAction), TicksInStep(0), bFlagA(false), bFlagB(false)
+		: Test(InTest), StepAction(InStepAction), TicksInStep(0), bFlagA(false), bFlagB(false), StepStartSec(-1.0)
 	{
 	}
 
@@ -443,16 +453,22 @@ private:
 	int32 TicksInStep;
 	bool bFlagA;
 	bool bFlagB;
+	double StepStartSec;
 };
 
 bool FVerifySprint2B2CampaignCommand::Update()
 {
 	++TicksInStep;
+	if (StepStartSec < 0.0)
+	{
+		StepStartSec = FPlatformTime::Seconds();
+	}
+	const double StepElapsed = FPlatformTime::Seconds() - StepStartSec;
 
 	UWorld* World = JamCampaignTestHelpers::FindActiveGameWorld();
 	if (!World)
 	{
-		if (TicksInStep > 120)
+		if (StepElapsed > 10.0)
 		{
 			Test->AddError(FString::Printf(TEXT("[2B2 Step %d] Timed out waiting for World"), StepAction));
 			return true;
@@ -468,7 +484,7 @@ bool FVerifySprint2B2CampaignCommand::Update()
 
 	if (!RunSub || !RoomMgr || !Char || !Manip || RoomMgr->GetRegisteredBlockCount() < 1)
 	{
-		if (TicksInStep > 120)
+		if (StepElapsed > 10.0)
 		{
 			Test->AddError(FString::Printf(TEXT("[2B2 Step %d] Timed out waiting for level actors"), StepAction));
 			return true;
@@ -502,7 +518,7 @@ bool FVerifySprint2B2CampaignCommand::Update()
 		if (Char->GetActorLocation().X < -470.0f && !bFlagB)
 		{
 			Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
-			if (TicksInStep > 120) { Test->AddError(TEXT("[2B2 L00] Walk timeout")); return true; }
+			if (StepElapsed > 10.0) { Test->AddError(TEXT("[2B2 L00] Walk timeout")); return true; }
 			return false;
 		}
 
@@ -521,7 +537,7 @@ bool FVerifySprint2B2CampaignCommand::Update()
 		}
 
 		Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
-		if (TicksInStep > 360)
+		if (StepElapsed > 20.0)
 		{
 			Test->AddError(FString::Printf(TEXT("[2B2 L00] Timed out crossing bridge to L00_Exit (Level=%s, X=%.1f)"), *LevelName, Char->GetActorLocation().X));
 			return true;
@@ -534,7 +550,7 @@ bool FVerifySprint2B2CampaignCommand::Update()
 	{
 		if (LevelName != TEXT("L_Level01"))
 		{
-			if (TicksInStep > 180) { Test->AddError(FString::Printf(TEXT("[2B2 L01] Wrong map '%s'"), *LevelName)); return true; }
+			if (StepElapsed > 15.0) { Test->AddError(FString::Printf(TEXT("[2B2 L01] Wrong map '%s'"), *LevelName)); return true; }
 			return false;
 		}
 
@@ -573,7 +589,7 @@ bool FVerifySprint2B2CampaignCommand::Update()
 			if (Char->GetActorLocation().X < -960.0f)
 			{
 				Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
-				if (TicksInStep > 120) { Test->AddError(TEXT("[2B2 L01] Timeout approaching BarrierA")); return true; }
+				if (StepElapsed > 10.0) { Test->AddError(TEXT("[2B2 L01] Timeout approaching BarrierA")); return true; }
 				return false;
 			}
 			Test->TestTrue(TEXT("[2B2 L01] BarrierA blocks passage before breaking (X < -900)"), Char->GetActorLocation().X < -900.0f);
@@ -594,7 +610,7 @@ bool FVerifySprint2B2CampaignCommand::Update()
 			if (Char->GetActorLocation().X < -560.0f)
 			{
 				Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
-				if (TicksInStep > 180) { Test->AddError(TEXT("[2B2 L01] Timeout walking to WallStairwell")); return true; }
+				if (StepElapsed > 12.0) { Test->AddError(TEXT("[2B2 L01] Timeout walking to WallStairwell")); return true; }
 				return false;
 			}
 			Test->TestTrue(TEXT("[2B2 L01] Enter WallStairwell [W]"), Char->TryEnterWallStairwell(true));
@@ -604,7 +620,7 @@ bool FVerifySprint2B2CampaignCommand::Update()
 
 		if (Char->IsTraversingWallStairwell())
 		{
-			if (TicksInStep > 400) { Test->AddError(TEXT("[2B2 L01] Timeout inside WallStairwell")); return true; }
+			if (StepElapsed > 15.0) { Test->AddError(TEXT("[2B2 L01] Timeout inside WallStairwell")); return true; }
 			return false;
 		}
 
@@ -622,7 +638,7 @@ bool FVerifySprint2B2CampaignCommand::Update()
 			if (Char->GetActorLocation().X < -960.0f)
 			{
 				Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
-				if (TicksInStep > 120) { Test->AddError(TEXT("[2B2 L01] Timeout approaching BarrierB")); return true; }
+				if (StepElapsed > 10.0) { Test->AddError(TEXT("[2B2 L01] Timeout approaching BarrierB")); return true; }
 				return false;
 			}
 			Manip->UpdateTargetingFromWorldRay(BarrierB->GetActorLocation() + FVector(0.0f, 1000.0f, 0.0f), FVector(0.0f, -1.0f, 0.0f));
@@ -640,7 +656,7 @@ bool FVerifySprint2B2CampaignCommand::Update()
 
 		Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
 		Test->TestTrue(TEXT("[2B2 L01] Player supported on Z=400 upper lane (Z >= 475)"), Char->GetActorLocation().Z >= 475.0f);
-		if (TicksInStep > 420)
+		if (StepElapsed > 20.0)
 		{
 			Test->AddError(FString::Printf(TEXT("[2B2 L01] Timeout crossing X bridge to L01_Exit (Level=%s, Pos=%.1f, %.1f)"),
 				*LevelName, Char->GetActorLocation().X, Char->GetActorLocation().Z));
@@ -654,7 +670,7 @@ bool FVerifySprint2B2CampaignCommand::Update()
 	{
 		if (LevelName != TEXT("L_Level02"))
 		{
-			if (TicksInStep > 180) { Test->AddError(FString::Printf(TEXT("[2B2 L02] Wrong map '%s'"), *LevelName)); return true; }
+			if (StepElapsed > 15.0) { Test->AddError(FString::Printf(TEXT("[2B2 L02] Wrong map '%s'"), *LevelName)); return true; }
 			return false;
 		}
 
@@ -760,7 +776,7 @@ bool FVerifySprint2B2CampaignCommand::Update()
 			if (Char->GetActorLocation().X < 890.0f)
 			{
 				Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
-				if (TicksInStep > 300)
+				if (StepElapsed > 15.0)
 				{
 					Test->AddError(FString::Printf(TEXT("[2B2 L02 Solve] Timeout jumping crate/walking to stairwell (X=%.1f)"), Char->GetActorLocation().X));
 					return true;
@@ -774,7 +790,7 @@ bool FVerifySprint2B2CampaignCommand::Update()
 
 		if (Char->IsTraversingWallStairwell())
 		{
-			if (TicksInStep > 1000) { Test->AddError(TEXT("[2B2 L02 Solve] Timeout climbing WallStairwell")); return true; }
+			if (StepElapsed > 25.0) { Test->AddError(TEXT("[2B2 L02 Solve] Timeout climbing WallStairwell")); return true; }
 			return false;
 		}
 
@@ -791,7 +807,7 @@ bool FVerifySprint2B2CampaignCommand::Update()
 		}
 
 		Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
-		if (TicksInStep > 1600)
+		if (StepElapsed > 35.0)
 		{
 			Test->AddError(FString::Printf(TEXT("[2B2 L02 Solve] Timeout walking upper gallery to L02_Exit (Pos=%.1f, %.1f, Latch=%d, Gate=%d, State=%d)"),
 				Char->GetActorLocation().X, Char->GetActorLocation().Z,
@@ -832,7 +848,7 @@ class FVerifySprint2B3CampaignCommand : public IAutomationLatentCommand
 {
 public:
 	FVerifySprint2B3CampaignCommand(FAutomationTestBase* InTest, int32 InStepAction)
-		: Test(InTest), StepAction(InStepAction), TicksInStep(0), Phase(0), SavedTimeSec(0.0f)
+		: Test(InTest), StepAction(InStepAction), TicksInStep(0), Phase(0), SavedTimeSec(0.0f), StepStartSec(-1.0)
 	{
 	}
 
@@ -844,16 +860,22 @@ private:
 	int32 TicksInStep;
 	int32 Phase;
 	float SavedTimeSec;
+	double StepStartSec;
 };
 
 bool FVerifySprint2B3CampaignCommand::Update()
 {
 	++TicksInStep;
+	if (StepStartSec < 0.0)
+	{
+		StepStartSec = FPlatformTime::Seconds();
+	}
+	const double StepElapsed = FPlatformTime::Seconds() - StepStartSec;
 
 	UWorld* World = JamCampaignTestHelpers::FindActiveGameWorld();
 	if (!World)
 	{
-		if (TicksInStep > 120)
+		if (StepElapsed > 10.0)
 		{
 			Test->AddError(FString::Printf(TEXT("[2B3 Step %d] Timed out waiting for World"), StepAction));
 			return true;
@@ -869,7 +891,7 @@ bool FVerifySprint2B3CampaignCommand::Update()
 
 	if (!RunSub || !RoomMgr || !Char || !Manip || RoomMgr->GetRegisteredBlockCount() < 1)
 	{
-		if (TicksInStep > 120)
+		if (StepElapsed > 10.0)
 		{
 			Test->AddError(FString::Printf(TEXT("[2B3 Step %d] Timed out waiting for level actors"), StepAction));
 			return true;
@@ -1370,6 +1392,9 @@ bool FVerifySprint2B4CampaignCommand::Update()
 	static int32 LastStepAction = -1;
 	static bool bJumped = false;
 	static int32 WaitTicks = 0;
+	static double StepStartSec = -1.0;
+	static double WaitStartSec = -1.0;
+	static double SimWaitSec = 0.0;
 
 	if (LastStepAction != StepAction)
 	{
@@ -1378,13 +1403,22 @@ bool FVerifySprint2B4CampaignCommand::Update()
 		TicksInStep = 0;
 		bJumped = false;
 		WaitTicks = 0;
+		StepStartSec = FPlatformTime::Seconds();
+		WaitStartSec = StepStartSec;
+		SimWaitSec = 0.0;
+	}
+	if (StepStartSec < 0.0)
+	{
+		StepStartSec = FPlatformTime::Seconds();
+		WaitStartSec = StepStartSec;
 	}
 	++TicksInStep;
+	const double StepElapsed = FPlatformTime::Seconds() - StepStartSec;
 
 	UWorld* World = JamCampaignTestHelpers::FindActiveGameWorld();
 	if (!World)
 	{
-		if (TicksInStep > 150) { Test->AddError(FString::Printf(TEXT("[2B4 Step %d] Timeout waiting for World"), StepAction)); return true; }
+		if (StepElapsed > 12.0) { Test->AddError(FString::Printf(TEXT("[2B4 Step %d] Timeout waiting for World"), StepAction)); return true; }
 		return false;
 	}
 
@@ -1396,7 +1430,7 @@ bool FVerifySprint2B4CampaignCommand::Update()
 
 	if (!RunSub || !RoomMgr || !Char || !Manip || RoomMgr->GetRegisteredBlockCount() < 1)
 	{
-		if (TicksInStep > 150) { Test->AddError(FString::Printf(TEXT("[2B4 Step %d] Timeout waiting for level actors"), StepAction)); return true; }
+		if (StepElapsed > 12.0) { Test->AddError(FString::Printf(TEXT("[2B4 Step %d] Timeout waiting for level actors"), StepAction)); return true; }
 		return false;
 	}
 	if (RunSub->IsTutorialModalActive()) { RunSub->DismissActiveTutorial(); }
@@ -1430,6 +1464,8 @@ bool FVerifySprint2B4CampaignCommand::Update()
 			Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
 			Char->Jump();
 			WaitTicks = 0;
+			SimWaitSec = 0.0;
+			WaitStartSec = FPlatformTime::Seconds();
 			Phase = 1;
 			return false;
 		}
@@ -1437,9 +1473,10 @@ bool FVerifySprint2B4CampaignCommand::Update()
 		if (Phase == 1)
 		{
 			++WaitTicks;
+			SimWaitSec += FMath::Clamp(World->GetDeltaSeconds(), 0.001f, 0.1f);
 			Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
 			Test->TestTrue(TEXT("[2B4 L06] StoneStep alone cannot reach Z=300 ExitTerrace"), Char->GetActorLocation().Z < 350.0f);
-			if (WaitTicks < 60) { return false; }
+			if (SimWaitSec < 1.0) { return false; }
 
 			// Execute Optimized Stack Route (Cost = 0): position Circle left side, push off Workshop edge onto X (-1700)
 			Char->StopJumping();
@@ -1453,6 +1490,8 @@ bool FVerifySprint2B4CampaignCommand::Update()
 			Manip->ReleaseHeldBlock();
 
 			WaitTicks = 0;
+			SimWaitSec = 0.0;
+			WaitStartSec = FPlatformTime::Seconds();
 			Phase = 2;
 			return false;
 		}
@@ -1460,7 +1499,8 @@ bool FVerifySprint2B4CampaignCommand::Update()
 		if (Phase == 2)
 		{
 			++WaitTicks;
-			if (WaitTicks < 80) { return false; } // Wait for gravity drop stack (~100 cm fall)
+			SimWaitSec += FMath::Clamp(World->GetDeltaSeconds(), 0.001f, 0.1f);
+			if (SimWaitSec < 1.4) { return false; } // Wait for gravity drop stack (~100 cm fall)
 
 			APropertyBlock* BaseX = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L06_X_StackBase"));
 			APropertyBlock* RiderC = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L06_C_Rider"));
@@ -1500,6 +1540,7 @@ bool FVerifySprint2B4CampaignCommand::Update()
 			Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
 			bJumped = false;
 			WaitTicks = 0;
+			WaitStartSec = FPlatformTime::Seconds();
 			Phase = 3;
 			return false;
 		}
@@ -1507,8 +1548,11 @@ bool FVerifySprint2B4CampaignCommand::Update()
 		if (Phase == 3)
 		{
 			++WaitTicks;
-			Char->AddMovementInput(FVector(-1.0f, 0.0f, 0.0f), 1.0f);
-			if (!bJumped && Char->GetActorLocation().X <= -485.0f)
+			if (!bJumped || Char->GetActorLocation().X > -735.0f)
+			{
+				Char->AddMovementInput(FVector(-1.0f, 0.0f, 0.0f), 1.0f);
+			}
+			if (!bJumped && Char->GetActorLocation().X <= -480.0f && Char->GetCharacterMovement()->IsMovingOnGround())
 			{
 				Char->Jump();
 				bJumped = true;
@@ -1522,10 +1566,11 @@ bool FVerifySprint2B4CampaignCommand::Update()
 				Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
 				bJumped = false;
 				WaitTicks = 0;
+				WaitStartSec = FPlatformTime::Seconds();
 				Phase = 4;
 				return false;
 			}
-			if (WaitTicks > 180)
+			if ((FPlatformTime::Seconds() - WaitStartSec) > 8.0)
 			{
 				Test->AddError(FString::Printf(TEXT("[2B4 L06] Timeout jumping StoneStep -> Stack (Pos=%.1f, %.1f)"), Char->GetActorLocation().X, Char->GetActorLocation().Z));
 				return true;
@@ -1549,10 +1594,11 @@ bool FVerifySprint2B4CampaignCommand::Update()
 				// Retry in-place and run L06 Direct Route (Cost = 2 -> Exit 6 pts -> L_Level07)!
 				Test->TestTrue(TEXT("[2B4 L06] Retry restores room before Direct route"), RunSub->RequestRetryCurrentRoom());
 				WaitTicks = 0;
+				WaitStartSec = FPlatformTime::Seconds();
 				Phase = 5;
 				return false;
 			}
-			if (WaitTicks > 180)
+			if ((FPlatformTime::Seconds() - WaitStartSec) > 8.0)
 			{
 				Test->AddError(FString::Printf(TEXT("[2B4 L06] Timeout jumping Stack -> ExitTerrace (Pos=%.1f, %.1f)"), Char->GetActorLocation().X, Char->GetActorLocation().Z));
 				return true;
@@ -1601,7 +1647,7 @@ bool FVerifySprint2B4CampaignCommand::Update()
 		{
 			if (Char->IsTraversingWallStairwell())
 			{
-				if (TicksInStep > 2400) { Test->AddError(TEXT("[2B4 L06 Direct] Timeout climbing Direct stairwell")); return true; }
+				if (StepElapsed > 25.0) { Test->AddError(TEXT("[2B4 L06 Direct] Timeout climbing Direct stairwell")); return true; }
 				return false;
 			}
 			if (LevelName == TEXT("L_Level07"))
@@ -1609,7 +1655,7 @@ bool FVerifySprint2B4CampaignCommand::Update()
 				return true;
 			}
 			Char->AddMovementInput(FVector(-1.0f, 0.0f, 0.0f), 1.0f);
-			if (TicksInStep > 3000)
+			if (StepElapsed > 35.0)
 			{
 				Test->AddError(FString::Printf(TEXT("[2B4 L06 Direct] Timeout reaching L06_Exit (Pos=%.1f, %.1f)"), Char->GetActorLocation().X, Char->GetActorLocation().Z));
 				return true;
@@ -1623,7 +1669,7 @@ bool FVerifySprint2B4CampaignCommand::Update()
 	{
 		if (LevelName != TEXT("L_Level07") && Phase == 0)
 		{
-			if (TicksInStep > 180) { Test->AddError(FString::Printf(TEXT("[2B4 L07] Expected L_Level07, got %s"), *LevelName)); return true; }
+			if (StepElapsed > 15.0) { Test->AddError(FString::Printf(TEXT("[2B4 L07] Expected L_Level07, got %s"), *LevelName)); return true; }
 			return false;
 		}
 
@@ -1635,7 +1681,8 @@ bool FVerifySprint2B4CampaignCommand::Update()
 			Test->TestEqual(TEXT("[2B4 L07] Inherited Circle == Green"), RunSub->GetGroupProperty(EPuzzleGroup::Circle), EPuzzleProperty::Green);
 
 			++WaitTicks;
-			if (WaitTicks < 25) { return false; } // Verify initial Green bridge stays supported on shoulders cleanly
+			SimWaitSec += FMath::Clamp(World->GetDeltaSeconds(), 0.001f, 0.1f);
+			if (SimWaitSec < 0.45) { return false; } // Verify initial Green bridge stays supported on shoulders cleanly
 
 			APropertyBlock* XBridge = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L07_X_02"));
 			APropertyBlock* XBarrier = JamCampaignTestHelpers::FindBlockById(RoomMgr, TEXT("L07_X_01"));
@@ -1693,6 +1740,7 @@ bool FVerifySprint2B4CampaignCommand::Update()
 			Char->GetCharacterMovement()->FindFloor(Char->GetActorLocation(), Char->GetCharacterMovement()->CurrentFloor, false);
 			bJumped = false;
 			WaitTicks = 0;
+			WaitStartSec = FPlatformTime::Seconds();
 			Phase = 1;
 			return false;
 		}
@@ -1711,10 +1759,11 @@ bool FVerifySprint2B4CampaignCommand::Update()
 				Char->SetActorLocation(FVector(-200.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
 				Test->TestTrue(TEXT("[2B4 L07 Direct] Enter StairB [W]"), Char->TryEnterWallStairwell(true));
 				WaitTicks = 0;
+				WaitStartSec = FPlatformTime::Seconds();
 				Phase = 2;
 				return false;
 			}
-			if (WaitTicks > 180)
+			if ((FPlatformTime::Seconds() - WaitStartSec) > 8.0)
 			{
 				Test->AddError(FString::Printf(TEXT("[2B4 L07 Direct] Timeout jumping over C_02 under bridge (Pos=%.1f, %.1f)"), Char->GetActorLocation().X, Char->GetActorLocation().Z));
 				return true;
@@ -1726,7 +1775,7 @@ bool FVerifySprint2B4CampaignCommand::Update()
 		{
 			if (Char->IsTraversingWallStairwell())
 			{
-				if (TicksInStep > 1600) { Test->AddError(TEXT("[2B4 L07 Direct] Timeout climbing StairB")); return true; }
+				if (StepElapsed > 25.0) { Test->AddError(TEXT("[2B4 L07 Direct] Timeout climbing StairB")); return true; }
 				return false;
 			}
 			Test->TestTrue(TEXT("[2B4 L07 Direct] Emerged on UpperRight Z=440 (Z >= 510)"), Char->GetActorLocation().Z >= 510.0f);
@@ -1775,7 +1824,7 @@ bool FVerifySprint2B4CampaignCommand::Update()
 		{
 			if (Char->IsTraversingWallStairwell())
 			{
-				if (TicksInStep > 1600) { Test->AddError(TEXT("[2B4 L07 Optimized] Timeout climbing StairA")); return true; }
+				if (StepElapsed > 30.0) { Test->AddError(TEXT("[2B4 L07 Optimized] Timeout climbing StairA")); return true; }
 				return false;
 			}
 			Test->TestTrue(TEXT("[2B4 L07 Optimized] Emerged on UpperLeft Z=440 (Z >= 510)"), Char->GetActorLocation().Z >= 510.0f);
@@ -1797,7 +1846,7 @@ bool FVerifySprint2B4CampaignCommand::Update()
 			}
 			Char->AddMovementInput(FVector(1.0f, 0.0f, 0.0f), 1.0f);
 			Test->TestTrue(TEXT("[2B4 L07 Final] Supported crossing locked Blue XBridge (Z >= 515)"), Char->GetActorLocation().Z >= 515.0f);
-			if (TicksInStep > 2600)
+			if (StepElapsed > 40.0)
 			{
 				Test->AddError(FString::Printf(TEXT("[2B4 L07 Final] Timeout crossing Blue XBridge to L07_Exit (Pos=%.1f, %.1f)"),
 					Char->GetActorLocation().X, Char->GetActorLocation().Z));

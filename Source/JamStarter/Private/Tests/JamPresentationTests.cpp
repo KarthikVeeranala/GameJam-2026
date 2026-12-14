@@ -488,6 +488,8 @@ public:
 				}
 				const FVector Loc = Char->GetActorLocation();
 				DrawDebugCapsule(World, Loc, 90.0f, 42.0f, FQuat::Identity, FColor::Cyan, false, 0.25f, 1, 2.0f);
+				Manip->SelectProperty(EPuzzleProperty::Blue);
+				Manip->UpdateTargetingFromWorldRay(FVector(-560.0f, 1000.0f, 40.0f), FVector(0.0f, -1.0f, 0.0f));
 				if (StageTicks < 10)
 				{
 					return false;
@@ -518,17 +520,20 @@ public:
 				}
 				Manip->SelectProperty(EPuzzleProperty::Blue);
 				Manip->UpdateTargetingFromWorldRay(FVector(-560.0f, 1000.0f, 40.0f), FVector(0.0f, -1.0f, 0.0f));
-				if (StageTicks < 10)
+				if (StageTicks < 10 || (Char->GetActorLocation().X < -760.0f && StageTicks < 45))
 				{
 					return false;
 				}
-				if (StageTicks == 10)
+				if (StageTicks == 10 || (Char->GetActorLocation().X >= -760.0f && WaitTicks == 0))
 				{
-					Test->TestTrue(TEXT("[StageB] Hand-origin Blue laser active on target"), WorldPres->HasActiveHandLaser());
-					const FVector SocketLoc = Char->GetMesh()->GetSocketLocation(TEXT("LaserSocket_R"));
-					Test->TestTrue(TEXT("[StageB] Laser starts within 2 cm of LaserSocket_R"), FVector::Dist(WorldPres->GetLastVisualLaserStart(), SocketLoc) < 2.0f);
-					Test->TestTrue(TEXT("[StageA] Walking right preserves -90 deg facing even while aiming"),
-						FMath::IsNearlyEqual(Char->GetMesh()->GetRelativeRotation().Yaw, -90.0f, 8.0f));
+					if (WaitTicks == 0)
+					{
+						Test->TestTrue(TEXT("[StageB] Hand-origin Blue laser active on target"), WorldPres->HasActiveHandLaser());
+						const FVector SocketLoc = Char->GetMesh()->GetSocketLocation(TEXT("LaserSocket_R"));
+						Test->TestTrue(TEXT("[StageB] Laser starts within 2 cm of LaserSocket_R"), FVector::Dist(WorldPres->GetLastVisualLaserStart(), SocketLoc) < 2.0f);
+						Test->TestTrue(TEXT("[StageA] Walking right preserves -90 deg facing even while aiming"),
+							FMath::IsNearlyEqual(Char->GetMesh()->GetRelativeRotation().Yaw, -90.0f, 8.0f));
+					}
 				}
 				if (CaptureFrameFast(World, TEXT("stage_ab/ab_02_walk_right_laser_blue.png")))
 				{
@@ -962,8 +967,12 @@ public:
 	{
 		if (UGameplayStatics::GetCurrentLevelName(World, true) != ExpectedName)
 		{
+			if (StageWaitStartSec < 0.0)
+			{
+				StageWaitStartSec = FPlatformTime::Seconds();
+			}
 			++StageWaitTicks;
-			if (StageWaitTicks > 360)
+			if ((FPlatformTime::Seconds() - StageWaitStartSec) > 20.0)
 			{
 				Test->AddError(FString::Printf(TEXT("[StageF Step %d] Timed out waiting for %s (cur=%s)"),
 					Step, *ExpectedName, *UGameplayStatics::GetCurrentLevelName(World, true)));
@@ -973,6 +982,7 @@ public:
 			return false;
 		}
 		StageWaitTicks = 0;
+		StageWaitStartSec = -1.0;
 		return true;
 	}
 
@@ -990,9 +1000,19 @@ public:
 
 	virtual bool Update() override
 	{
+		const double NowSec = FPlatformTime::Seconds();
+		if (GlobalWaitStartSec < 0.0)
+		{
+			GlobalWaitStartSec = NowSec;
+		}
 		UWorld* World = JamPresentationTestHelpers::FindGameOrPIEWorld();
 		if (!World || Step >= 999)
 		{
+			if (!World && (NowSec - GlobalWaitStartSec) > 25.0)
+			{
+				Test->AddError(TEXT("[StageF] Timed out waiting for Game/PIE World"));
+				return true;
+			}
 			return Step >= 999;
 		}
 
@@ -1001,6 +1021,11 @@ public:
 		UJamPresentationSubsystem* Pres = GI ? GI->GetSubsystem<UJamPresentationSubsystem>() : nullptr;
 		if (!RunSub || !Pres)
 		{
+			if ((NowSec - GlobalWaitStartSec) > 25.0)
+			{
+				Test->AddError(TEXT("[StageF] Timed out waiting for RunSub/Pres"));
+				return true;
+			}
 			return false;
 		}
 		if (UJamCinematicSubsystem* Cine = GI->GetSubsystem<UJamCinematicSubsystem>())
@@ -1018,7 +1043,19 @@ public:
 			if (!WaitForLevel(World, TEXT("L_MainMenu"))) return Step >= 999;
 			AJamMainMenuPlayerController* PC = Cast<AJamMainMenuPlayerController>(UGameplayStatics::GetPlayerController(World, 0));
 			UJamMainMenuWidget* MenuW = PC ? Cast<UJamMainMenuWidget>(PC->GetMainMenuWidget()) : nullptr;
-			if (!PC || !MenuW) return false;
+			if (!PC || !MenuW)
+			{
+				if (Step0WaitStartSec < 0.0)
+				{
+					Step0WaitStartSec = NowSec;
+				}
+				if ((NowSec - Step0WaitStartSec) > 20.0)
+				{
+					Test->AddError(FString::Printf(TEXT("[StageF Step 0] Timed out waiting for MainMenuWidget (PC=%d MenuW=%d)"), PC ? 1 : 0, MenuW ? 1 : 0));
+					return true;
+				}
+				return false;
+			}
 
 			if (SubStep == 0)
 			{
@@ -1608,6 +1645,9 @@ private:
 	int32 ActionTicks = 0;
 	int32 CaptureTicks = 0;
 	int32 StageWaitTicks = 0;
+	double GlobalWaitStartSec = -1.0;
+	double StageWaitStartSec = -1.0;
+	double Step0WaitStartSec = -1.0;
 	FVector SafeStartLoc_L01 = FVector::ZeroVector;
 };
 
