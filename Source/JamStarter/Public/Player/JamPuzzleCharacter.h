@@ -196,6 +196,7 @@ private:
 	void HandleWallStairwellDown();
 	void UpdateWallStairwellTraversal(float DeltaSeconds);
 	void FinishWallStairwellTraversal();
+	bool FindSafeStairwellCarriedPlacement(const AWallStairwellActor* Stairwell, const APropertyBlock* Carried, const FVector& DestPlayerPos, float BlockOffsetX, float BlockOffsetZ, FVector& OutChosenLoc) const;
 	void QueueRobotSyllable(float DelaySeconds, float PitchMultiplier, float VolumeMultiplier, bool bUseCuriousVoice = false);
 	void UpdateRobotChatter(float DeltaSeconds);
 

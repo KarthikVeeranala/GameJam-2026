@@ -7,6 +7,7 @@
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/JamPuzzleCharacter.h"
+#include "Player/JamPuzzlePlayerController.h"
 #include "Player/ManipulationComponent.h"
 #include "Cinematics/JamCinematicSubsystem.h"
 #include "World/RoomManager.h"
@@ -383,7 +384,15 @@ void ARoomCameraActor::SetMechanismRevealLockOnPlayer(bool bLocked)
 		{
 			if (bLocked)
 			{
+				const bool hadOverview = Manip->HasManipulationLockReason(EManipulationLockReason::CameraOverview);
 				Manip->SetManipulationLockReason(EManipulationLockReason::CameraOverview, false);
+				if (hadOverview)
+				{
+					if (AJamPuzzlePlayerController* PC = Cast<AJamPuzzlePlayerController>(JamChar->GetController()))
+					{
+						PC->OnCameraOverviewChanged.Broadcast(false);
+					}
+				}
 			}
 			Manip->SetManipulationLockReason(EManipulationLockReason::MechanismReveal, bLocked);
 		}

@@ -52,6 +52,12 @@ void UJamPresentationWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 
 void UJamPresentationWorldSubsystem::Deinitialize()
 {
+	if (UJamRunSubsystem* RunSub = BoundRunSub.Get())
+	{
+		RunSub->OnManipulationCommitted.RemoveDynamic(this, &UJamPresentationWorldSubsystem::HandleManipulationCommitted);
+	}
+	BoundRunSub.Reset();
+
 	for (const TWeakObjectPtr<APropertyBlock>& BlockPtr : BoundBlocks)
 	{
 		if (APropertyBlock* Block = BlockPtr.Get())
@@ -239,6 +245,7 @@ void UJamPresentationWorldSubsystem::BindWorldGameplayActors(UWorld& World)
 	{
 		if (UJamRunSubsystem* RunSub = GI->GetSubsystem<UJamRunSubsystem>())
 		{
+			BoundRunSub = RunSub;
 			RunSub->OnManipulationCommitted.AddUniqueDynamic(this, &UJamPresentationWorldSubsystem::HandleManipulationCommitted);
 		}
 	}

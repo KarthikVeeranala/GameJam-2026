@@ -952,4 +952,278 @@ bool FJamD8MechanismRevealAndDoorHighlightTest::RunTest(const FString& Parameter
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamReleasePhaseAGateZeroEnergyHistoryTest,
+	"JamStarter.ReleaseV110.PhaseA_GateRetryZeroEnergyAndHistory",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamReleasePhaseAGateZeroEnergyHistoryTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper WorldWrapper;
+	TestTrue(TEXT("CreateTestWorld"), WorldWrapper.CreateTestWorld(EWorldType::Game));
+	UWorld* World = WorldWrapper.GetTestWorld();
+	UJamRunSubsystem* RunSub = World ? World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (!World || !RunSub) { return false; }
+
+	// Setup 3-chamber campaign for P0-3 backtrack & history verification
+	TArray<FRoomCampaignEntry> Campaign;
+	for (int32 i = 0; i < 3; ++i)
+	{
+		FRoomCampaignEntry E;
+		E.MapName = FName(*FString::Printf(TEXT("Untitled_%d"), i));
+		E.RoomId = FName(*FString::Printf(TEXT("R%d"), i));
+		E.AllowedPropertiesMask = JamPuzzleUtils::AllPropertiesMask;
+		E.CompletionRewardPoints = 1;
+		Campaign.Add(E);
+	}
+	RunSub->ConfigureCampaignRooms(Campaign);
+	RunSub->ResetRunState();
+
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(200.0f, 0.0f, -20.0f), FVector(1200.0f, 160.0f, 20.0f));
+	ARoomManager* RoomMgr = World->SpawnActor<ARoomManager>(ARoomManager::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+
+	APuzzlePressurePlate* HoldPlate = Jam1DTestHelpers::SpawnPlate(World, FVector(120.0f, 0.0f, 0.0f), TEXT("P_GateHold"), EPressurePlateMode::Hold);
+	APuzzlePressurePlate* LatchPlate = Jam1DTestHelpers::SpawnPlate(World, FVector(-200.0f, 0.0f, 0.0f), TEXT("P_InstantLatch"), EPressurePlateMode::Latch);
+
+	// Smooth gate (OpenCloseSpeed = 240) + Instant gate (OpenCloseSpeed = 0)
+	AMechanicalGateActor* SmoothGate = World->SpawnActor<AMechanicalGateActor>(AMechanicalGateActor::StaticClass(), FVector(300.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	SmoothGate->ConfigureGateForTest(TEXT("Mech_SmoothGate"), FVector(40.0f, 120.0f, 200.0f), 220.0f, 240.0f);
+	SmoothGate->GetMechanismReceiver()->ConfigureInputsForTest(TEXT("Mech_SmoothGate"), EMechanismConditionMode::AnyActive, { HoldPlate });
+
+	AMechanicalGateActor* InstantGate = World->SpawnActor<AMechanicalGateActor>(AMechanicalGateActor::StaticClass(), FVector(650.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	InstantGate->ConfigureGateForTest(TEXT("Mech_InstantGate"), FVector(40.0f, 120.0f, 200.0f), 220.0f, 0.0f);
+	InstantGate->GetMechanismReceiver()->ConfigureInputsForTest(TEXT("Mech_InstantGate"), EMechanismConditionMode::AnyActive, { LatchPlate });
+
+	APropertyBlock* BeyondGateBlock = Jam1DTestHelpers::SpawnBlock(World, FVector(460.0f, 0.0f, 50.0f), EPuzzleGroup::Triangle, TEXT("PA_Beyond"));
+	APropertyBlock* HoldCube = Jam1DTestHelpers::SpawnBlock(World, FVector(120.0f, 0.0f, 50.0f), EPuzzleGroup::X, TEXT("PA_CubeX"));
+
+	AJamPuzzlePlayerController* PC = World->SpawnActor<AJamPuzzlePlayerController>(AJamPuzzlePlayerController::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	AJamPuzzleCharacter* Char = World->SpawnActor<AJamPuzzleCharacter>(AJamPuzzleCharacter::StaticClass(), FVector(0.0f, 0.0f, 92.0f), FRotator::ZeroRotator);
+	PC->Possess(Char);
+
+	TestTrue(TEXT("BeginPlayInTestWorld"), WorldWrapper.BeginPlayInTestWorld());
+	UManipulationComponent* Manip = Char->GetManipulationComponent();
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+
+	// 1) Closed gates must block laser targeting & visibility trace before retry
+	Manip->SelectProperty(EPuzzleProperty::Blue);
+	Jam1DTestHelpers::AimAtLocation(Manip, BeyondGateBlock->GetActorLocation());
+	TestFalse(TEXT("Closed SmoothGate blocks laser targeting to BeyondGateBlock"), Manip->HasValidDirectTarget());
+
+	auto DoesRayHitGate = [&](const AMechanicalGateActor* GateActor, float GateX)
+	{
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(TestGateRay), false, Char);
+		World->LineTraceSingleByChannel(Hit, FVector(GateX - 80.0f, 0.0f, 90.0f), FVector(GateX + 80.0f, 0.0f, 90.0f), ECC_Visibility, Params);
+		return Hit.bBlockingHit && Hit.GetActor() == GateActor;
+	};
+	TestTrue(TEXT("SmoothGate leaf blocks visibility trace when closed"), DoesRayHitGate(SmoothGate, 300.0f));
+	TestTrue(TEXT("InstantGate leaf blocks visibility trace when closed"), DoesRayHitGate(InstantGate, 650.0f));
+
+	// 2) InstantGate opens synchronously -> NoCollision immediately; Retry closes SmoothGate & restores collision immediately!
+	Char->SetActorLocation(FVector(-200.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestEqual(TEXT("InstantGate opened"), InstantGate->GetGateState(), EMechanismGateState::Open);
+	TestFalse(TEXT("InstantGate leaf NoCollision when open"), DoesRayHitGate(InstantGate, 650.0f));
+
+	Char->SetActorLocation(FVector(0.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	TestTrue(TEXT("Turn X -> Green to open SmoothGate"), RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Green));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 1.1f);
+	TestEqual(TEXT("SmoothGate opened"), SmoothGate->GetGateState(), EMechanismGateState::Open);
+	TestFalse(TEXT("SmoothGate leaf NoCollision when open"), DoesRayHitGate(SmoothGate, 300.0f));
+
+	// Trigger Retry! P0-1 requires BOTH closed state AND restored leaf collision immediately after Retry!
+	TestTrue(TEXT("RetryCurrentRoom succeeds"), RunSub->RequestRetryCurrentRoom());
+	TestEqual(TEXT("SmoothGate state restored Closed on Retry"), SmoothGate->GetGateState(), EMechanismGateState::Closed);
+	TestTrue(TEXT("SmoothGate leaf collision restored immediately on Retry (blocks ray)"), DoesRayHitGate(SmoothGate, 300.0f));
+	TestEqual(TEXT("InstantGate state restored Closed on Retry"), InstantGate->GetGateState(), EMechanismGateState::Closed);
+	TestTrue(TEXT("InstantGate leaf collision restored immediately on Retry (blocks ray)"), DoesRayHitGate(InstantGate, 650.0f));
+
+	// Also test ClosingBlocked obstruction smooth retraction + Retry while obstructed
+	RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Green);
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 1.1f);
+	TestEqual(TEXT("SmoothGate open again"), SmoothGate->GetGateState(), EMechanismGateState::Open);
+	Char->SetActorLocation(FVector(300.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Blue); // release HoldPlate while player stands inside gate
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestEqual(TEXT("SmoothGate enters ClosingBlocked when player stands inside"), SmoothGate->GetGateState(), EMechanismGateState::ClosingBlocked);
+	TestFalse(TEXT("ClosingBlocked keeps doorway NoCollision"), DoesRayHitGate(SmoothGate, 300.0f));
+	TestTrue(TEXT("Retry while obstructed recovers cleanly"), RunSub->RequestRetryCurrentRoom());
+	TestEqual(TEXT("SmoothGate closed after obstructed Retry"), SmoothGate->GetGateState(), EMechanismGateState::Closed);
+	TestTrue(TEXT("SmoothGate collision restored after obstructed Retry"), DoesRayHitGate(SmoothGate, 300.0f));
+
+	// 3) P0-2 Zero Resonance Energy: non-failing rejection, no-op check, Red break / Green move allowed, Retry restores points!
+	Char->SetActorLocation(FVector(15.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Manip->SelectProperty(EPuzzleProperty::Green);
+	Jam1DTestHelpers::AimAtLocation(Manip, HoldCube->GetActorLocation());
+	TestTrue(TEXT("Transform X -> Green spends 1 pt"), Manip->ConfirmManipulation());
+	RunSub->DebugSetManipulationPoints(0);
+
+	// No-op transform at 0 pts stays SameProperty
+	TestFalse(TEXT("SameProperty transform rejected free at 0 pts"), Manip->ConfirmManipulation());
+	TestFalse(TEXT("Room stays active after no-op at 0 pts"), RunSub->IsRoomFailed());
+
+	// Unaffordable transform at 0 pts rejects cleanly WITHOUT failing chamber!
+	Manip->SelectProperty(EPuzzleProperty::Red);
+	TestFalse(TEXT("Unaffordable X -> Red rejected at 0 pts"), Manip->ConfirmManipulation());
+	TestEqual(TEXT("Balance unchanged at 0 pts"), RunSub->GetManipulationPoints(), 0);
+	TestFalse(TEXT("Zero-energy unaffordable click NEVER fails room"), RunSub->IsRoomFailed());
+	TestEqual(TEXT("HoldCube remains Green at 0 pts"), HoldCube->GetCurrentProperty(), EPuzzleProperty::Green);
+	TestTrue(TEXT("Player can still grab Green HoldCube at 0 pts"), Manip->Interact());
+	TestTrue(TEXT("Player still holds Green block at 0 pts"), Manip->IsHoldingBlock());
+	Manip->ReleaseHeldBlock();
+
+	TestTrue(TEXT("Retry restores entry energy (10 pts)"), RunSub->RequestRetryCurrentRoom());
+	TestEqual(TEXT("Restored 10 pts"), RunSub->GetManipulationPoints(), 10);
+
+	// 4) P0-3 ReturnToPreviousRoom clears completion/failure flags & invalidates stale future history
+	RunSub->ResetRunState();
+	RunSub->NotifyRoomEntered(RoomMgr, TEXT("Untitled_0"), TEXT("R0"), FText::FromString(TEXT("Room 0"))); // Room 0: 10 pts
+	TestTrue(TEXT("Room 0: X -> Blue (9 pts)"), RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Blue));
+	TestTrue(TEXT("Complete Room 0 (+1 -> 10 pts)"), RunSub->TriggerRoomCompletion(nullptr, NAME_None, 1));
+	RunSub->NotifyRoomEntered(RoomMgr, TEXT("Untitled_1"), TEXT("R1"), FText::FromString(TEXT("Room 1"))); // Room 1 first visit: 10 pts, (B, N, N)
+	TestTrue(TEXT("Room 1: spend 2 pts (T->Red, T->Green => 8 pts)"),
+		RunSub->TryChangeGroupProperty(EPuzzleGroup::Triangle, EPuzzleProperty::Red) &&
+		RunSub->TryChangeGroupProperty(EPuzzleGroup::Triangle, EPuzzleProperty::Green));
+	TestTrue(TEXT("Complete Room 1 (+1 -> 9 pts)"), RunSub->TriggerRoomCompletion(nullptr, NAME_None, 1));
+	RunSub->NotifyRoomEntered(RoomMgr, TEXT("Untitled_2"), TEXT("R2"), FText::FromString(TEXT("Room 2"))); // Room 2 first visit stored: 9 pts, (B, G, N)
+	TestEqual(TEXT("Room 2 first entry has 9 pts"), RunSub->GetManipulationPoints(), 9);
+
+	// Backtrack from Room 2 -> Room 1, verify flags cleared, solve Room 1 spending only 1 pt (+1 reward = 10 pts!)
+	TestTrue(TEXT("RequestReturnToPreviousRoom from R2 -> R1"), RunSub->RequestReturnToPreviousRoom());
+	TestEqual(TEXT("Back in Room 1"), RunSub->GetCurrentRoomIndex(), 1);
+	TestEqual(TEXT("Room 1 entry restored 10 pts"), RunSub->GetManipulationPoints(), 10);
+	TestFalse(TEXT("Room 1 not completed after backtrack"), RunSub->IsRoomCompleted());
+	TestFalse(TEXT("Room 1 not failed after backtrack"), RunSub->IsRoomFailed());
+	RunSub->NotifyRoomEntered(RoomMgr, TEXT("Untitled_1"), TEXT("R1"), FText::FromString(TEXT("Room 1")));
+	TestTrue(TEXT("Room 1 revisit: spend 1 pt T->Blue (9 pts)"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Triangle, EPuzzleProperty::Blue));
+	TestTrue(TEXT("Complete Room 1 again (+1 -> 10 pts)"), RunSub->TriggerRoomCompletion(nullptr, NAME_None, 1));
+
+	// Re-enter Room 2 -> must overwrite stale 9pt/(B,G,N) snapshot with 10pt/(B,B,N)!
+	RunSub->NotifyRoomEntered(RoomMgr, TEXT("Untitled_2"), TEXT("R2"), FText::FromString(TEXT("Room 2")));
+	TestEqual(TEXT("Room 2 revisit entry updated to 10 pts"), RunSub->GetManipulationPoints(), 10);
+	TestEqual(TEXT("Room 2 Triangle updated to Blue"), RunSub->GetGroupProperty(EPuzzleGroup::Triangle), EPuzzleProperty::Blue);
+	// Now Retry/Backtrack to Room 2 after advancing to index 2 -> must stay 10 pts & Blue (not stale 9 pts & Green!)
+	TestTrue(TEXT("Retry Room 2 keeps updated 10pt/(B,B,N) snapshot"), RunSub->RequestRetryCurrentRoom());
+	TestEqual(TEXT("Room 2 Retry retains 10 pts"), RunSub->GetManipulationPoints(), 10);
+	TestEqual(TEXT("Room 2 Retry retains Triangle=Blue"), RunSub->GetGroupProperty(EPuzzleGroup::Triangle), EPuzzleProperty::Blue);
+
+	WorldWrapper.EndPlayInTestWorld();
+	WorldWrapper.DestroyTestWorld(true);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FJamReleasePhaseAGreenStairwellSafetyTest,
+	"JamStarter.ReleaseV110.PhaseA_GreenStairwellSafetySupportAndHitch",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJamReleasePhaseAGreenStairwellSafetyTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper WorldWrapper;
+	TestTrue(TEXT("CreateTestWorld"), WorldWrapper.CreateTestWorld(EWorldType::Game));
+	UWorld* World = WorldWrapper.GetTestWorld();
+	UJamRunSubsystem* RunSub = World ? World->GetGameInstance()->GetSubsystem<UJamRunSubsystem>() : nullptr;
+	if (!World || !RunSub) { return false; }
+
+	RunSub->ResetCampaignRoomsToDefault();
+	RunSub->ResetRunState();
+
+	// Lower floor (-900..+500, Z=0) & Upper terrace (-450..+500, Z=300)
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(-200.0f, 0.0f, -20.0f), FVector(700.0f, 160.0f, 20.0f));
+	Jam1DTestHelpers::SpawnPermFloor(World, FVector(25.0f, 0.0f, 280.0f), FVector(475.0f, 160.0f, 20.0f));
+	World->SpawnActor<ARoomManager>(ARoomManager::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+
+	AWallStairwellActor* Stairwell = World->SpawnActor<AWallStairwellActor>(AWallStairwellActor::StaticClass(), FVector(0.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	Stairwell->TopExitLocalOffset = FVector(0.0f, 0.0f, 300.0f);
+
+	// Block BOTH sides of the upper doorway using other blocks so carrying CubeX up has no safe exit spot initially!
+	APropertyBlock* UpperLeftObst = Jam1DTestHelpers::SpawnBlock(World, FVector(-95.0f, 0.0f, 350.0f), EPuzzleGroup::Triangle, TEXT("PA_ObstL"));
+	APropertyBlock* UpperRightObst = Jam1DTestHelpers::SpawnBlock(World, FVector(95.0f, 0.0f, 350.0f), EPuzzleGroup::Triangle, TEXT("PA_ObstR"));
+	APropertyBlock* LowerGreenX = Jam1DTestHelpers::SpawnBlock(World, FVector(95.0f, 0.0f, 50.0f), EPuzzleGroup::X, TEXT("PA_GreenX"));
+	APropertyBlock* BlueWallStop = Jam1DTestHelpers::SpawnBlock(World, FVector(340.0f, 0.0f, 50.0f), EPuzzleGroup::Circle, TEXT("PA_BlueStop"));
+
+	AJamPuzzlePlayerController* PC = World->SpawnActor<AJamPuzzlePlayerController>(AJamPuzzlePlayerController::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	AJamPuzzleCharacter* Char = World->SpawnActor<AJamPuzzleCharacter>(AJamPuzzleCharacter::StaticClass(), FVector(0.0f, 0.0f, 92.0f), FRotator::ZeroRotator);
+	Char->GetCharacterMovement()->bRunPhysicsWithNoController = true;
+	PC->Possess(Char);
+
+	TestTrue(TEXT("BeginPlayInTestWorld"), WorldWrapper.BeginPlayInTestWorld());
+	UManipulationComponent* Manip = Char->GetManipulationComponent();
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.08f);
+
+	TestTrue(TEXT("X -> Green"), RunSub->TryChangeGroupProperty(EPuzzleGroup::X, EPuzzleProperty::Green));
+	TestTrue(TEXT("Triangle -> Blue"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Triangle, EPuzzleProperty::Blue));
+	TestTrue(TEXT("Circle -> Blue"), RunSub->TryChangeGroupProperty(EPuzzleGroup::Circle, EPuzzleProperty::Blue));
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+
+	// 1) Hitch resilience: Grab LowerGreenX & simulate large 0.45s frame hitch pushing toward BlueWallStop -> bounded substeps advance safely without clipping!
+	TestTrue(TEXT("Grab LowerGreenX"), Manip->Interact());
+	TestTrue(TEXT("Hitch push (dt=0.45s) moves cleanly"), Manip->MoveAttachedBlockAndPlayerHorizontally(1.0f, 0.45f));
+	TestTrue(TEXT("LowerGreenX stopped before BlueWallStop without overlap"), LowerGreenX->GetActorLocation().X <= 240.5f);
+
+	// Pull back to doorway X=0 and test blocked stairwell destination rejection!
+	Char->SetActorLocation(FVector(0.0f, 0.0f, 92.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	LowerGreenX->SetActorLocation(FVector(96.0f, 0.0f, 50.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestFalse(TEXT("Stairwell entry rejected when both exit doorway sides blocked"), Char->TryEnterWallStairwell(true));
+	TestFalse(TEXT("Not traversing after obstructed stairwell rejection"), Char->IsTraversingWallStairwell());
+	TestTrue(TEXT("LowerGreenX still held outside doorway"), Manip->IsHoldingBlock());
+
+	// 2) Clear left exit obstacle -> stairwell entry succeeds and places LowerGreenX on left clear side (-96, Z=350)!
+	UpperLeftObst->DestroyInstance();
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("Stairwell entry succeeds once one exit side clears"), Char->TryEnterWallStairwell(true));
+	for (int32 i = 0; i < 80 && Char->IsTraversingWallStairwell(); ++i)
+	{
+		WorldWrapper.TickTestWorld(0.05f);
+	}
+	TestFalse(TEXT("Finished stairwell climb"), Char->IsTraversingWallStairwell());
+	TestTrue(TEXT("Carried Green block placed cleanly on clear upper left side (X < -50, Z > 320)"),
+		LowerGreenX->GetActorLocation().X < -50.0f && LowerGreenX->GetActorLocation().Z > 320.0f);
+	TestTrue(TEXT("Carried Green block does not overlap UpperRightObst"), LowerGreenX->GetActorLocation().X < 0.0f && UpperRightObst->IsAlive());
+	Manip->ReleaseHeldBlock();
+
+	// 3) Support loss when Green block wakes gravity under standing character (at X=-650 clear of upper terrace)
+	// Unpossess so headless TestWorld (no LocalPlayer) ticks CharacterMovement gravity via bRunPhysicsWithNoController=true.
+	PC->UnPossess();
+	APropertyBlock* DropSupport = Jam1DTestHelpers::SpawnBlock(World, FVector(-650.0f, 0.0f, 50.0f), EPuzzleGroup::Circle, TEXT("PA_Supp"));
+	DropSupport->ApplyProperty(EPuzzleProperty::Blue);
+	APropertyBlock* GreenRider = Jam1DTestHelpers::SpawnBlock(World, FVector(-650.0f, 0.0f, 150.0f), EPuzzleGroup::X, TEXT("PA_Rider"));
+	GreenRider->ApplyProperty(EPuzzleProperty::Green);
+	Char->SetActorLocation(FVector(-650.0f, 0.0f, 294.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	Char->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	Char->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.25f);
+	TestTrue(FString::Printf(TEXT("Character landed cleanly on GreenRider before support loss (CharZ=%.1f RiderZ=%.1f Mode=%d RiderFall=%d)"),
+		Char->GetActorLocation().Z, GreenRider->GetActorLocation().Z,
+		static_cast<int32>(Char->GetCharacterMovement()->MovementMode), GreenRider->IsFallingUnderGravity() ? 1 : 0),
+		Char->GetCharacterMovement()->IsMovingOnGround());
+	const FString BaseBefore = GetNameSafe(Char->GetMovementBase());
+	DropSupport->DestroyInstance();
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.15f);
+	TestTrue(TEXT("GreenRider started falling after support destroyed"), GreenRider->IsFallingUnderGravity());
+	TestTrue(FString::Printf(TEXT("Standing character lost floor support and began falling (BaseBefore=%s BaseNow=%s Mode=%d CharZ=%.1f RiderZ=%.1f)"),
+		*BaseBefore, *GetNameSafe(Char->GetMovementBase()), static_cast<int32>(Char->GetCharacterMovement()->MovementMode),
+		Char->GetActorLocation().Z, GreenRider->GetActorLocation().Z),
+		Char->GetCharacterMovement()->IsFalling());
+
+	// 4) Red rising-edge overlap then landing on BodyCollider destroys Red block reliably
+	APropertyBlock* RedLandingBlock = Jam1DTestHelpers::SpawnBlock(World, FVector(-820.0f, 0.0f, 50.0f), EPuzzleGroup::Triangle, TEXT("PA_RedLand"));
+	RedLandingBlock->ApplyProperty(EPuzzleProperty::Red);
+	Char->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+	Char->GetCharacterMovement()->Velocity = FVector(0.0f, 0.0f, 180.0f); // enters RedTopTrigger while still rising
+	Char->SetActorLocation(FVector(-820.0f, 0.0f, 191.5f), false, nullptr, ETeleportType::TeleportPhysics);
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.05f);
+	TestTrue(TEXT("RedLandingBlock survives while character rises upward"), RedLandingBlock->IsAlive());
+	Jam1DTestHelpers::StepWorld(WorldWrapper, 0.50f); // apex -> falls & impacts BodyCollider
+	TestFalse(FString::Printf(TEXT("RedLandingBlock destroyed upon landing after rising through trigger (CharZ=%.1f VelZ=%.1f Mode=%d)"),
+		Char->GetActorLocation().Z, Char->GetCharacterMovement()->Velocity.Z, static_cast<int32>(Char->GetCharacterMovement()->MovementMode)),
+		RedLandingBlock->IsAlive());
+
+	WorldWrapper.EndPlayInTestWorld();
+	WorldWrapper.DestroyTestWorld(true);
+	return true;
+}
+
 #endif // WITH_AUTOMATION_TESTS

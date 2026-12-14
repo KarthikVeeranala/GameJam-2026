@@ -451,7 +451,7 @@ namespace JamPuzzleUtils
 		case EManipulationRejectionReason::NonSelectableProperty:
 			return TEXT("Non-Selectable Property");
 		case EManipulationRejectionReason::InsufficientPoints:
-			return TEXT("Insufficient Points");
+			return TEXT("Insufficient Resonance Energy — Move/Break existing blocks or press [R] Retry");
 		case EManipulationRejectionReason::InvalidForAction:
 			return TEXT("Invalid for Action");
 		case EManipulationRejectionReason::AlreadyHolding:

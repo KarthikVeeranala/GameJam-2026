@@ -96,6 +96,7 @@ APropertyBlock::APropertyBlock()
 	BodyCollider->CanCharacterStepUpOn = ECB_No;
 	BodyCollider->SetWalkableSlopeOverride(FWalkableSlopeOverride(WalkableSlope_Unwalkable, 0.0f));
 	BodyCollider->ComponentTags.Add(UJamCharacterMovementComponent::NonBlueBodyTag);
+	BodyCollider->SetNotifyRigidBodyCollision(true);
 	BodyCollider->SetGenerateOverlapEvents(true);
 
 	RedTopTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("RedTopTrigger"));
@@ -156,6 +157,10 @@ void APropertyBlock::BeginPlay()
 	{
 		RedTopTrigger->OnComponentBeginOverlap.AddUniqueDynamic(this, &APropertyBlock::HandleRedTopBeginOverlap);
 	}
+	if (BodyCollider)
+	{
+		BodyCollider->OnComponentHit.AddUniqueDynamic(this, &APropertyBlock::HandleBodyHit);
+	}
 
 	bIsAlive = true;
 	bIsPropertyLocked = false;
@@ -186,6 +191,10 @@ void APropertyBlock::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (RedTopTrigger)
 	{
 		RedTopTrigger->OnComponentBeginOverlap.RemoveDynamic(this, &APropertyBlock::HandleRedTopBeginOverlap);
+	}
+	if (BodyCollider)
+	{
+		BodyCollider->OnComponentHit.RemoveDynamic(this, &APropertyBlock::HandleBodyHit);
 	}
 
 	if (ARoomManager* RoomManager = ARoomManager::FindForWorld(GetWorld()))
@@ -419,13 +428,28 @@ void APropertyBlock::ConfigureLockingForTest(bool bInCanLock, uint8 InAllowedLoc
 
 void APropertyBlock::HandleRedTopBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
+	ACharacter* Character = Cast<ACharacter>(OtherActor);
+	if (!Character || OtherComp != Character->GetRootComponent())
+	{
+		return;
+	}
+	TryDestroyRedFromTopContact(OtherActor);
+}
+
+void APropertyBlock::HandleBodyHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
+{
+	TryDestroyRedFromTopContact(OtherActor);
+}
+
+void APropertyBlock::TryDestroyRedFromTopContact(AActor* OtherActor)
+{
 	if (!bIsAlive || CurrentProperty != EPuzzleProperty::Red)
 	{
 		return;
 	}
 
 	ACharacter* Character = Cast<ACharacter>(OtherActor);
-	if (!Character || OtherComp != Character->GetRootComponent())
+	if (!Character)
 	{
 		return;
 	}
@@ -605,12 +629,18 @@ void APropertyBlock::SetPreviewHighlight(bool bHighlighted, EPuzzleProperty InPr
 
 void APropertyBlock::UpdateCollisionState()
 {
+	const bool bHadTopSupport = TopSupportCollider && TopSupportCollider->GetCollisionEnabled() != ECollisionEnabled::NoCollision;
+
 	if (!bIsAlive || bIsCarriedInWallStairwell)
 	{
 		if (LaserTargetCollider) { LaserTargetCollider->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
 		if (TopSupportCollider) { TopSupportCollider->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
 		if (BodyCollider) { BodyCollider->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
 		if (RedTopTrigger) { RedTopTrigger->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
+		if (bHadTopSupport)
+		{
+			NotifyStandingCharactersOfSupportLoss();
+		}
 		return;
 	}
 
@@ -619,10 +649,16 @@ void APropertyBlock::UpdateCollisionState()
 		LaserTargetCollider->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	}
 
+	bool bNowHasTopSupport = false;
 	if (TopSupportCollider)
 	{
-		const bool bCanSupportTop = (CurrentProperty == EPuzzleProperty::Blue) || (CurrentProperty == EPuzzleProperty::Green && !bIsFallingUnderGravity);
-		TopSupportCollider->SetCollisionEnabled(bCanSupportTop ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+		bNowHasTopSupport = (CurrentProperty == EPuzzleProperty::Blue) || (CurrentProperty == EPuzzleProperty::Green && !bIsFallingUnderGravity);
+		TopSupportCollider->SetCollisionEnabled(bNowHasTopSupport ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+	}
+
+	if (bHadTopSupport && !bNowHasTopSupport)
+	{
+		NotifyStandingCharactersOfSupportLoss();
 	}
 
 	if (BodyCollider)
@@ -1026,6 +1062,11 @@ void APropertyBlock::Tick(float DeltaSeconds)
 			float SideFrac = 1.0f;
 			for (const FHitResult& SH : SideHits)
 			{
+				const UPrimitiveComponent* SHComp = SH.GetComponent();
+				if (SHComp && SHComp->ComponentHasTag(UJamCharacterMovementComponent::NonBlueBodyTag))
+				{
+					continue;
+				}
 				if (SH.bBlockingHit && (!SH.GetActor() || !SH.GetActor()->IsA<ACharacter>()))
 				{
 					SideFrac = FMath::Min(SideFrac, FMath::Max(0.0f, SH.Time - 0.02f));

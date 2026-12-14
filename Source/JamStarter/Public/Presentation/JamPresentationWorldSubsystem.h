@@ -120,6 +120,7 @@ private:
 	static FLinearColor GetLinearColorForProperty(EPuzzleProperty Prop);
 
 	TWeakObjectPtr<AJamPuzzleCharacter> BoundCharacter;
+	TWeakObjectPtr<class UJamRunSubsystem> BoundRunSub;
 	TWeakObjectPtr<AActor> TransientFXHost;
 	TWeakObjectPtr<UFXSystemComponent> ActiveLaserSparkComp;
 	TWeakObjectPtr<UStaticMeshComponent> LaserCoreComp;

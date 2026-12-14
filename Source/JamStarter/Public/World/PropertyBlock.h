@@ -256,6 +256,11 @@ private:
 	UFUNCTION()
 	void HandleRedTopBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
 
+	UFUNCTION()
+	void HandleBodyHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
+
+	void TryDestroyRedFromTopContact(AActor* OtherActor);
+
 	TSharedPtr<JamStone::FArtifact> Artifact;
 	void SyncDimensionsAndSymbol();
 	void UpdateVisualAppearance();

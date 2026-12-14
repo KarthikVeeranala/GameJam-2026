@@ -674,6 +674,29 @@ bool UJamRunSubsystem::RequestReturnToPreviousRoom()
 
 	ClearTutorialMessage(NAME_None);
 	ClearActiveTutorialModalInternal(false, false);
+
+	// Prune obsolete future chamber snapshots and reset transient attempt flags before reopening PrevEntry.
+	TArray<int32> StaleKeys;
+	for (const TPair<int32, FRoomHistoryEntry>& Pair : RunEntryHistory)
+	{
+		if (Pair.Key > PrevIndex)
+		{
+			StaleKeys.Add(Pair.Key);
+		}
+	}
+	for (const int32 Key : StaleKeys)
+	{
+		RunEntryHistory.Remove(Key);
+	}
+	PendingNextMapName = NAME_None;
+	bRoomCompletedThisEntry = false;
+	bRoomFailedThisEntry = false;
+	LastFailureReason = ERoomFailureReason::None;
+	LastFailureMessage = FText::GetEmpty();
+	bIsPaused = false;
+	PrePauseLifecycleState = ERoomLifecycleState::Playing;
+	SetLifecycleState(ERoomLifecycleState::Playing);
+
 	RestoreSavedRoomEntryState(PrevIndex, TargetPoints, TargetGroups, TargetAllowedMask);
 	UGameplayStatics::OpenLevel(World, PrevEntry.MapName);
 	return true;
@@ -782,18 +805,15 @@ void UJamRunSubsystem::NotifyRoomEntered(ARoomManager* RoomManager, FName MapNam
 	}
 	RoomEntryManipulationPoints = ManipulationPoints;
 
-	if (!RunEntryHistory.Contains(CurrentRoomIndex))
-	{
-		FRoomHistoryEntry& Hist = RunEntryHistory.Add(CurrentRoomIndex);
-		Hist.EntryPoints = ManipulationPoints;
-		Hist.EntryGroupProperties = {
-			GroupProperties[0],
-			GroupProperties[1],
-			GroupProperties[2]
-		};
-		Hist.AllowedMask = RoomEntryAllowedPropertiesMask;
-		Hist.bValid = true;
-	}
+	FRoomHistoryEntry& Hist = RunEntryHistory.FindOrAdd(CurrentRoomIndex);
+	Hist.EntryPoints = ManipulationPoints;
+	Hist.EntryGroupProperties = {
+		GroupProperties[0],
+		GroupProperties[1],
+		GroupProperties[2]
+	};
+	Hist.AllowedMask = RoomEntryAllowedPropertiesMask;
+	Hist.bValid = true;
 
 	PendingNextMapName = NAME_None;
 	bRoomCompletedThisEntry = false;

@@ -173,6 +173,12 @@ void UManipulationComponent::SetManipulationLocked(bool bLocked)
 	SetManipulationLockReason(EManipulationLockReason::External, bLocked);
 }
 
+void UManipulationComponent::NotifyExternalFeedback(bool bSucceeded, EManipulationRejectionReason Reason, const FString& FeedbackMessage)
+{
+	LastFeedbackMessage = FeedbackMessage;
+	OnManipulationFeedback.Broadcast(bSucceeded, Reason, LastFeedbackMessage);
+}
+
 void UManipulationComponent::SetSuppressLegacyLaserBeamMesh(bool bInSuppress)
 {
 	bSuppressLegacyLaserBeamMesh = bInSuppress;
@@ -512,17 +518,8 @@ bool UManipulationComponent::ConfirmManipulation()
 
 	if (!bHasValidDirectTarget)
 	{
-		OnManipulationFeedback.Broadcast(false, CurrentTargetRejection,
-			JamPuzzleUtils::GetRejectionDisplayText(CurrentTargetRejection));
-		if (CurrentTargetRejection == EManipulationRejectionReason::InsufficientPoints)
-		{
-			if (UJamRunSubsystem* RunSub = GetRunSubsystem())
-			{
-				RunSub->TriggerRoomFailure(
-					ERoomFailureReason::OutOfManipulationPoints,
-					FText::FromString(TEXT("Out of Resonance Energy! Retry this chamber or return to the previous chamber.")));
-			}
-		}
+		LastFeedbackMessage = JamPuzzleUtils::GetRejectionDisplayText(CurrentTargetRejection);
+		OnManipulationFeedback.Broadcast(false, CurrentTargetRejection, LastFeedbackMessage);
 		return false;
 	}
 
@@ -536,14 +533,9 @@ bool UManipulationComponent::ConfirmManipulation()
 	int32 Cost = 0;
 	if (!RunSub->CanChangeGroupProperty(Target->GetGroup(), SelectedProperty, Reason, Cost))
 	{
-		OnManipulationFeedback.Broadcast(false, Reason, JamPuzzleUtils::GetRejectionDisplayText(Reason));
+		LastFeedbackMessage = JamPuzzleUtils::GetRejectionDisplayText(Reason);
+		OnManipulationFeedback.Broadcast(false, Reason, LastFeedbackMessage);
 		RefreshPreviewState(true);
-		if (Reason == EManipulationRejectionReason::InsufficientPoints)
-		{
-			RunSub->TriggerRoomFailure(
-				ERoomFailureReason::OutOfManipulationPoints,
-				FText::FromString(TEXT("Out of Resonance Energy! Retry this chamber or return to the previous chamber.")));
-		}
 		return false;
 	}
 
@@ -1693,7 +1685,7 @@ bool UManipulationComponent::MovePlayerAndHeldBlockByDeltaX(float DesiredDeltaX)
 	MovedBlocksThisCall.Add(Block);
 
 	const float AbsDelta = FMath::Abs(DesiredDeltaX);
-	const int32 NumSteps = FMath::Clamp(FMath::CeilToInt(AbsDelta / 15.0f), 1, 32);
+	const int32 NumSteps = FMath::Clamp(FMath::CeilToInt(AbsDelta / 10.0f), 1, 128);
 	const float StepX = DesiredDeltaX / static_cast<float>(NumSteps);
 
 	const float InitialHeldBlockX = Block->GetActorLocation().X;
@@ -1787,8 +1779,10 @@ bool UManipulationComponent::MovePlayerAndHeldBlockByDeltaX(float DesiredDeltaX)
 
 		if (!bHeldHasSurface || bHeldShouldTipOff)
 		{
-			// Held block pushed over an upper platform ledge: let held block tip forward & drop under gravity while player stays safe!
-			if (bPlayerSupported && FMath::Abs(CandidateChainPos[0].X - Block->GetActorLocation().X) > 0.01f)
+			// Held block pushed over an upper platform ledge: verify safe separation before advancing tip location so gravity drops it cleanly.
+			if (bPlayerSupported
+				&& FMath::Abs(CandidateChainPos[0].X - Block->GetActorLocation().X) > 0.01f
+				&& !DoesBlockOverlapPlayerCapsule(Block, CandidateChainPos[0]))
 			{
 				Block->SetActorLocation(CandidateChainPos[0], false, nullptr, ETeleportType::TeleportPhysics);
 				bMovedAny = true;

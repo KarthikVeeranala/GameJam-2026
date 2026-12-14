@@ -228,7 +228,7 @@ bool FJamSprint1BB2PreviewConfirmationAndDebitTest::RunTest(const FString& Param
 	TestEqual(TEXT("XFar became Red"), XFar->GetCurrentProperty(), EPuzzleProperty::Red);
 	TestEqual(TEXT("TIndep remained Blue"), TIndep->GetCurrentProperty(), EPuzzleProperty::Blue);
 
-	// 7) Insufficient points: set balance to 0 while hovering -> preview refreshes & confirm rejects free
+	// 7) Insufficient points: set balance to 0 while hovering -> preview refreshes & confirm rejects free without failing room
 	Manip->SelectProperty(EPuzzleProperty::Green);
 	TestTrue(TEXT("Preview valid before balance drop"), Manip->GetCurrentPreviewState().bIsValidChange);
 	RunSub->DebugSetManipulationPoints(0);
@@ -236,8 +236,11 @@ bool FJamSprint1BB2PreviewConfirmationAndDebitTest::RunTest(const FString& Param
 	TestEqual(TEXT("Preview reason == InsufficientPoints"), Manip->GetCurrentPreviewState().RejectionReason, EManipulationRejectionReason::InsufficientPoints);
 	TestFalse(TEXT("Confirm rejected when points == 0"), Manip->ConfirmManipulation());
 	TestEqual(TEXT("Balance still 0"), RunSub->GetManipulationPoints(), 0);
-	TestEqual(TEXT("Zero-point confirm triggers OutOfManipulationPoints failure"), RunSub->GetLastFailureReason(), ERoomFailureReason::OutOfManipulationPoints);
-	TestTrue(TEXT("Room marked failed on out-of-points attempt"), RunSub->IsRoomFailed());
+	TestFalse(TEXT("Zero-point attempt does NOT fail room (P0-2)"), RunSub->IsRoomFailed());
+	TestEqual(TEXT("Failure reason remains None (P0-2)"), RunSub->GetLastFailureReason(), ERoomFailureReason::None);
+	Manip->UpdateTargetingFromWorldRay(FVector(200.0f, 1000.0f, 50.0f), FVector(0.0f, -1.0f, 0.0f));
+	TestTrue(TEXT("Player can still break Red block at 0 points"), Manip->Interact());
+	TestFalse(TEXT("XNear destroyed at 0 points"), XNear->IsAlive());
 
 	WorldWrapper.EndPlayInTestWorld();
 	WorldWrapper.DestroyTestWorld(true);

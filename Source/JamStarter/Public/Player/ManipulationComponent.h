@@ -119,6 +119,9 @@ public:
 	/** Clears all active manipulation lock reasons (used on room entry/retry restoration). */
 	void ClearAllManipulationLocks();
 
+	/** Emits a standardized player feedback message (used for contextual rejections such as obstructed stairwell exits). */
+	void NotifyExternalFeedback(bool bSucceeded, EManipulationRejectionReason Reason, const FString& FeedbackMessage);
+
 	/** Locks/unlocks manipulation via the External lock reason (releases held block and clears beam/previews). */
 	UFUNCTION(BlueprintCallable, Category = "Manipulation|Actions")
 	void SetManipulationLocked(bool bLocked);

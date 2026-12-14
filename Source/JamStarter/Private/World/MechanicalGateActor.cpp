@@ -66,6 +66,7 @@ AMechanicalGateActor::AMechanicalGateActor()
 	MechanismReceiver = CreateDefaultSubobject<UJamMechanismReceiverComponent>(TEXT("MechanismReceiver"));
 
 	SynchronizeDimensionsAndLeaf();
+	ApplyLeafCollisionAndVisuals();
 }
 
 void AMechanicalGateActor::OnConstruction(const FTransform& Transform)
@@ -87,6 +88,7 @@ void AMechanicalGateActor::OnConstruction(const FTransform& Transform)
 	GateState = bDesiredOpen ? EMechanismGateState::Open : EMechanismGateState::Closed;
 
 	SynchronizeDimensionsAndLeaf();
+	ApplyLeafCollisionAndVisuals();
 }
 
 void AMechanicalGateActor::BeginPlay()
@@ -151,8 +153,15 @@ void AMechanicalGateActor::Tick(float DeltaSeconds)
 	{
 		if (IsClosurePathObstructed())
 		{
-			// Safe obstruction-deferred closure: hold cleanly above doorway clearance without trapping or crushing actors.
-			CurrentLiftZ = OpenLiftHeight;
+			// Safe obstruction-deferred closure: smoothly retract above doorway clearance without pinching actors.
+			if (OpenCloseSpeed <= 0.0f)
+			{
+				CurrentLiftZ = OpenLiftHeight;
+			}
+			else
+			{
+				CurrentLiftZ = FMath::Min(OpenLiftHeight, CurrentLiftZ + OpenCloseSpeed * DeltaSeconds);
+			}
 			SetGateState(EMechanismGateState::ClosingBlocked);
 		}
 		else if (OpenCloseSpeed <= 0.0f)
@@ -241,6 +250,7 @@ void AMechanicalGateActor::ResetToRestoredMechanismState()
 	}
 
 	SynchronizeDimensionsAndLeaf();
+	ApplyLeafCollisionAndVisuals();
 }
 
 #if WITH_AUTOMATION_TESTS
@@ -301,6 +311,7 @@ void AMechanicalGateActor::HandleMechanismActivationChanged(bool bIsActivated)
 	}
 
 	SynchronizeDimensionsAndLeaf();
+	ApplyLeafCollisionAndVisuals();
 }
 
 void AMechanicalGateActor::SynchronizeDimensionsAndLeaf()
